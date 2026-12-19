@@ -3,7 +3,7 @@ import { compactNumber, shortPaths } from "../lib/format";
 import { department } from "../lib/skills";
 import type { Helper, Project, Reply } from "../lib/types";
 import { reportLine } from "./Dock";
-import { Hat, StatusIcon } from "./Icons";
+import { ForemanAvatar, HelperAvatar } from "./Icons";
 import { helperTag } from "../lib/names";
 
 /** How long a task handed out, or a report handed back, shows as a dot on its line. */
@@ -52,7 +52,7 @@ function Tile({ h, folder, crew, rage, now, depts, reporting, scrapped, onOpen, 
       <button type="button" className="tile" onClick={onOpen} aria-label={`Helper ${h.badge}: ${h.task}, grade ${g}`}>
         <span className="tile-top">
           <span className="ico18">
-            <StatusIcon status={h.status} rage={rage} size={18} />
+            <HelperAvatar badge={h.badge} status={h.status} rage={rage} size={20} />
           </span>
           <span className="dim small">{helperTag(h.badge)}</span>
           {depts && <span className="dept">{department(h.task)}</span>}
@@ -147,10 +147,9 @@ export function FloorDrawer({
       </div>
       <div className="scrolly floor-scroll">
         <div className="foreman-node" style={{ boxShadow: `0 0 0 1.5px ${rage}55, 0 0 30px ${rage}22` }}>
-          <Hat provider={project.provider} size={46} />
+          <ForemanAvatar provider={project.provider} size={46} />
           <div className="col gap2">
-            <span className="disp it">{project.foreman ? `Foreman ${project.foreman.badge}` : "No foreman"}</span>
-            <span className="strong small" style={{ color: rage }}>
+            <span className="disp it" style={{ color: rage }} title={project.foreman ? `Foreman ${project.foreman.badge}` : undefined}>
               {status}
             </span>
             <span className="mono tiny dim2" title={project.foreman ? mood : undefined}>

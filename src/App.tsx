@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Key
 import { Chat } from "./components/Chat";
 import { Composer, type Outgoing } from "./components/Composer";
 import { ContextMenu, type MenuAt, type MenuEntry } from "./components/ContextMenu";
-import { Confirm, HowDialog, TokensDialog } from "./components/Dialogs";
+import { Confirm, TokensDialog } from "./components/Dialogs";
 import { PERMISSIONS, SettingsDialog, type SettingsTab } from "./components/Settings";
 import { FloorDrawer } from "./components/FloorDrawer";
 import { HelperSession } from "./components/HelperSession";
@@ -66,7 +66,7 @@ const MAIN_BG = [
 const VIGNETTE = ["none", "inset 0 0 0 1px #FF9F1C14", "inset 0 0 80px #FF5A1F26", "inset 0 0 140px #FF1F3D40", "inset 0 0 180px #FF1F3D66"] as const;
 const TOP_BAR = ["3px", "4px", "6px", "8px", "8px"] as const;
 
-type ModalId = "fire" | "clean" | "scrap" | "settings" | "how" | "tokens";
+type ModalId = "fire" | "clean" | "scrap" | "settings" | "tokens";
 type FireOptions = { auto?: boolean; clean?: boolean };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -696,6 +696,7 @@ export default function App() {
         shift: shiftCount(p) + 1,
         title: words.slice(0, 40),
         startedAt: Date.now(),
+        provider: p.provider,
       };
       dispatch({ type: "order", projectId: p.id, order, reply });
       setStats((x) => ({ ...x, streak, bestStreak: Math.max(x.bestStreak, streak), lastReplyAt: 0 }));
@@ -1098,7 +1099,6 @@ export default function App() {
         scoreRef={scoreRef}
         onTokens={() => setModal("tokens")}
         onSound={() => setSettings((s) => ({ ...s, sound: !s.sound }))}
-        onHow={() => setModal("how")}
         onSettings={() => openSettings("general")}
         onFire={() => setModal("fire")}
       />
@@ -1124,7 +1124,6 @@ export default function App() {
             }}
             onAddMachine={() => openSettings("machines")}
             onSettings={() => openSettings("general")}
-            onHow={() => setModal("how")}
           />
           <main
             className="main"
@@ -1294,7 +1293,6 @@ export default function App() {
           onClose={() => setModal(undefined)}
         />
       )}
-      {modal === "how" && <HowDialog onClose={() => setModal(undefined)} />}
       {modal === "tokens" && (
         <TokensDialog
           projects={floor.projects}

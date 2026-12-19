@@ -4,8 +4,8 @@ import { STATUS_WORD } from "../lib/crew";
 import { folderName, shortPaths, withCommas } from "../lib/format";
 import { LEVELS } from "../lib/rage";
 import { department } from "../lib/skills";
-import type { Order, Project, Reply } from "../lib/types";
-import { PROVIDERS, StatusIcon } from "./Icons";
+import type { Order, Project, Provider, Reply } from "../lib/types";
+import { ForemanAvatar, HelperAvatar } from "./Icons";
 import { helperTag } from "../lib/names";
 
 /** A piece of a reply: plain text, inline code, bold, or a fenced code block. */
@@ -160,7 +160,7 @@ function ReplyBlock({ m, project, accent, onOpenHelper, onDownload }: { m: Reply
   const [open, setOpen] = useState<Section>();
   const live = !m.done;
   if (m.handover) {
-    if (live) return <Working accent={accent} text={`Foreman ${m.who} is writing a handover note for the next foreman…`} />;
+    if (live) return <Working accent={accent} provider={m.provider ?? project.provider} text="Writing a handover note for the next foreman…" />;
     return null;
   }
   const crew = m.crew;
@@ -169,82 +169,85 @@ function ReplyBlock({ m, project, accent, onOpenHelper, onDownload }: { m: Reply
   const working = count("working");
   const files = m.changed && !m.scrapped ? m.changed.files.length : 0;
   const alone = m.done && crew.length === 0 && m.asked;
-  if (live && !m.text && !crew.length && !m.tools.length) return <Working accent={accent} text={`Foreman ${m.who} is reading your order…`} />;
+  if (live && !m.text && !crew.length && !m.tools.length) return <Working accent={accent} provider={m.provider ?? project.provider} text="Reading your order…" />;
   const toggle = (s: Section) => setOpen(open === s ? undefined : s);
   const crewWord = `${crew.length} helper${crew.length === 1 ? "" : "s"}${working ? ` · ${working} working` : failed ? ` · ${failed} failed` : ""}`;
   return (
-    <div className="reply">
-      <div className="reply-head">
-        <span className="reply-who" style={{ color: PROVIDERS[project.provider].color }}>
-          Foreman {m.who}
-        </span>
-        {m.cut && <span className="pill warn">Cut off</span>}
-        {m.scrapped && <span className="pill bad">Scrapped</span>}
-        {live && <Dots color={accent} />}
+    <div className="reply" title={`Foreman ${m.who}`}>
+      <ForemanAvatar provider={m.provider ?? project.provider} size={32} />
+      <div className="reply-body">
+        {(m.cut || m.scrapped || live) && (
+          <div className="reply-head">
+            {m.cut && <span className="pill warn">Cut off</span>}
+            {m.scrapped && <span className="pill bad">Scrapped</span>}
+            {live && <Dots color={accent} />}
+          </div>
+        )}
+        {m.text && (
+          <div className="reply-text">
+            <Rich text={m.text.trim()} />
+          </div>
+        )}
+        {m.error && <div className="reply-error mono">{m.error}</div>}
+        {alone && <div className="alone">Asked for {m.asked} helpers. Hired nobody and did it alone.</div>}
+        {(m.tools.length > 0 || crew.length > 0 || files > 0) && (
+          <div className="reply-foot">
+            {crew.length > 0 && (
+              <button type="button" className={open === "crew" ? "on" : ""} aria-expanded={open === "crew"} onClick={() => toggle("crew")} style={failed && !working ? { color: "#FF6B57" } : undefined}>
+                {crewWord}
+              </button>
+            )}
+            {files > 0 && (
+              <button type="button" className={open === "files" ? "on" : ""} aria-expanded={open === "files"} onClick={() => toggle("files")}>
+                {files}
+                {m.changed?.more ? "+" : ""} file{files === 1 ? "" : "s"} changed
+              </button>
+            )}
+            {m.tools.length > 0 && (
+              <button type="button" className={open === "tools" ? "on" : ""} aria-expanded={open === "tools"} onClick={() => toggle("tools")}>
+                {m.tools.length} tool call{m.tools.length === 1 ? "" : "s"}
+              </button>
+            )}
+          </div>
+        )}
+        {open === "tools" && (
+          <div className="reply-more mono tools-list">
+            {m.tools.map((t, i) => (
+              <span key={i} className="ellipsis">
+                {shortPaths(t.detail, project.folder)}
+              </span>
+            ))}
+          </div>
+        )}
+        {open === "crew" && (
+          <div className="reply-more crew-rows">
+            {crew.map((h) => (
+              <button key={h.id} type="button" className="crew-row" onClick={() => onOpenHelper(h.id)} aria-label={`Helper ${h.badge}: ${h.task}, ${STATUS_WORD[h.status]}`} style={{ opacity: h.status === "slipped" ? 0.45 : 1 }}>
+                <span className="ico">
+                  <HelperAvatar badge={h.badge} status={h.status} rage={accent} />
+                </span>
+                <span className="dim ellipsis">{helperTag(h.badge)}</span>
+                <span className="ellipsis" style={{ textDecoration: h.status === "slipped" ? "line-through" : undefined }}>
+                  {h.task}
+                  {project.depts && <span className="dept">{department(h.task)}</span>}
+                  {h.status === "promoted" && <span className="crown">Employee of the month</span>}
+                </span>
+                <span className="mono dim ellipsis">{h.result?.split("\n")[0] ?? (h.action ? shortPaths(h.action, project.folder) : "")}</span>
+                <span className={`mono when st-${h.status}`}>{STATUS_WORD[h.status]}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {open === "files" && m.changed && <ChangedFiles changed={m.changed} project={project} onDownload={onDownload} />}
       </div>
-      {m.text && (
-        <div className="reply-text">
-          <Rich text={m.text.trim()} />
-        </div>
-      )}
-      {m.error && <div className="reply-error mono">{m.error}</div>}
-      {alone && <div className="alone">Asked for {m.asked} helpers. Hired nobody and did it alone.</div>}
-      {(m.tools.length > 0 || crew.length > 0 || files > 0) && (
-        <div className="reply-foot">
-          {crew.length > 0 && (
-            <button type="button" className={open === "crew" ? "on" : ""} aria-expanded={open === "crew"} onClick={() => toggle("crew")} style={failed && !working ? { color: "#FF6B57" } : undefined}>
-              {crewWord}
-            </button>
-          )}
-          {files > 0 && (
-            <button type="button" className={open === "files" ? "on" : ""} aria-expanded={open === "files"} onClick={() => toggle("files")}>
-              {files}
-              {m.changed?.more ? "+" : ""} file{files === 1 ? "" : "s"} changed
-            </button>
-          )}
-          {m.tools.length > 0 && (
-            <button type="button" className={open === "tools" ? "on" : ""} aria-expanded={open === "tools"} onClick={() => toggle("tools")}>
-              {m.tools.length} tool call{m.tools.length === 1 ? "" : "s"}
-            </button>
-          )}
-        </div>
-      )}
-      {open === "tools" && (
-        <div className="reply-more mono tools-list">
-          {m.tools.map((t, i) => (
-            <span key={i} className="ellipsis">
-              {shortPaths(t.detail, project.folder)}
-            </span>
-          ))}
-        </div>
-      )}
-      {open === "crew" && (
-        <div className="reply-more crew-rows">
-          {crew.map((h) => (
-            <button key={h.id} type="button" className="crew-row" onClick={() => onOpenHelper(h.id)} aria-label={`Helper ${h.badge}: ${h.task}, ${STATUS_WORD[h.status]}`} style={{ opacity: h.status === "slipped" ? 0.45 : 1 }}>
-              <span className="ico">
-                <StatusIcon status={h.status} rage={accent} />
-              </span>
-              <span className="dim ellipsis">{helperTag(h.badge)}</span>
-              <span className="ellipsis" style={{ textDecoration: h.status === "slipped" ? "line-through" : undefined }}>
-                {h.task}
-                {project.depts && <span className="dept">{department(h.task)}</span>}
-                {h.status === "promoted" && <span className="crown">Employee of the month</span>}
-              </span>
-              <span className="mono dim ellipsis">{h.result?.split("\n")[0] ?? (h.action ? shortPaths(h.action, project.folder) : "")}</span>
-              <span className={`mono when st-${h.status}`}>{STATUS_WORD[h.status]}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      {open === "files" && m.changed && <ChangedFiles changed={m.changed} project={project} onDownload={onDownload} />}
     </div>
   );
 }
 
-function Working({ accent, text }: { accent: string; text: string }) {
+function Working({ accent, provider, text }: { accent: string; provider: Provider; text: string }) {
   return (
     <div className="working">
+      <ForemanAvatar provider={provider} size={32} />
       <Dots color={accent} />
       {text}
     </div>

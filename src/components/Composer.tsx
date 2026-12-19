@@ -9,7 +9,7 @@ import { LEVELS, MAX_SWARM, MIN_SWARM } from "../lib/rage";
 import { parseCommand, suggest, type Skill, type SkillId } from "../lib/skills";
 import { NO_MODS, type BranchPlan, type Keys, type Machine, type Mods, type Project, type Provider, type RageLevel, type Reply } from "../lib/types";
 import { Dock } from "./Dock";
-import { FolderMark, ICON, PROVIDERS, Stroke } from "./Icons";
+import { AgentLogo, FolderMark, ICON, PROVIDERS, Stroke } from "./Icons";
 import { modelLabel } from "../lib/models";
 import { ModelPicker } from "./ModelPicker";
 import { Pickers } from "./Pickers";
@@ -452,15 +452,8 @@ export function Composer(props: {
               title="Agent, model and reasoning"
               onClick={() => setMenu(menu === "model" ? undefined : "model")}
             >
-              <span style={{ color: PROVIDERS[project.provider].color }}>
-                <Stroke d={ICON.hat} size={13} width={2.2} />
-              </span>
-              {fresh && (
-                <>
-                  <span style={{ color: PROVIDERS[project.provider].color }}>{PROVIDERS[project.provider].label}</span>
-                  <span className="dim">·</span>
-                </>
-              )}
+              <AgentLogo provider={project.provider} size={14} />
+              <span className="sr-only">{PROVIDERS[project.provider].label}</span>
               {modelLabel(project)}
               <Stroke d={ICON.up} size={10} width={2.5} />
             </button>
@@ -538,20 +531,15 @@ function WorkingOn({ project, swarm }: { project: Project; swarm: number }) {
   const worktree = project.branch.worktree && project.branch.mode !== "stay";
   return (
     <span className="working-on ellipsis">
-      <span className="row gap4" style={{ color: PROVIDERS[project.provider].color }}>
-        <Stroke d={ICON.hat} size={12} width={2.2} />
-        {PROVIDERS[project.provider].label}
-      </span>
       {project.machine && (
         <>
-          <span className="sep">·</span>
           <span className="row gap4 machine-name" title={`On ${project.machine.host}, over ssh`}>
             <Stroke d={ICON.server} size={11} />
             {project.machine.name}
           </span>
+          <span className="sep">·</span>
         </>
       )}
-      <span className="sep">·</span>
       <span className="row gap4 minw0">
         <FolderMark name={project.noProject ? "" : folderName(project.root)} />
         <span className="mono ellipsis">{where}</span>

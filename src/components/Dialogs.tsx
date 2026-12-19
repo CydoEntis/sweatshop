@@ -2,11 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { STATUS_COLOR, STATUS_WORD, wasted, wasteReason } from "../lib/crew";
 import { compactNumber, dollars } from "../lib/format";
 import { projectTokens } from "../lib/crew";
-import { LEVELS } from "../lib/rage";
-import { SKILLS } from "../lib/skills";
 import type { Stats } from "../lib/storage";
 import type { Helper, Project } from "../lib/types";
-import { PROVIDERS, Stroke } from "./Icons";
+import { PROVIDERS } from "./Icons";
 import { helperTag } from "../lib/names";
 
 export function Modal({ label, width, tone, onClose, children }: { label: string; width: number; tone?: string; onClose: () => void; children: ReactNode }) {
@@ -52,89 +50,6 @@ export function Confirm({
         </button>
         <button type="button" className="btn-danger" style={{ background: color }} onClick={onGo}>
           {go}
-        </button>
-      </div>
-    </Modal>
-  );
-}
-
-const HOW = [
-  { title: "Open a project", text: "Hit + in the sidebar. Pick a folder (or No project), a foreman (Claude Code or Codex) and a branch above the message box.", color: "#F5C542" },
-  { title: "Yell at the foreman", text: "The foreman is the only agent you talk to. Caps, !!!, stretched letters and typing fast heat the floor. Heat sets the rage level, and the level decides the lines Sweatshop adds to your order.", color: "#FF9F1C" },
-  { title: "Watch the crew", text: "The foreman hires helper agents and they work in parallel. Watch them above the message box, on the Floor, or click one to read its whole session. Nobody can force a foreman to hire: /swarm asks.", color: "#FF5A1F" },
-  { title: "Manage", text: "Esc shuts everyone up. Pink-slip finished helpers. Fire the foreman and the next one gets a handover note. /review, /warning, /scrap and /cleanhouse do the rest.", color: "#FF1F3D" },
-];
-
-export function HowDialog({ onClose }: { onClose: () => void }) {
-  const [tab, setTab] = useState<"basics" | "skills" | "scale">("basics");
-  return (
-    <Modal label="How the floor works" width={760} onClose={onClose}>
-      <div className="row gap12">
-        <h2 className="disp modal-title grow">How the floor works</h2>
-        <div role="tablist" className="tabs">
-          {(
-            [
-              ["basics", "Basics"],
-              ["skills", "Skills"],
-              ["scale", "Rage scale"],
-            ] as const
-          ).map(([id, label]) => (
-            <button key={id} role="tab" type="button" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-      {tab === "basics" && (
-        <div className="col gap14">
-          <p className="lead">
-            You're the boss. <b style={{ color: "#FF9F1C" }}>You yell at the foreman. The foreman hires the crew.</b>
-          </p>
-          {HOW.map((h, i) => (
-            <div key={h.title} className="how-step">
-              <span className="disp how-n" style={{ background: h.color }}>
-                {i + 1}
-              </span>
-              <div className="col gap2">
-                <span className="strong">{h.title}</span>
-                <span className="small dim2">{h.text}</span>
-              </div>
-            </div>
-          ))}
-          <p className="small dim">The agents are real and answer in their normal tone, however hard you yell. The jokes are Sweatshop's.</p>
-        </div>
-      )}
-      {tab === "skills" && (
-        <div className="col gap4">
-          {SKILLS.map((s) => (
-            <div key={s.id} className="skill-row">
-              <Stroke d={s.icon} size={16} />
-              <span className="strong">{s.name}</span>
-              <span className="mono cmd-yellow">{s.cmd}</span>
-              <span className="dim2">{s.desc}</span>
-              <span className="mono heat-cost">+{s.cost}°</span>
-            </div>
-          ))}
-          <p className="small dim">Swarm, Max swarm, Mega cook, Let it cook and Overtime stick to your next order. The rest happen straight away.</p>
-        </div>
-      )}
-      {tab === "scale" && (
-        <div className="col gap4">
-          {LEVELS.map((l, i) => (
-            <div key={l.name} className="scale-row">
-              <span className="disp" style={{ color: l.color }}>
-                {l.name}
-              </span>
-              <span className="mono dim">{[0, 25, 50, 75][i]}+ heat</span>
-              <span className="dim2">+{l.points} points an order</span>
-            </div>
-          ))}
-          <p className="small dim">Heat cools about 2 a second once you stop typing. Hit 100 and the floor boils over: +5,000.</p>
-        </div>
-      )}
-      <div className="modal-actions">
-        <button type="button" className="btn-light" onClick={onClose}>
-          Got it
         </button>
       </div>
     </Modal>

@@ -10,7 +10,7 @@ import { helperTag } from "../lib/names";
 import { LEVELS } from "../lib/rage";
 import type { Helper, Machine, Project, Reply } from "../lib/types";
 import type { MenuAt } from "./ContextMenu";
-import { AngryFlame, Flame, FolderMark, ICON, PROVIDERS, StatusIcon, Stroke } from "./Icons";
+import { AngryFlame, Flame, FolderMark, HelperAvatar, ICON, PROVIDERS, StatusIcon, Stroke } from "./Icons";
 
 const MAX_NAME = 60;
 /** A card shows this many helper dots; the words beside them count the rest. */
@@ -73,7 +73,6 @@ export function Sidebar({
   access,
   onAddMachine,
   onSettings,
-  onHow,
 }: {
   projects: Project[];
   selectedId?: string;
@@ -96,7 +95,6 @@ export function Sidebar({
   access: Access;
   onAddMachine: () => void;
   onSettings: () => void;
-  onHow: () => void;
 }) {
   const [query, setQuery] = useState<string>();
   const [filter, setFilter] = useState<MachineFilter>("all");
@@ -229,7 +227,7 @@ export function Sidebar({
         })}
       </div>
 
-      <SideFoot projects={projects} machines={machines} filter={shownFilter} onFilter={setFilter} onAddMachine={onAddMachine} onSettings={onSettings} onHow={onHow} />
+      <SideFoot projects={projects} machines={machines} filter={shownFilter} onFilter={setFilter} onAddMachine={onAddMachine} onSettings={onSettings} />
 
       {hovered && hover && <HoverCard project={hovered} heat={heats[hovered.id] ?? 0} now={now} access={access} top={hover.top} left={hover.left} />}
     </aside>
@@ -339,7 +337,7 @@ function ProjectCard({
               aria-label={`Helper ${h.badge}: ${h.task}, ${STATUS_WORD[h.status]}. Open their session`}
               onClick={() => onOpenHelper(h.id)}
             >
-              <StatusIcon status={h.status} rage={rage} size={13} />
+              <HelperAvatar badge={h.badge} status={h.status} rage={rage} size={15} />
               <span className="ellipsis grow">{h.task}</span>
               <span className="mono" style={{ color: crewColor(h, rage) }}>
                 {crewWord(h, now)}
@@ -467,7 +465,7 @@ function HoverCard({ project: p, heat, now, access, top, left }: { project: Proj
   );
 }
 
-/** Machines (this PC and the ssh ones, each a filter for the list above), then Settings and How it works. */
+/** Machines (this PC and the ssh ones, each a filter for the list above), then Settings. */
 function SideFoot({
   projects,
   machines,
@@ -475,7 +473,6 @@ function SideFoot({
   onFilter,
   onAddMachine,
   onSettings,
-  onHow,
 }: {
   projects: Project[];
   machines: Machine[];
@@ -483,7 +480,6 @@ function SideFoot({
   onFilter: (f: MachineFilter) => void;
   onAddMachine: () => void;
   onSettings: () => void;
-  onHow: () => void;
 }) {
   const [open, setOpen] = useState(true);
   const checks = useMachineChecks(open ? machines : []);
@@ -534,9 +530,6 @@ function SideFoot({
         <button type="button" className="side-settings" onClick={onSettings}>
           <Stroke d={ICON.gear} size={15} />
           Settings
-        </button>
-        <button type="button" className="side-icon how" aria-label="How it works" title="How it works" onClick={onHow}>
-          ?
         </button>
       </div>
     </div>

@@ -4,7 +4,7 @@ import { rankFor, STREAK_WINDOW_MS } from "../lib/score";
 import { LEVELS } from "../lib/rage";
 import type { Project, RageLevel } from "../lib/types";
 import { MARK } from "./Brand";
-import { ICON, Stroke } from "./Icons";
+import { AgentLogo, ICON, PROVIDERS, Stroke } from "./Icons";
 
 export function TopBar(props: {
   project?: Project;
@@ -26,7 +26,6 @@ export function TopBar(props: {
   scoreRef: RefObject<HTMLDivElement | null>;
   onTokens: () => void;
   onSound: () => void;
-  onHow: () => void;
   onSettings: () => void;
   onFire: () => void;
 }) {
@@ -46,7 +45,10 @@ export function TopBar(props: {
       {project && (
         <>
           <div className="where">
-            <span className="disp it name ellipsis">{project.name}</span>
+            <span className="row gap8 minw0" title={`Running on ${PROVIDERS[project.provider].label}`}>
+              <AgentLogo provider={project.provider} size={16} />
+              <span className="disp it name ellipsis">{project.name}</span>
+            </span>
             <span className="sub">
               <span className="ellipsis">
                 {/* The agent, folder and branch sit under the message box; up here it's who and how they feel. */}
@@ -126,9 +128,6 @@ export function TopBar(props: {
         </button>
         {menu && (
           <div role="menu" className="pop-menu down" onMouseLeave={() => setMenu(false)}>
-            <button role="menuitem" type="button" className="menu-item" onClick={() => (setMenu(false), props.onHow())}>
-              How it works
-            </button>
             <button role="menuitem" type="button" className="menu-item" onClick={() => (setMenu(false), props.onSettings())}>
               Settings
             </button>

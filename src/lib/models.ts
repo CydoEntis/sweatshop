@@ -25,12 +25,6 @@ export const CLAUDE_MODELS: ModelChoice[] = [
   { provider: "claude", id: "haiku", name: "Haiku", desc: "Quick edits and lookups", tag: "Cheap" },
 ];
 
-/** Which account each agent bills, so the picker can say whose money a model spends. */
-export const BILLED: Record<Provider, string> = {
-  claude: "Billed to your Claude plan",
-  codex: "Billed to your Codex sign-in: your ChatGPT plan or API key",
-};
-
 /** Favourites are kept as "provider:model". */
 export const modelKey = (provider: Provider, id: string) => `${provider}:${id}`;
 

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { codexModels, errorText, type CodexModel } from "../lib/api";
 import { isMac } from "../lib/keys";
-import { BILLED, CLAUDE_MODELS, codexEfforts, EFFORTS, modelKey, type ModelChoice } from "../lib/models";
+import { CLAUDE_MODELS, codexEfforts, EFFORTS, modelKey, type ModelChoice } from "../lib/models";
 import { loadFavModels, saveFavModels } from "../lib/storage";
 import type { Effort, Project, Provider } from "../lib/types";
-import { Hat, ICON, PROVIDERS, Stroke } from "./Icons";
+import { AgentLogo, ICON, PROVIDERS, Stroke } from "./Icons";
 
 type Tab = "fav" | Provider;
 const TABS: Tab[] = ["fav", "claude", "codex"];
@@ -142,13 +142,12 @@ export function ModelPicker({
     }
   };
 
-  const foot = !switching
-    ? { text: BILLED[hiModel?.provider ?? project.provider], warn: false }
+  // Said only when picking would do more than change the model.
+  const warning = !switching || project.fresh || !project.foreman
+    ? undefined
     : busy
-      ? { text: `Mid-order. Switch to ${PROVIDERS[hiModel.provider].label} once the foreman's done.`, warn: true }
-      : project.fresh || !project.foreman
-        ? { text: `Makes ${PROVIDERS[hiModel.provider].label} the foreman. ${BILLED[hiModel.provider]}.`, warn: false }
-        : { text: `Switches Foreman ${project.foreman.badge} to ${PROVIDERS[hiModel.provider].label}, with a recap of this chat.`, warn: true };
+      ? `Mid-order. Switch to ${PROVIDERS[hiModel.provider].label} once the foreman's done.`
+      : `Switches Foreman ${project.foreman.badge} to ${PROVIDERS[hiModel.provider].label}, with a recap of this chat.`;
 
   return (
     <div className="pop-menu model-picker pi" role="dialog" aria-label="Agent, model and reasoning" data-menu>
@@ -163,7 +162,7 @@ export function ModelPicker({
           {AGENTS.map((a) => (
             <RailTab key={a} on={!q && tab === a} label={`${PROVIDERS[a].label}${a === project.provider ? " · the foreman now" : ""}`} onClick={() => openTab(a)}>
               <span className="mp-agent">
-                <Hat provider={a} size={24} eyes={false} />
+                <AgentLogo provider={a} size={17} />
                 {a === project.provider && <span className="mp-cur" style={{ background: PROVIDERS[a].color }} aria-hidden />}
               </span>
             </RailTab>
@@ -200,7 +199,6 @@ export function ModelPicker({
                   onMouseEnter={() => setHi(key)}
                   onClick={() => choose(m)}
                 >
-                  <Hat provider={m.provider} size={18} eyes={false} />
                   <span className="mp-name">{m.name}</span>
                   {(q || tab === "fav") && <span className="mp-sub">{SHORT[m.provider]}</span>}
                   {key === current && <Stroke d="M5 12.5l4.5 4.5L19 7" size={12} width={2.8} />}
@@ -238,10 +236,7 @@ export function ModelPicker({
         </div>
 
         <div className="mp-effort" role="radiogroup" aria-label="Reasoning">
-          <div className="mp-effort-head">
-            <span>Reasoning</span>
-            <span className="ellipsis">{hiModel ? (hiModel.id ? hiModel.name : `${SHORT[hiModel.provider]}'s default`) : ""}</span>
-          </div>
+          <div className="mp-effort-head">Reasoning</div>
           {EFFORTS.map((e) => {
             const on = project.effort === e.id;
             const takes = !efforts || efforts.includes(e.id);
@@ -253,7 +248,7 @@ export function ModelPicker({
                 aria-checked={on}
                 disabled={!takes}
                 className={`mp-eff${on ? " on" : ""}`}
-                title={takes ? `${e.desc}. Click again for the agent's default.` : `${hiModel?.name ?? "This model"} doesn't take this level`}
+                title={takes ? e.desc : `${hiModel?.name ?? "This model"} doesn't take this level`}
                 onClick={() => onEffort(on ? undefined : e.id)}
               >
                 <span className="grow">{e.name}</span>
@@ -261,13 +256,9 @@ export function ModelPicker({
               </button>
             );
           })}
-          <span className="mp-effort-note">Applies to your next order.</span>
         </div>
       </div>
-      <div className={`mp-foot${foot.warn ? " warn" : ""}`}>
-        <span className="ellipsis grow">{foot.text}</span>
-        <span className="mono mp-keys">Tab agent · ←→ reasoning</span>
-      </div>
+      {warning && <div className="mp-foot">{warning}</div>}
     </div>
   );
 }

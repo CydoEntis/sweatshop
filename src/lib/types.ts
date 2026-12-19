@@ -114,6 +114,8 @@ export type Reply = {
   scrapped?: boolean;
   /** The order behind this reply was Sweatshop asking a fired foreman for a handover note. */
   handover?: boolean;
+  /** The agent the foreman ran on for this reply; older saves don't say. */
+  provider?: Provider;
   /** When the order went in and when the foreman finished, for the sidebar's clock. Older saves have neither. */
   startedAt?: number;
   endedAt?: number;

@@ -3,7 +3,7 @@ import { canSlip, elapsed, STATUS_COLOR, STATUS_WORD } from "../lib/crew";
 import { compactNumber, relativeTo } from "../lib/format";
 import { department } from "../lib/skills";
 import type { Helper, SessionEntry } from "../lib/types";
-import { StatusIcon } from "./Icons";
+import { HelperAvatar } from "./Icons";
 import { helperTag } from "../lib/names";
 
 const VERB_COLOR: Record<string, string> = {
@@ -94,7 +94,7 @@ export function HelperSession({
       <div className="session-head">
         <div className="row gap10 start">
           <span className="ico18 mt3">
-            <StatusIcon status={helper.status} rage={rage} size={18} />
+            <HelperAvatar badge={helper.badge} status={helper.status} rage={rage} size={22} />
           </span>
           <div className="col gap2 grow minw0">
             <span className="disp session-task">{helper.task}</span>

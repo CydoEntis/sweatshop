@@ -3,7 +3,7 @@ import { burnRate, canSlip, elapsed, STATUS_WORD } from "../lib/crew";
 import { compactNumber, shortPaths } from "../lib/format";
 import { department } from "../lib/skills";
 import type { Helper, Reply } from "../lib/types";
-import { ICON, StatusIcon, Stroke } from "./Icons";
+import { HelperAvatar, ICON, Stroke } from "./Icons";
 import { helperTag } from "../lib/names";
 
 const SPARK_SAMPLES = 40;
@@ -46,7 +46,7 @@ export function HelperRow({
         title={h.result ?? h.task}
       >
         <span className="ico">
-          <StatusIcon status={h.status} rage={rage} />
+          <HelperAvatar badge={h.badge} status={h.status} rage={rage} />
         </span>
         <span className="dim ellipsis">{helperTag(h.badge)}</span>
         <span className="task">
