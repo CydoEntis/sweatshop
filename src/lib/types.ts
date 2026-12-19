@@ -178,7 +178,30 @@ export type Project = {
   renamed?: boolean;
 };
 
+/** How much of the fire, shaking and stamping to show. "off" is the same as reduced motion. */
+export type EffectsLevel = "off" | "low" | "full";
+
+/** Shortcuts as "Mod+N" (Ctrl, or Cmd on a Mac), "Escape", "Alt+Shift+F". */
+export type Keys = {
+  newProject: string;
+  shutUp: string;
+  floor: string;
+  /** Enter sends and Shift+Enter is a new line, or the other way round with Ctrl/Cmd+Enter. */
+  send: "enter" | "modEnter";
+};
+
+/** Another computer the boss can reach with ssh. */
+export type Machine = { id: string; name: string; host: string; port?: number };
+
 export type Settings = {
   permissionMode: PermissionMode;
   sound: boolean;
+  effects: EffectsLevel;
+  shake: boolean;
+  /** The big stamped words: SHUT UP, FIRED, banners. */
+  words: boolean;
+  /** Bonus lines popping up beside the chat after each order. */
+  popups: boolean;
+  keys: Keys;
+  machines: Machine[];
 };

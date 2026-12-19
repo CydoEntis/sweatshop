@@ -333,8 +333,8 @@ function FolderMenu({
   };
 
   return (
-    <div className="where">
-      <div className="where-search">
+    <div className="pick">
+      <div className="pick-search">
         <Stroke d={ICON.search} size={14} />
         <input
           autoFocus
@@ -350,7 +350,7 @@ function FolderMenu({
         />
       </div>
       {isPath && (
-        <button type="button" className="menu-item where-go" onClick={() => onFolder(text)}>
+        <button type="button" className="menu-item pick-go" onClick={() => onFolder(text)}>
           <Stroke d={ICON.folder} size={14} />
           <span className="ellipsis">
             Open <span className="mono">{text}</span>
@@ -358,23 +358,23 @@ function FolderMenu({
         </button>
       )}
       {isRepo && (
-        <button type="button" className="menu-item where-go" onClick={() => onClone(text)}>
+        <button type="button" className="menu-item pick-go" onClick={() => onClone(text)}>
           <Stroke d={ICON.download} size={14} />
           <span className="ellipsis">
             Clone <span className="mono">{text}</span> into <span className="mono">{into}</span>
           </span>
         </button>
       )}
-      <div className="where-list scrolly">
+      <div className="pick-list scrolly">
         <span className="menu-label">This computer</span>
         {folders.map((f) => (
-          <button key={f} type="button" className={`menu-item where-row${project.root === f ? " on" : ""}`} onClick={() => onFolder(f)}>
+          <button key={f} type="button" className={`menu-item pick-row${project.root === f ? " on" : ""}`} onClick={() => onFolder(f)}>
             <Stroke d={ICON.folder} size={14} />
             <span className="mono small ellipsis">{homePath(f)}</span>
           </button>
         ))}
         {q && folders.length === 0 && <span className="dim small pad">No recent folder matches.</span>}
-        <button type="button" className="menu-item where-row strong" onClick={onBrowse}>
+        <button type="button" className="menu-item pick-row strong" onClick={onBrowse}>
           <Stroke d={ICON.search} size={14} />
           Browse for a folder…
         </button>
@@ -410,7 +410,7 @@ function FolderMenu({
         )}
         {gh?.state === "ok" && repos.length === 0 && <span className="dim small pad">{q ? "No repo matches." : "No repos on this GitHub account."}</span>}
         {repos.map((r) => (
-          <button key={r.fullName} type="button" className="menu-item where-repo" title={`Clone ${r.fullName} into ${into}`} onClick={() => onClone(r.fullName)}>
+          <button key={r.fullName} type="button" className="menu-item pick-repo" title={`Clone ${r.fullName} into ${into}`} onClick={() => onClone(r.fullName)}>
             <Stroke d={r.private ? ICON.lock : ICON.repo} size={14} />
             <span className="col minw0 grow">
               <span className="strong small ellipsis">{r.fullName}</span>
@@ -420,7 +420,7 @@ function FolderMenu({
           </button>
         ))}
       </div>
-      <button type="button" className={`menu-item where-row where-chat${project.noProject ? " on" : ""}`} onClick={onNoProject}>
+      <button type="button" className={`menu-item pick-row pick-chat${project.noProject ? " on" : ""}`} onClick={onNoProject}>
         <Stroke d={ICON.lines} size={14} />
         <span className="strong">No project</span>
         <span className="dim small">just chat, no folder</span>

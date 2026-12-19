@@ -50,6 +50,13 @@ export type Cloned = { path: string; already: boolean };
 /** `source` is owner/name on GitHub or an https or ssh address; the clone goes in a new folder inside `parent`. */
 export const gitClone = (source: string, parent: string) => invoke<Cloned>("git_clone", { source, parent });
 
+export type Account = { installed: boolean; version: string | null; signedIn: boolean | null; who: string | null; detail: string | null };
+export type Accounts = { claude: Account; codex: Account; github: Account };
+export const accounts = () => invoke<Accounts>("accounts");
+
+export type MachineStatus = { reachable: boolean; detail: string | null; claude: string | null; codex: string | null };
+export const machineCheck = (host: string, port?: number) => invoke<MachineStatus>("machine_check", { check: { host, port } });
+
 export const scratchDir = () => invoke<string>("scratch_dir");
 
 export const imagePreview = (path: string) => invoke<string>("image_preview", { path });

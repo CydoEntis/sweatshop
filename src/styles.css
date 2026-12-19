@@ -1286,20 +1286,6 @@ button:disabled {
 .mod-token button:hover {
   background: #f5c54233;
 }
-.caps {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  font-size: 11px;
-  font-weight: 800;
-  color: #f5c542;
-  border: 1px solid #f5c542;
-  border-radius: 6px;
-  padding: 0 8px;
-  white-space: nowrap;
-  animation: capsin 0.2s ease-out;
-}
 .floor-btn {
   height: 34px;
   display: flex;
@@ -2829,12 +2815,6 @@ button.trow:hover {
     opacity: 0.55;
   }
 }
-@keyframes capsin {
-  from {
-    transform: translateY(6px);
-    opacity: 0;
-  }
-}
 @keyframes bannerin {
   0% {
     transform: translateY(-50%) scaleY(0);
@@ -2964,14 +2944,14 @@ button.trow:hover {
   overflow: hidden;
   padding: 6px;
 }
-.where {
+.pick {
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-height: 0;
   max-height: inherit;
 }
-.where-search {
+.pick-search {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2983,10 +2963,10 @@ button.trow:hover {
   color: #968c7f;
   flex: none;
 }
-.where-search:focus-within {
+.pick-search:focus-within {
   border-color: #fff8ee55;
 }
-.where-search input {
+.pick-search input {
   flex: 1;
   min-width: 0;
   background: none;
@@ -2995,12 +2975,12 @@ button.trow:hover {
   color: var(--ink);
   font-size: 13px;
 }
-.where-go {
+.pick-go {
   flex: none;
   color: var(--orange);
   background: #ff9f1c14;
 }
-.where-list {
+.pick-list {
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -3008,21 +2988,21 @@ button.trow:hover {
   min-height: 0;
   flex: 1;
 }
-.where-row,
-.where-repo {
+.pick-row,
+.pick-repo {
   gap: 9px;
   color: var(--ink2);
 }
-.where-row svg,
-.where-repo svg {
+.pick-row svg,
+.pick-repo svg {
   flex: none;
   color: #857b6f;
 }
-.where-repo {
+.pick-repo {
   padding-top: 6px;
   padding-bottom: 6px;
 }
-.where-chat {
+.pick-chat {
   flex: none;
   border-top: 1px solid #26211c;
   border-radius: 0 0 8px 8px;
@@ -3043,6 +3023,181 @@ button.trow:hover {
 .composer-zone.centred .model-menu {
   max-height: min(420px, calc(82vh - 280px));
 }
-.where-list > * {
+.pick-list > * {
   flex: none;
+}
+
+/* ——— Settings ——— */
+.settings-tabs {
+  align-self: flex-start;
+  margin: 2px 0 4px;
+}
+.settings-body {
+  min-height: 300px;
+}
+.settings-body code {
+  font-family: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11.5px;
+  background: #0e0c0a;
+  border: 1px solid #332c25;
+  border-radius: 5px;
+  padding: 1px 5px;
+  color: var(--ink);
+}
+.seg-wide {
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  margin: 0;
+}
+.seg-wide button {
+  padding: 7px 8px;
+}
+.note-box {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: #ff9f1c14;
+  color: var(--orange);
+}
+.key-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 4px;
+  border-bottom: 1px solid #26211c;
+}
+.kbd-btn {
+  min-width: 110px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid #463d33;
+  background: #0e0c0a;
+  font-family: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+  font-size: 12px;
+  text-align: center;
+}
+.kbd-btn.on {
+  border-color: var(--orange);
+  color: var(--orange);
+}
+.account {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #120f0d;
+  border: 1px solid #26211c;
+}
+.account .pill {
+  border: 1px solid;
+}
+.small-btn {
+  white-space: nowrap;
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+.machine-form {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr 70px auto;
+  gap: 6px;
+}
+.machine-form .btn-light {
+  height: 36px;
+  padding: 0 16px;
+}
+
+/* ——— Under the box: the agent, folder and branch the project is fixed to ——— */
+.working-on {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.working-on .sep {
+  color: #463d33;
+}
+.working-on .wt,
+.tag {
+  padding: 0 5px;
+  border: 1px solid var(--line2);
+  border-radius: 4px;
+  font-size: 10.5px;
+  color: var(--dim);
+}
+.swarm-note {
+  color: var(--orange);
+}
+
+/* ——— Sidebar card details and footer ——— */
+.card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  text-align: left;
+}
+.place {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 25px;
+  min-width: 0;
+}
+.place .row {
+  min-width: 0;
+}
+.place .tag {
+  margin-left: 4px;
+}
+.tree-row .nowrap {
+  flex: none;
+  max-width: 64px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.side-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-top: 1px solid #1e1a16;
+}
+.side-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  color: var(--ink2);
+  font-size: 13px;
+  font-weight: 650;
+}
+.side-btn:hover {
+  background: #1e1a16;
+  color: var(--ink);
+}
+.side-btn.icon {
+  width: 34px;
+  padding: 0;
+  justify-content: center;
+}
+
+/* ——— Top bar: the brand sits over the sidebar, the project over the main pane ——— */
+.brand {
+  align-self: stretch;
+  width: var(--side);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: -18px;
+  padding-left: 18px;
+  border-right: 1px solid #1e1a16;
+  background: #0c0a09;
+}
+.top .where {
+  margin-left: 6px;
 }

@@ -1,5 +1,5 @@
 import type { FloorState } from "./floor";
-import type { Settings } from "./types";
+import type { Keys, Settings } from "./types";
 
 /** v3: the floor redesign (shifts, helper sessions, per-project heat). Older saves are left alone. */
 const FLOOR_KEY = "sweatshop.floor.v3";
@@ -23,7 +23,18 @@ export type Stats = {
 
 const NO_STATS: Stats = { score: 0, streak: 0, bestStreak: 0, boils: 0, lastReplyAt: 0, helpersHired: 0, slips: 0, foremenFired: 0 };
 
-export const DEFAULT_SETTINGS: Settings = { permissionMode: "acceptEdits", sound: false };
+export const DEFAULT_KEYS: Keys = { newProject: "Mod+N", shutUp: "Escape", floor: "Mod+J", send: "enter" };
+
+export const DEFAULT_SETTINGS: Settings = {
+  permissionMode: "acceptEdits",
+  sound: false,
+  effects: "full",
+  shake: true,
+  words: true,
+  popups: true,
+  keys: DEFAULT_KEYS,
+  machines: [],
+};
 
 function read<T>(key: string): T | undefined {
   const raw = localStorage.getItem(key);
@@ -55,7 +66,11 @@ export function loadFloor(): FloorState {
 }
 export const saveFloor = (state: FloorState) => write(FLOOR_KEY, state);
 
-export const loadSettings = (): Settings => ({ ...DEFAULT_SETTINGS, ...read<Partial<Settings>>(SETTINGS_KEY) });
+/** Saves from before a setting existed get its default. */
+export function loadSettings(): Settings {
+  const saved = read<Partial<Settings>>(SETTINGS_KEY) ?? {};
+  return { ...DEFAULT_SETTINGS, ...saved, keys: { ...DEFAULT_KEYS, ...saved.keys }, machines: saved.machines ?? [] };
+}
 export const saveSettings = (settings: Settings) => write(SETTINGS_KEY, settings);
 
 export const loadRecent = (): string[] => read<string[]>(RECENT_KEY) ?? [];

@@ -1,3 +1,4 @@
+mod accounts;
 mod claude;
 mod clone;
 mod codex;
@@ -17,6 +18,8 @@ pub fn run() {
             codex::codex_run,
             codex::codex_models,
             jobs::stop_job,
+            accounts::accounts,
+            accounts::machine_check,
             clone::github_repos,
             clone::git_clone,
             git::git_info,

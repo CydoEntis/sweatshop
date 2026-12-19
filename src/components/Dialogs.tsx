@@ -5,7 +5,7 @@ import { projectTokens } from "../lib/crew";
 import { LEVELS } from "../lib/rage";
 import { SKILLS } from "../lib/skills";
 import type { Stats } from "../lib/storage";
-import type { Helper, PermissionMode, Project, Settings } from "../lib/types";
+import type { Helper, Project } from "../lib/types";
 import { PROVIDERS, Stroke } from "./Icons";
 import { helperTag } from "../lib/names";
 
@@ -52,55 +52,6 @@ export function Confirm({
         </button>
         <button type="button" className="btn-danger" style={{ background: color }} onClick={onGo}>
           {go}
-        </button>
-      </div>
-    </Modal>
-  );
-}
-
-const PERMISSIONS: { id: PermissionMode; name: string; desc: string; color: string }[] = [
-  { id: "acceptEdits", name: "Edit files, ask before anything risky", desc: "The foreman and crew change files in the project. Claude Code asks before other risky commands; Codex stays inside the project folder.", color: "#F5EFE6" },
-  { id: "plan", name: "Read only", desc: "Nobody changes anything. Good for questions and plans.", color: "#F5EFE6" },
-  { id: "bypassPermissions", name: "Skip all permission checks", desc: "Dangerous. The foreman and crew run any command and change any file on this machine without asking.", color: "#FF6B57" },
-];
-
-export function SettingsDialog({ settings, onChange, onReset, onClose }: { settings: Settings; onChange: (s: Settings) => void; onReset: () => void; onClose: () => void }) {
-  const [armed, setArmed] = useState(false);
-  return (
-    <Modal label="Settings" width={560} onClose={onClose}>
-      <div className="row-between">
-        <h2 className="disp modal-title">Settings</h2>
-        <button type="button" className="close bordered" aria-label="Close settings" onClick={onClose}>
-          ×
-        </button>
-      </div>
-      <p className="dim small">
-        Sweatshop runs your own Claude Code and Codex programs with your own logins. It keeps no API keys. Models and reasoning are picked per floor, from the chip in the message box.
-      </p>
-      <fieldset className="perm-set">
-        <legend className="strong">Permissions (foreman and crew)</legend>
-        {PERMISSIONS.map((o) => (
-          <label key={o.id} className={`perm${settings.permissionMode === o.id ? " on" : ""}${o.id === "bypassPermissions" ? " danger" : ""}`}>
-            <input type="radio" name="perm" checked={settings.permissionMode === o.id} onChange={() => onChange({ ...settings, permissionMode: o.id })} />
-            <span className="col gap2">
-              <span className="strong" style={{ color: o.color }}>
-                {o.name}
-              </span>
-              <span className="small dim2">{o.desc}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
-      <label className="check">
-        <input type="checkbox" checked={settings.sound} onChange={() => onChange({ ...settings, sound: !settings.sound })} />
-        Sound effects (clock-ins, stamps, shut up, boiling point)
-      </label>
-      <div className="row-between">
-        <button type="button" className="link warn-link" onClick={() => (armed ? (onReset(), onClose()) : setArmed(true))}>
-          {armed ? "Click again: forget every floor, score and setting" : "Reset to first launch"}
-        </button>
-        <button type="button" className="btn-light" onClick={onClose}>
-          Done
         </button>
       </div>
     </Modal>

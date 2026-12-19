@@ -2,11 +2,12 @@ import { useRef, useState } from "react";
 import { currentShift, elapsed, STATUS_COLOR, STATUS_WORD } from "../lib/crew";
 import { isBusy, projectLabel } from "../lib/floor";
 import { levelForHeat } from "../lib/heat";
-import { shortPaths } from "../lib/format";
+import { homePath, shortPaths } from "../lib/format";
 import { LEVELS } from "../lib/rage";
 import type { Project } from "../lib/types";
 import type { MenuAt } from "./ContextMenu";
-import { AngryFlame, Flame, GreyFlame, Hat, StatusIcon } from "./Icons";
+import { AngryFlame, Flame, GreyFlame, Hat, ICON, PROVIDERS, StatusIcon, Stroke } from "./Icons";
+import { helperTag } from "../lib/names";
 
 const ROWS_SHOWN = 5;
 const SOS_AFTER = 10;
@@ -38,6 +39,9 @@ export function Sidebar({
   onStartRename,
   onRename,
   onMenu,
+  machines,
+  onMachines,
+  onSettings,
 }: {
   projects: Project[];
   selectedId?: string;
@@ -53,6 +57,9 @@ export function Sidebar({
   /** Called with "" when the edit is dropped. */
   onRename: (projectId: string, name: string) => void;
   onMenu: (projectId: string, at: MenuAt) => void;
+  machines: number;
+  onMachines: () => void;
+  onSettings: () => void;
 }) {
   const [more, setMore] = useState<Record<string, boolean>>({});
   return (
@@ -102,22 +109,25 @@ export function Sidebar({
               </button>
               )}
               <div className="floor-body">
-                <button type="button" className="foreman-row" onClick={() => onSelect(p.id)}>
-                  <Hat provider={p.provider} size={18} eyes={false} />
-                  <span className={`strong small nowrap${sos ? " sos" : ""}`} title={sos ? "Tapping on the desk: ...---..." : undefined}>
-                    {p.foreman ? `Foreman ${p.foreman.badge}` : "No foreman"}
+                <button type="button" className="card-meta" onClick={() => onSelect(p.id)}>
+                  <span className="foreman-row">
+                    <Hat provider={p.provider} size={18} eyes={false} />
+                    <span className={`strong small nowrap${sos ? " sos" : ""}`} title={sos ? "Tapping on the desk: ...---..." : undefined}>
+                      {p.foreman ? `Foreman ${p.foreman.badge}` : "No foreman"}
+                    </span>
+                    <span className="tiny dim nowrap">{PROVIDERS[p.provider].label}</span>
                   </span>
-                  <span className="mono tiny dim ellipsis">
-                    {p.noProject ? "no project" : p.isRepo ? `⑂ ${p.branch.mode === "stay" ? p.currentBranch ?? "" : p.branch.branch}` : ""}
-                  </span>
+                  <Place project={p} />
                 </button>
-                {crew.length > 0 ? (
+                {p.fresh && <span className="tree small dim draft-line ellipsis">{p.draft?.trim() ? `“${p.draft.trim().split("\n")[0]}”` : "Not sent yet"}</span>}
+                {crew.length > 0 && (
                   <div className="tree">
                     {shown.map((h) => (
                       <button key={h.id} type="button" className="tree-row" title={h.result ?? (h.action ? shortPaths(h.action, p.folder) : h.task)} aria-label={`Helper ${h.badge}: ${h.task}, ${STATUS_WORD[h.status]}`} onClick={() => onOpenHelper(p.id, h.id)}>
                         <span className="ico14">
                           <StatusIcon status={h.status} rage={rage} size={14} />
                         </span>
+                        <span className="tiny dim nowrap">{helperTag(h.badge)}</span>
                         <span className="ellipsis grow">{h.task}</span>
                         <span className="mono tiny" style={{ color: STATUS_COLOR[h.status] }}>
                           {h.status === "working" ? elapsed(h, now) : STATUS_WORD[h.status]}
@@ -130,15 +140,21 @@ export function Sidebar({
                       </button>
                     )}
                   </div>
-                ) : p.fresh ? (
-                  <span className="tree small dim draft-line ellipsis">{p.draft?.trim() ? `“${p.draft.trim().split("\n")[0]}”` : "Not sent yet"}</span>
-                ) : (
-                  <span className="tree small dim">No helpers yet</span>
                 )}
               </div>
             </div>
           );
         })}
+      </div>
+      <div className="side-foot">
+        <button type="button" className="side-btn grow" title="Machines you reach with ssh" onClick={onMachines}>
+          <Stroke d={ICON.server} size={15} />
+          <span>Machines</span>
+          {machines > 0 ? <span className="tiny dim">{machines}</span> : <span className="tiny dim">add one</span>}
+        </button>
+        <button type="button" className="side-btn icon" aria-label="Settings" title="Settings" onClick={onSettings}>
+          <Stroke d={ICON.gear} size={16} />
+        </button>
       </div>
     </aside>
   );
@@ -172,5 +188,26 @@ function RenameField({ initial, onDone }: { initial: string; onDone: (name: stri
         }
       }}
     />
+  );
+}
+
+/** Where the project runs: its folder (or no folder), branch, and whether it is a worktree. */
+function Place({ project }: { project: Project }) {
+  if (project.noProject) return <span className="place tiny dim">No project · just chat</span>;
+  if (!project.root) return <span className="place tiny dim">No folder picked yet</span>;
+  const branch = project.isRepo ? (project.branch.mode === "stay" ? project.currentBranch : project.branch.branch || "new branch") : undefined;
+  return (
+    <span className="place tiny dim">
+      <span className="mono ellipsis" title={project.root}>
+        {homePath(project.root)}
+      </span>
+      {branch && (
+        <span className="row gap4 mono nowrap">
+          <Stroke d={ICON.branch} size={10} />
+          <span className="ellipsis">{branch}</span>
+          {project.branch.worktree && project.branch.mode !== "stay" && <span className="tag">worktree</span>}
+        </span>
+      )}
+    </span>
   );
 }

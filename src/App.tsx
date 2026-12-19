@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Key
 import { Chat } from "./components/Chat";
 import { Composer, type Outgoing } from "./components/Composer";
 import { ContextMenu, type MenuAt, type MenuEntry } from "./components/ContextMenu";
-import { Confirm, HowDialog, SettingsDialog, TokensDialog } from "./components/Dialogs";
+import { Confirm, HowDialog, TokensDialog } from "./components/Dialogs";
+import { SettingsDialog, type SettingsTab } from "./components/Settings";
 import { FloorDrawer } from "./components/FloorDrawer";
 import { HelperSession } from "./components/HelperSession";
 import { PROVIDERS } from "./components/Icons";
@@ -17,7 +18,8 @@ import { burnRate, canSlip, currentShift, findHelper, projectTokens } from "./li
 import { foremanName, helperTag } from "./lib/names";
 import { card, floorReducer, freshProject, isBlankDraft, isBusy, lastOrder, newId, projectLabel, restore, runningReply, shiftCount, sys } from "./lib/floor";
 import { clock, folderName, parentFolder } from "./lib/format";
-import { Fx, prefersReducedMotion } from "./lib/fx";
+import { Fx, LOW_EFFECTS, prefersReducedMotion, RUSH_PER_KEY, rushNow } from "./lib/fx";
+import { matches } from "./lib/keys";
 import { cool, FIRE_HEAT, heatAfterOrder, keyHeat, levelForHeat, MAX_HEAT, messageLevel, messagePoints, readMessage, sendHeat, TICK_MS, VENT_AFTER_MS, VENT_TO } from "./lib/heat";
 import { addedLines, buildPrompt, HANDOVER_PROMPT, LEVELS, MAX_SWARM, withHandover } from "./lib/rage";
 import { multiplier, nextStreak, orderBonuses, POINTS, STREAK_FROM, STREAK_WINDOW_MS, type Bonus } from "./lib/score";
@@ -105,7 +107,10 @@ export default function App() {
   const [stopping, setStopping] = useState<Record<string, boolean>>({});
   const [justIn, setJustIn] = useState<string>();
   const [boiling, setBoiling] = useState(false);
-  const [reduced, setReduced] = useState(prefersReducedMotion);
+  const [systemReduced, setSystemReduced] = useState(prefersReducedMotion);
+  /** Effects off: the system asks for reduced motion, or the boss turned them off in Settings. */
+  const reduced = systemReduced || settings.effects === "off";
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
   const [burnHistory, setBurnHistory] = useState<number[]>([]);
   const [composerHeight, setComposerHeight] = useState(0);
 
@@ -118,7 +123,9 @@ export default function App() {
   const heatRef = useRef<Record<string, number>>({});
   const boilingRef = useRef(false);
   const lastTyped = useRef(0);
-  const typing = useRef({ at: 0, angry: false });
+  /** The last key press, and `rush`: how long the boss has been rage typing, 0 to 1. It builds
+   *  with every angry key and drains once they stop, so the fire grows gradually. */
+  const typing = useRef({ at: 0, angry: false, rush: 0 });
   const runs = useRef(new Map<string, Promise<unknown>>());
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const rootRef = useRef<HTMLDivElement>(null);
@@ -156,7 +163,7 @@ export default function App() {
 
   useEffect(() => {
     const media = matchMedia("(prefers-reduced-motion: reduce)");
-    const change = () => setReduced(media.matches);
+    const change = () => setSystemReduced(media.matches);
     media.addEventListener("change", change);
     return () => media.removeEventListener("change", change);
   }, []);
@@ -176,10 +183,8 @@ export default function App() {
         if (!box || !root || !box.width) return null;
         return { x: box.left - root.left, y: box.top - root.top, w: box.width, h: box.height };
       },
-      typing: () => {
-        const fresh = Math.max(0, 1 - (Date.now() - typing.current.at) / 700);
-        return fresh * (typing.current.angry ? 1 : 0.25);
-      },
+      typing: () => rushNow(typing.current, Date.now()),
+      intensity: () => (settingsRef.current.effects === "low" ? LOW_EFFECTS : 1),
     });
     fxRef.current = fx;
     fx.start();
@@ -247,6 +252,7 @@ export default function App() {
 
   const quakeBox = useCallback(
     (lv: RageLevel) => {
+      if (!settingsRef.current.shake) return;
       setBoxShake(`s${Math.max(1, lv)}`);
       later("boxShake", BOX_SHAKE_MS[lv], () => setBoxShake(""));
     },
@@ -254,6 +260,7 @@ export default function App() {
   );
 
   const quakeAll = useCallback(() => {
+    if (!settingsRef.current.shake) return;
     setQuaking(true);
     later("quake", BOIL_QUAKE_MS, () => setQuaking(false));
   }, [later]);
@@ -693,6 +700,8 @@ export default function App() {
     },
     [addHeat, award, latest, quakeBox, sfx, shoutWord, showToast, stopping],
   );
+  const shutUpRef = useRef(shutUp);
+  shutUpRef.current = shutUp;
 
   const slip = useCallback(
     (projectId: string, helperIds: string[], quiet = false) => {
@@ -886,11 +895,14 @@ export default function App() {
     (points: number, at: { x: number; y: number }) => {
       const id = floorRef.current.selectedId;
       if (!id) return;
-      typing.current = { at: Date.now(), angry: true };
+      const at0 = Date.now();
+      typing.current = { at: at0, angry: true, rush: Math.min(1, rushNow(typing.current, at0) + RUSH_PER_KEY * (1 + points)) };
       addHeat(id, keyHeat(points));
       if (reduced) return;
-      setJolt((j) => (j === "j1" ? "j2" : "j1"));
-      later("jolt", JOLT_MS, () => setJolt(""));
+      if (settingsRef.current.shake) {
+        setJolt((j) => (j === "j1" ? "j2" : "j1"));
+        later("jolt", JOLT_MS, () => setJolt(""));
+      }
       const root = rootRef.current?.getBoundingClientRect();
       if (points >= 2 && root) fxRef.current?.sparks(at.x - root.left, at.y - root.top, points);
     },
@@ -899,7 +911,8 @@ export default function App() {
 
   const onTyped = useCallback(() => {
     lastTyped.current = Date.now();
-    typing.current = { at: Date.now(), angry: false };
+    const now0 = Date.now();
+    typing.current = { at: now0, angry: false, rush: rushNow(typing.current, now0) };
   }, []);
 
   const openHelper = useCallback((projectId: string, helperId: string) => {
@@ -907,24 +920,38 @@ export default function App() {
     setSession({ projectId, helperId });
   }, []);
 
-  // Ctrl+N (Cmd+N on a Mac) opens a new project from anywhere.
+  const openSettings = useCallback((tab: SettingsTab) => {
+    setSettingsTab(tab);
+    setModal("settings");
+  }, []);
+
+  // The boss's shortcuts (Settings → Shortcuts), from anywhere. Esc is handled below, since it closes things first.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "n") {
+      if (e.defaultPrevented || e.key === "Escape") return;
+      const keys = settingsRef.current.keys;
+      const p = floorRef.current.projects.find((x) => x.id === floorRef.current.selectedId);
+      if (matches(e, keys.newProject)) {
         e.preventDefault();
         newProject();
+      } else if (matches(e, keys.floor) && p && !p.fresh) {
+        e.preventDefault();
+        setFloorOpen((o) => !o);
+      } else if (matches(e, keys.shutUp) && p && isBusy(p)) {
+        e.preventDefault();
+        void shutUpRef.current(p.id);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [newProject]);
 
-  /** Esc closes the top thing first: a dialog, then a helper's session. With nothing open, it's Shut up. */
+  /** Esc closes the top thing first: a dialog, then a helper's session. With nothing open, and Esc as the Shut up key, it's Shut up. */
   const onRootKey = (e: ReactKeyboardEvent) => {
     if (e.key !== "Escape" || e.defaultPrevented) return;
     if (modal) return setModal(undefined);
     if (session) return setSession(undefined);
-    if (selected && isBusy(selected)) void shutUp(selected.id);
+    if (settings.keys.shutUp === "Escape" && selected && isBusy(selected)) void shutUp(selected.id);
   };
 
   const totals = useMemo(
@@ -984,7 +1011,7 @@ export default function App() {
         onTokens={() => setModal("tokens")}
         onSound={() => setSettings((s) => ({ ...s, sound: !s.sound }))}
         onHow={() => setModal("how")}
-        onSettings={() => setModal("settings")}
+        onSettings={() => openSettings("general")}
         onFire={() => setModal("fire")}
       />
       <div className="body">
@@ -1001,6 +1028,9 @@ export default function App() {
             onStartRename={setRenaming}
             onRename={rename}
             onMenu={(projectId, at) => setMenu({ projectId, at, where: "side" })}
+            machines={settings.machines.length}
+            onMachines={() => openSettings("machines")}
+            onSettings={() => openSettings("general")}
           />
           <main
             className="main"
@@ -1054,8 +1084,10 @@ export default function App() {
                     onProvider={(provider: Provider) => patch(selected.id, { provider, model: "", effort: undefined })}
                     onBranch={(plan: BranchPlan) => patch(selected.id, { branch: plan })}
                     onToast={showToast}
+                    sendKey={settings.keys.send}
+                    shutUpKey={settings.keys.shutUp}
                   />
-                  {pops && !reduced && <BonusPops pops={pops} color={accent} />}
+                  {pops && !reduced && settings.popups && <BonusPops pops={pops} color={accent} />}
                 </div>
                 {floorOpen && !selected.fresh && (
                   <FloorDrawer
@@ -1088,9 +1120,9 @@ export default function App() {
       )}
       <canvas ref={canvasRef} className="fx" aria-hidden />
       {flash && <div className="flash" />}
-      {shout && !reduced && <ShoutWord shout={shout} />}
-      {banner && !reduced && <BannerWord banner={banner} color={accent} />}
-      {(shout || banner) && reduced && (
+      {shout && !reduced && settings.words && <ShoutWord shout={shout} />}
+      {banner && !reduced && settings.words && <BannerWord banner={banner} color={accent} />}
+      {(shout || banner) && (reduced || !settings.words) && (
         <div className="sr-only" role="status">
           {shout?.text ?? banner?.text}
         </div>
@@ -1154,6 +1186,9 @@ export default function App() {
       {modal === "settings" && (
         <SettingsDialog
           settings={settings}
+          tab={settingsTab}
+          reducedBySystem={systemReduced}
+          onTab={setSettingsTab}
           onChange={setSettings}
           onReset={() => {
             localStorage.clear();

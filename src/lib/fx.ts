@@ -1,7 +1,7 @@
 /**
- * The floor's fire, drawn on one canvas over the whole window: a burner along the top of the
- * message box that grows with the heat, embers from Livid up, sparks from angry keys, steam
- * at the boiling point, and points flying into the score.
+ * The floor's fire, drawn on one canvas over the whole window: a glow and flames off the top of
+ * the message box that build while the boss keeps rage typing, embers once it really burns,
+ * sparks from angry keys, steam at the boiling point, and points flying into the score.
  */
 
 type Kind = "ember" | "flame" | "spark" | "steam";
@@ -15,13 +15,39 @@ export type FxSource = {
   heat: () => number;
   /** The message box, in canvas coordinates, or null when there isn't one. */
   box: () => Rect | null;
-  /** 0 to 1: how recently and how angrily the boss typed, so the burner flares while typing. */
+  /** 0 to 1: how long the boss has kept rage typing (see `rushNow`). */
   typing: () => number;
+  /** 0 to 1: the Effects setting. */
+  intensity: () => number;
 };
+
+/** The Low setting's share of the full fire. */
+export const LOW_EFFECTS = 0.45;
+/** Each angry key adds this much rush per anger point (plus one), so the fire needs a run of keys. */
+export const RUSH_PER_KEY = 0.025;
+/** Rush holds for a moment after the last key, then drains by half every RUSH_HALF_LIFE_MS. */
+const RUSH_HOLD_MS = 500;
+const RUSH_HALF_LIFE_MS = 1100;
+
+export function rushNow(t: { at: number; rush: number }, now: number): number {
+  const idle = now - t.at - RUSH_HOLD_MS;
+  return idle <= 0 ? t.rush : t.rush * 0.5 ** (idle / RUSH_HALF_LIFE_MS);
+}
+
+/** Where along the rush each part of the fire starts. */
+const GLOW_FROM = 0.08;
+const FLAMES_FROM = 0.3;
+const EMBERS_FROM_RUSH = 0.6;
+/** UNHINGED heat leaves a low simmer even between bursts of typing. */
+const SIMMER_HEAT = 75;
+const SIMMER = 0.2;
+const MAX_FLAMES_PER_FRAME = 10;
+/** Flames are drawn taller than wide, like tongues. */
+const FLAME_STRETCH = 2.2;
+const SPRITE_SIZE = 64;
 
 /** Keeps the effect cheap on slower web views (Linux's especially). */
 const MAX_PARTICLES = 700;
-const EMBERS_FROM = 45;
 /** With nothing hot or moving, the burner redraws at a third of the frame rate. */
 const IDLE_FRAME_SKIP = 3;
 
@@ -34,12 +60,15 @@ export class Fx {
   private raf = 0;
   private burn = 0;
   private ctx: CanvasRenderingContext2D | null = null;
+  /** Soft round glows, drawn once, so each flame is a cheap image instead of a gradient. */
+  private sprites: Record<"hot" | "warm" | "red" | "spark", HTMLCanvasElement>;
 
   constructor(
     private canvas: HTMLCanvasElement,
     private source: FxSource,
   ) {
     this.ctx = canvas.getContext("2d");
+    this.sprites = { hot: sprite("255,214,120"), warm: sprite("255,120,40"), red: sprite("225,35,40"), spark: sprite("255,236,170") };
   }
 
   start() {
@@ -71,7 +100,8 @@ export class Fx {
   }
 
   sparks(x: number, y: number, strength: number) {
-    for (let i = 0; i < 4 + strength * 3; i++)
+    const count = Math.round((2 + strength * 2) * this.source.intensity());
+    for (let i = 0; i < count; i++)
       this.add({ kind: "spark", x, y, vx: rand(-2.5, 2.5), vy: -rand(1.5, 4.5), life: 1, decay: rand(0.035, 0.065), r: rand(1, 2.3) });
   }
 
@@ -108,34 +138,54 @@ export class Fx {
     const heat = this.source.heat();
     const typing = this.source.typing();
     this.frame++;
-    const idle = heat < 2 && typing < 0.05 && !this.particles.length && !this.flyers.length;
+    const idle = heat < SIMMER_HEAT && typing < 0.02 && this.burn < 0.01 && !this.particles.length && !this.flyers.length;
     if (idle && this.frame % IDLE_FRAME_SKIP) return;
 
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
     const box = this.source.box();
-    if (box) this.burner(box, heat, typing, height);
+    if (box) this.burner(ctx, box, heat, typing, height);
     this.moveParticles(ctx);
     this.moveFlyers(ctx);
   }
 
-  private burner(b: Rect, heat: number, typing: number, height: number) {
-    const target = Math.min(1, heat / 100 + typing * 0.2);
-    this.burn += (target - this.burn) * 0.08;
+  private burner(ctx: CanvasRenderingContext2D, b: Rect, heat: number, rush: number, height: number) {
+    const power = this.source.intensity();
+    const target = Math.max(rush, heat >= SIMMER_HEAT ? SIMMER : 0) * power;
+    // Rises slowly and settles a little faster, so it builds with the typing and never pops in.
+    this.burn += (target - this.burn) * (target > this.burn ? 0.035 : 0.05);
     const j = this.burn;
-    if (heat >= EMBERS_FROM && Math.random() < (heat >= 70 ? 0.5 : 0.25))
-      this.add({ kind: "ember", x: b.x - 40 + Math.random() * (b.w + 80), y: height + 4, vx: rand(-0.15, 0.15), vy: -rand(0.5, 1.6), life: 1, decay: rand(0.004, 0.008), r: rand(1, 2.8) });
+    if (j < GLOW_FROM) return;
 
-    // No row of jets along the box: it read as a dotted line. Heat shows as flames rising off the top edge.
-    const flames = j < 0.25 ? 0 : Math.round(j * j * 9 + Math.random());
-    for (let i = 0; i < flames; i++) {
-      const side = Math.random() < 0.18;
-      this.add(
-        side
-          ? { kind: "flame", x: Math.random() < 0.5 ? b.x + 2 : b.x + b.w - 2, y: b.y + Math.random() * b.h * 0.6, vx: rand(-0.3, 0.3), vy: -(0.6 + j * 1.8), life: 1, decay: rand(0.035, 0.065), r: 2 + j * 4 }
-          : { kind: "flame", x: b.x + 16 + Math.random() * (b.w - 32), y: b.y + 1, vx: rand(-0.25, 0.25), vy: -(0.6 + j * 2.6 + Math.random()), life: 1, decay: rand(0.03, 0.06), r: 2 + j * 6 },
-      );
+    // Heat shimmering off the top edge of the box: a soft half-ellipse, no hard edges.
+    const cx = b.x + b.w / 2;
+    const rx = b.w / 2;
+    const ry = 16 + j * 70;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.translate(cx, b.y);
+    ctx.scale(1, ry / rx);
+    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+    glow.addColorStop(0, `rgba(255,120,30,${(0.06 + j * 0.22).toFixed(3)})`);
+    glow.addColorStop(0.55, `rgba(255,60,30,${(j * 0.08).toFixed(3)})`);
+    glow.addColorStop(1, "rgba(255,40,30,0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, Math.PI, 0);
+    ctx.fill();
+    ctx.restore();
+
+    if (j >= FLAMES_FROM) {
+      const k = (j - FLAMES_FROM) / (1 - FLAMES_FROM);
+      const flames = Math.floor(k * k * MAX_FLAMES_PER_FRAME + Math.random() * (0.5 + k));
+      for (let i = 0; i < flames; i++) {
+        // Most flames rise from the middle of the edge, fewer toward the corners.
+        const spread = (Math.random() + Math.random() + Math.random()) / 3;
+        this.add({ kind: "flame", x: b.x + 20 + spread * (b.w - 40), y: b.y + 4, vx: rand(-0.2, 0.2), vy: -(0.7 + k * 1.8 + Math.random() * 0.7), life: 1, decay: rand(0.024, 0.042), r: 4 + k * 7 });
+      }
     }
+    if (j >= EMBERS_FROM_RUSH && Math.random() < (j - EMBERS_FROM_RUSH) * 1.1)
+      this.add({ kind: "ember", x: b.x - 30 + Math.random() * (b.w + 60), y: height + 4, vx: rand(-0.15, 0.15), vy: -rand(0.6, 1.7), life: 1, decay: rand(0.004, 0.008), r: rand(1, 2.6) });
   }
 
   private moveParticles(ctx: CanvasRenderingContext2D) {
@@ -162,14 +212,20 @@ export class Fx {
         g.addColorStop(0, `rgba(235,225,215,${(q.life * 0.16).toFixed(3)})`);
         g.addColorStop(1, "rgba(235,225,215,0)");
         ctx.fillStyle = g;
-      } else {
-        ctx.globalCompositeOperation = "lighter";
-        const c = q.kind === "flame" ? (q.life > 0.6 ? "255,200,80" : q.life > 0.3 ? "255,110,40" : "230,30,40") : q.kind === "spark" ? "255,225,130" : "255,130,50";
-        ctx.fillStyle = `rgba(${c},${q.life.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, q.r, 0, Math.PI * 2);
+        ctx.fill();
+        continue;
       }
-      ctx.beginPath();
-      ctx.arc(q.x, q.y, q.kind === "flame" ? Math.max(0.5, q.r * q.life) : q.r, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.globalCompositeOperation = "lighter";
+      const img = q.kind === "flame" ? (q.life > 0.65 ? this.sprites.hot : q.life > 0.3 ? this.sprites.warm : this.sprites.red) : q.kind === "spark" ? this.sprites.spark : this.sprites.warm;
+      // Flames shrink as they rise; sparks and embers keep their size and fade.
+      const size = (q.kind === "flame" ? q.r * (0.3 + q.life * 0.7) : q.r * 3) * 2;
+      const tall = q.kind === "flame" ? size * FLAME_STRETCH : size;
+      if (q.kind === "flame") q.vx += Math.sin((q.y + q.x) * 0.05) * 0.03;
+      ctx.globalAlpha = Math.min(1, q.life * (q.kind === "flame" ? 0.7 : 1));
+      ctx.drawImage(img, q.x - size / 2, q.y - tall * 0.7, size, tall);
+      ctx.globalAlpha = 1;
     }
   }
 
@@ -202,6 +258,22 @@ export class Fx {
       }
     }
   }
+}
+
+function sprite(rgb: string): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = c.height = SPRITE_SIZE;
+  const g = c.getContext("2d");
+  if (g) {
+    const half = SPRITE_SIZE / 2;
+    const fill = g.createRadialGradient(half, half, 0, half, half, half);
+    fill.addColorStop(0, `rgba(${rgb},1)`);
+    fill.addColorStop(0.35, `rgba(${rgb},0.55)`);
+    fill.addColorStop(1, `rgba(${rgb},0)`);
+    g.fillStyle = fill;
+    g.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+  }
+  return c;
 }
 
 export const prefersReducedMotion = () =>

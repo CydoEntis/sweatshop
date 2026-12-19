@@ -41,11 +41,12 @@ export function TopBar(props: {
 
   return (
     <header className="top" style={{ background: props.headBg }}>
-      <Logo color={accent} />
-      <span className="disp it logo-word">SWEATSHOP</span>
+      <div className="brand">
+        <Logo color={accent} />
+        <span className="disp it logo-word">SWEATSHOP</span>
+      </div>
       {project && (
         <>
-          <span className="vr" />
           <div className="where">
             <span className="disp it name ellipsis">{project.name}</span>
             <span className="sub">

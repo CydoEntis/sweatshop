@@ -1,11 +1,12 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { errorText, imagePreview } from "../lib/api";
-import { folderName } from "../lib/format";
+import { folderName, homePath } from "../lib/format";
+import { showCombo } from "../lib/keys";
 import { keyAnger } from "../lib/heat";
 import { LEVELS, MAX_SWARM, MIN_SWARM } from "../lib/rage";
 import { parseCommand, suggest, type Skill, type SkillId } from "../lib/skills";
-import { NO_MODS, type BranchPlan, type Mods, type Project, type Provider, type RageLevel, type Reply } from "../lib/types";
+import { NO_MODS, type BranchPlan, type Keys, type Mods, type Project, type Provider, type RageLevel, type Reply } from "../lib/types";
 import { Dock } from "./Dock";
 import { ICON, PROVIDERS, Stroke } from "./Icons";
 import { modelLabel, ModelMenu, Pickers } from "./Pickers";
@@ -63,6 +64,8 @@ export function Composer(props: {
   onProvider: (provider: Provider) => void;
   onBranch: (plan: BranchPlan) => void;
   onToast: (text: string) => void;
+  sendKey: Keys["send"];
+  shutUpKey: string;
 }) {
   const { project, level, accent, busy, shift } = props;
   const [draft, setDraft] = useState(project.draft ?? "");
@@ -71,12 +74,12 @@ export function Composer(props: {
   const [highlight, setHighlight] = useState(0);
   /** One menu open at a time: the folder and branch pickers, or the agent and model menu. */
   const [menu, setMenu] = useState<MenuId>();
-  const [caps, setCaps] = useState(false);
   const keys = useRef<number[]>([]);
   const lastKey = useRef(0);
   const area = useRef<HTMLTextAreaElement>(null);
 
   const list = suggest(draft);
+  const sendLabel = props.sendKey === "modEnter" ? showCombo("Mod+Enter") : "Enter";
   const fresh = project.fresh;
   // A fired foreman's finished crew stays on the Floor, not over the new foreman's message box.
   const ownShift = shift && (!shift.done || shift.who === project.foreman?.badge);
@@ -166,7 +169,6 @@ export function Composer(props: {
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    setCaps(e.getModifierState("CapsLock"));
     if (list.length) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
@@ -192,7 +194,9 @@ export function Composer(props: {
       }
       return;
     }
-    if (e.key === "Enter" && !e.shiftKey) {
+    const mod = e.ctrlKey || e.metaKey;
+    const sends = props.sendKey === "modEnter" ? e.key === "Enter" && mod : e.key === "Enter" && !e.shiftKey && !mod;
+    if (sends) {
       e.preventDefault();
       return submit();
     }
@@ -338,7 +342,6 @@ export function Composer(props: {
             }}
             onKeyDown={onKeyDown}
             onBlur={keepDraft}
-            onKeyUp={(e) => setCaps(e.getModifierState("CapsLock"))}
           />
           <div className="box-foot">
             <button type="button" className="img-btn" aria-label="Attach pictures" title="Attach pictures" onClick={() => void pickImages()}>
@@ -355,8 +358,12 @@ export function Composer(props: {
               <span style={{ color: PROVIDERS[project.provider].color }}>
                 <Stroke d={ICON.hat} size={13} width={2.2} />
               </span>
-              <span style={{ color: PROVIDERS[project.provider].color }}>{PROVIDERS[project.provider].label}</span>
-              <span className="dim">·</span>
+              {fresh && (
+                <>
+                  <span style={{ color: PROVIDERS[project.provider].color }}>{PROVIDERS[project.provider].label}</span>
+                  <span className="dim">·</span>
+                </>
+              )}
               {modelLabel(project)}
               <Stroke d={ICON.up} size={10} width={2.5} />
             </button>
@@ -380,12 +387,6 @@ export function Composer(props: {
                 ))}
               </span>
             )}
-            {caps && (
-              <span role="status" className="caps capsin">
-                <Stroke d={ICON.caps} size={12} width={2.4} />
-                CAPS LOCK: cruise control for rage
-              </span>
-            )}
             <span className="grow" />
             {!fresh && (
               <button type="button" className={`floor-btn${props.floorOpen ? " on" : ""}`} aria-pressed={props.floorOpen} title="Open the floor: watch the foreman and crew" onClick={props.onToggleFloor}>
@@ -394,7 +395,7 @@ export function Composer(props: {
               </button>
             )}
             {busy ? (
-              <button type="button" className={`stop-btn${level >= 2 ? " hot" : ""}`} disabled={props.stopping} aria-label={`${LEVELS[level].stop} (Esc)`} title={`${LEVELS[level].stop} (Esc)`} onClick={props.onStop}>
+              <button type="button" className={`stop-btn${level >= 2 ? " hot" : ""}`} disabled={props.stopping} aria-label={`${LEVELS[level].stop} (${showCombo(props.shutUpKey)})`} title={`${LEVELS[level].stop} (${showCombo(props.shutUpKey)})`} onClick={props.onStop}>
                 <span />
               </button>
             ) : (
@@ -402,8 +403,8 @@ export function Composer(props: {
                 type="button"
                 className={`send-btn${draft.trim() ? " ready" : ""}`}
                 disabled={!draft.trim() || !project.foreman}
-                aria-label="Send (Enter)"
-                title="Send (Enter)"
+                aria-label={`Send (${sendLabel})`}
+                title={`Send (${sendLabel})`}
                 onClick={() => submit()}
               >
                 <Stroke d={ICON.send} size={17} width={2.4} />
@@ -413,10 +414,11 @@ export function Composer(props: {
         </div>
         {!fresh && (
           <div className="box-note">
-            <span className={`ellipsis${props.note ? " toast" : ""}`}>
-              {props.note ?? (project.foreman ? `Orders go to Foreman ${project.foreman.badge}${mods.swarm ? ` · they'll be asked to hire ${mods.swarm}` : ""}` : "")}
-            </span>
-            <span className="nowrap">Enter sends · Shift+Enter new line · Esc shuts everyone up</span>
+            {props.note ? (
+              <span className="ellipsis toast">{props.note}</span>
+            ) : (
+              <WorkingOn project={project} swarm={mods.swarm} />
+            )}
           </div>
         )}
         {fresh && props.note && <div className="box-note centre toast">{props.note}</div>}
@@ -431,3 +433,30 @@ const GLOW = [
   "0 0 0 3px #FF5A1F26, 0 -14px 48px #FF5A1F55",
   "0 0 0 3px #FF1F3D33, 0 -18px 64px #FF1F3D77, 0 0 30px #FF1F3D40",
 ];
+
+/** Under the box once the foreman clocked in: which agent, where, and on what branch. These are fixed for the project. */
+function WorkingOn({ project, swarm }: { project: Project; swarm: number }) {
+  const where = project.noProject ? "No project" : homePath(project.root);
+  const branch = project.noProject || !project.isRepo ? undefined : project.branch.mode === "stay" ? project.currentBranch : project.branch.branch;
+  return (
+    <span className="working-on ellipsis">
+      <span className="row gap4" style={{ color: PROVIDERS[project.provider].color }}>
+        <Stroke d={ICON.hat} size={12} width={2.2} />
+        {PROVIDERS[project.provider].label}
+      </span>
+      <span className="sep">·</span>
+      <span className="mono">{where}</span>
+      {branch && (
+        <>
+          <span className="sep">·</span>
+          <span className="row gap4 mono">
+            <Stroke d={ICON.branch} size={11} />
+            {branch}
+          </span>
+        </>
+      )}
+      {project.branch.worktree && project.branch.mode !== "stay" && <span className="wt">worktree</span>}
+      {swarm > 0 && <span className="swarm-note">· asking for {swarm} helpers</span>}
+    </span>
+  );
+}
