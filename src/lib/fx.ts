@@ -22,6 +22,8 @@ export type FxSource = {
 /** Keeps the effect cheap on slower web views (Linux's especially). */
 const MAX_PARTICLES = 700;
 const EMBERS_FROM = 45;
+/** Below this much burn the burner isn't drawn: a cold floor shows no fire at all. */
+const BURNER_FADE_IN = 0.12;
 /** With nothing hot or moving, the burner redraws at a third of the frame rate. */
 const IDLE_FRAME_SKIP = 3;
 
@@ -126,6 +128,9 @@ export class Fx {
     if (heat >= EMBERS_FROM && Math.random() < (heat >= 70 ? 0.5 : 0.25))
       this.add({ kind: "ember", x: b.x - 40 + Math.random() * (b.w + 80), y: height + 4, vx: rand(-0.15, 0.15), vy: -rand(0.5, 1.6), life: 1, decay: rand(0.004, 0.008), r: rand(1, 2.8) });
 
+    // A cold floor shows nothing; the jets fade in with the first heat or angry key.
+    const shown = Math.min(1, j / BURNER_FADE_IN);
+    if (shown < 0.02) return;
     ctx.globalCompositeOperation = "lighter";
     for (let x = b.x + 22; x <= b.x + b.w - 22; x += 13) {
       const f = Math.random();
@@ -133,14 +138,14 @@ export class Fx {
       const wave = 2.4 + j * 2.2;
       const grey = Math.max(0, 1 - j * 3.2);
       const c = j < 0.35 ? [150 + (105 * j) / 0.35, 140, 130 - (80 * j) / 0.35] : [255, 140 - (110 * (j - 0.35)) / 0.65, 50 - (10 * (j - 0.35)) / 0.65];
-      ctx.fillStyle = `rgba(${c.map(Math.round).join(",")},${((j < 0.2 ? 0.32 : 0.55) + f * 0.3).toFixed(2)})`;
+      ctx.fillStyle = `rgba(${c.map(Math.round).join(",")},${(((j < 0.2 ? 0.32 : 0.55) + f * 0.3) * shown).toFixed(2)})`;
       ctx.beginPath();
       ctx.moveTo(x - wave, b.y + 1);
       ctx.quadraticCurveTo(x + (f - 0.5) * 3, b.y - h * 1.7, x + wave, b.y + 1);
       ctx.closePath();
       ctx.fill();
       if (grey > 0.2) {
-        ctx.fillStyle = `rgba(210,200,190,${(0.35 * grey).toFixed(2)})`;
+        ctx.fillStyle = `rgba(210,200,190,${(0.35 * grey * shown).toFixed(2)})`;
         ctx.beginPath();
         ctx.moveTo(x - 1, b.y + 1);
         ctx.quadraticCurveTo(x, b.y - h * 0.8, x + 1, b.y + 1);
