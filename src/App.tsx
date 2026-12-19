@@ -16,6 +16,7 @@ import { CrewDialog } from "./components/CrewDialog";
 import { useUpdates } from "./lib/useUpdates";
 import { ACHIEVEMENTS, record, TIER_POINTS, type Achievement, type Feat } from "./lib/achievements";
 import { TrophiesDialog, Unlocked } from "./components/Trophies";
+import { BotDefs } from "./components/BotPortrait";
 import { PROVIDERS } from "./components/Icons";
 import { BannerWord, BonusPops, EmptyFloor, POP_STAGGER_MS, ShoutWord, type Banner, type Pops, type Shout } from "./components/Overlays";
 import { EFFORTS, modelLabel, modelName } from "./lib/models";
@@ -1609,6 +1610,7 @@ export default function App() {
   };
   return (
     <div ref={rootRef} className={`app${quaking && !reduced ? " boil" : ""}${reduced ? " still" : ""}`} style={{ borderTop: `${TOP_BAR[stage]} solid ${accent}` }} onKeyDown={onRootKey}>
+      <BotDefs />
       <div className="vignette" aria-hidden style={{ boxShadow: VIGNETTE[stage] }} />
       <TopBar
         project={selected}

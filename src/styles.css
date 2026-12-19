@@ -4355,8 +4355,25 @@ button.trow:hover {
 .bot-stats .bad b {
   color: #ff6b57;
 }
+.bot-portrait {
+  flex: none;
+  display: block;
+  overflow: visible;
+}
+/* Small portraits are a head crop on a dark ember tile. */
+.bot-portrait.crop {
+  background: #241c16;
+  border-radius: 8px;
+  overflow: hidden;
+}
 .bot-portrait.round {
   border-radius: 50%;
+}
+.bot-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
 }
 .bot-flicker {
   animation: bot-flicker 2.4s steps(1, end) infinite;

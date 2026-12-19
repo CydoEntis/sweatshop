@@ -1,0 +1,495 @@
+{
+  "canvas": 512,
+  "stage": "translate(41 72) scale(.84)",
+  "anchors": {
+    "cx": 256,
+    "top": 112,
+    "ey": 226,
+    "my": 304,
+    "x0": 120,
+    "x1": 392,
+    "w": 272
+  },
+  "paint": "Layers marked paintable use currentColor: set style=\"color:#hex\" on the <svg> (or CSS color when inlined). Shading, rim light and grime are separate overlays and never depend on paint.",
+  "outline": "After stacking, wrap the whole stack in the #cut filter (feMorphology dilate r=9, flood #120C09) to get the sticker outline. Individual layers are not outlined.",
+  "tilt": "Calm bots slump: rotate head, wear, eyes, mouth, uptop, holding(top) and mood by -4deg around (256,380) in stage space. Raging bots stand straight.",
+  "order": [
+    "fx",
+    "holding:back",
+    "uptop:back",
+    "body",
+    "holding:mid",
+    "head",
+    "wear",
+    "eyes",
+    "mouth",
+    "uptop:front",
+    "holding:top",
+    "mood"
+  ],
+  "layers": {
+    "body": [
+      {
+        "option": "body",
+        "file": "body/body.svg",
+        "paintable": true
+      }
+    ],
+    "head": [
+      {
+        "option": "box",
+        "file": "head/box.svg",
+        "label": "Box",
+        "paintable": true
+      },
+      {
+        "option": "tall",
+        "file": "head/tall.svg",
+        "label": "Tall",
+        "paintable": true
+      },
+      {
+        "option": "tv",
+        "file": "head/tv.svg",
+        "label": "Old TV",
+        "paintable": true
+      },
+      {
+        "option": "shed",
+        "file": "head/shed.svg",
+        "label": "Factory roof",
+        "paintable": true
+      },
+      {
+        "option": "dome",
+        "file": "head/dome.svg",
+        "label": "Dome",
+        "paintable": true
+      },
+      {
+        "option": "bulb",
+        "file": "head/bulb.svg",
+        "label": "Bulb",
+        "paintable": true
+      },
+      {
+        "option": "can",
+        "file": "head/can.svg",
+        "label": "Oil can",
+        "paintable": true
+      }
+    ],
+    "wear": [
+      {
+        "option": "0",
+        "file": "wear/worn.svg",
+        "label": "Worn"
+      },
+      {
+        "option": "0-rage",
+        "file": "wear/worn-rage.svg",
+        "label": "Worn"
+      },
+      {
+        "option": "1",
+        "file": "wear/beat-up.svg",
+        "label": "Beat up"
+      },
+      {
+        "option": "1-rage",
+        "file": "wear/beat-up-rage.svg",
+        "label": "Beat up"
+      },
+      {
+        "option": "2",
+        "file": "wear/wrecked.svg",
+        "label": "Wrecked"
+      },
+      {
+        "option": "2-rage",
+        "file": "wear/wrecked-rage.svg",
+        "label": "Wrecked"
+      }
+    ],
+    "eyes": [
+      {
+        "option": "tired",
+        "file": "eyes/tired.svg",
+        "label": "Tired"
+      },
+      {
+        "option": "tired-rage",
+        "file": "eyes/tired-rage.svg",
+        "label": "Tired"
+      },
+      {
+        "option": "dead",
+        "file": "eyes/dead.svg",
+        "label": "Dead inside"
+      },
+      {
+        "option": "dead-rage",
+        "file": "eyes/dead-rage.svg",
+        "label": "Dead inside"
+      },
+      {
+        "option": "panic",
+        "file": "eyes/panic.svg",
+        "label": "Panicked"
+      },
+      {
+        "option": "panic-rage",
+        "file": "eyes/panic-rage.svg",
+        "label": "Panicked"
+      },
+      {
+        "option": "drowsy",
+        "file": "eyes/drowsy.svg",
+        "label": "Barely awake"
+      },
+      {
+        "option": "drowsy-rage",
+        "file": "eyes/drowsy-rage.svg",
+        "label": "Barely awake"
+      },
+      {
+        "option": "visor",
+        "file": "eyes/visor.svg",
+        "label": "Flickering visor"
+      },
+      {
+        "option": "visor-rage",
+        "file": "eyes/visor-rage.svg",
+        "label": "Flickering visor"
+      },
+      {
+        "option": "goggles",
+        "file": "eyes/goggles.svg",
+        "label": "Cracked goggles"
+      },
+      {
+        "option": "goggles-rage",
+        "file": "eyes/goggles-rage.svg",
+        "label": "Cracked goggles"
+      },
+      {
+        "option": "glasses",
+        "file": "eyes/glasses.svg",
+        "label": "Cracked glasses"
+      },
+      {
+        "option": "glasses-rage",
+        "file": "eyes/glasses-rage.svg",
+        "label": "Cracked glasses"
+      },
+      {
+        "option": "monocle",
+        "file": "eyes/monocle.svg",
+        "label": "Monocle"
+      },
+      {
+        "option": "monocle-rage",
+        "file": "eyes/monocle-rage.svg",
+        "label": "Monocle"
+      },
+      {
+        "option": "twitch",
+        "file": "eyes/twitch.svg",
+        "label": "Twitching"
+      },
+      {
+        "option": "twitch-rage",
+        "file": "eyes/twitch-rage.svg",
+        "label": "Twitching"
+      },
+      {
+        "option": "pixel",
+        "file": "eyes/pixel.svg",
+        "label": "Pixel"
+      },
+      {
+        "option": "pixel-rage",
+        "file": "eyes/pixel-rage.svg",
+        "label": "Pixel"
+      }
+    ],
+    "mouth": [
+      {
+        "option": "grille",
+        "file": "mouth/grille.svg",
+        "label": "Vent"
+      },
+      {
+        "option": "grille-rage",
+        "file": "mouth/grille-rage.svg",
+        "label": "Vent"
+      },
+      {
+        "option": "forced",
+        "file": "mouth/forced.svg",
+        "label": "Forced smile"
+      },
+      {
+        "option": "forced-rage",
+        "file": "mouth/forced-rage.svg",
+        "label": "Forced smile"
+      },
+      {
+        "option": "frown",
+        "file": "mouth/frown.svg",
+        "label": "Frown"
+      },
+      {
+        "option": "frown-rage",
+        "file": "mouth/frown-rage.svg",
+        "label": "Frown"
+      },
+      {
+        "option": "wavy",
+        "file": "mouth/wavy.svg",
+        "label": "Wobbly"
+      },
+      {
+        "option": "wavy-rage",
+        "file": "mouth/wavy-rage.svg",
+        "label": "Wobbly"
+      },
+      {
+        "option": "toothpick",
+        "file": "mouth/toothpick.svg",
+        "label": "Toothpick"
+      },
+      {
+        "option": "toothpick-rage",
+        "file": "mouth/toothpick-rage.svg",
+        "label": "Toothpick"
+      },
+      {
+        "option": "tight",
+        "file": "mouth/tight.svg",
+        "label": "Pursed"
+      },
+      {
+        "option": "tight-rage",
+        "file": "mouth/tight-rage.svg",
+        "label": "Pursed"
+      },
+      {
+        "option": "sigh",
+        "file": "mouth/sigh.svg",
+        "label": "Sighing"
+      },
+      {
+        "option": "sigh-rage",
+        "file": "mouth/sigh-rage.svg",
+        "label": "Sighing"
+      },
+      {
+        "option": "beak",
+        "file": "mouth/beak.svg",
+        "label": "Beak"
+      },
+      {
+        "option": "beak-rage",
+        "file": "mouth/beak-rage.svg",
+        "label": "Beak"
+      }
+    ],
+    "uptop": [
+      {
+        "option": "hardhat",
+        "file": "uptop/hardhat.svg",
+        "label": "Dented hard hat",
+        "z": "front",
+        "paintable": false
+      },
+      {
+        "option": "propeller",
+        "file": "uptop/propeller.svg",
+        "label": "Propeller cap",
+        "z": "front",
+        "paintable": false
+      },
+      {
+        "option": "chimney",
+        "file": "uptop/chimney.svg",
+        "label": "Smokestack",
+        "z": "front",
+        "paintable": false
+      },
+      {
+        "option": "chimney-rage",
+        "file": "uptop/chimney-rage.svg",
+        "label": "Smokestack",
+        "z": "front",
+        "paintable": false
+      },
+      {
+        "option": "cowboy",
+        "file": "uptop/cowboy.svg",
+        "label": "Cowboy hat",
+        "z": "front",
+        "paintable": false
+      },
+      {
+        "option": "headset",
+        "file": "uptop/headset.svg",
+        "label": "Headset",
+        "z": "front",
+        "paintable": false
+      },
+      {
+        "option": "antenna",
+        "file": "uptop/antenna.svg",
+        "label": "Bent antenna",
+        "z": "front",
+        "paintable": false
+      },
+      {
+        "option": "antenna-rage",
+        "file": "uptop/antenna-rage.svg",
+        "label": "Bent antenna",
+        "z": "front",
+        "paintable": false
+      },
+      {
+        "option": "coinslot",
+        "file": "uptop/coinslot.svg",
+        "label": "Coin slot",
+        "z": "front",
+        "paintable": false
+      },
+      {
+        "option": "ears",
+        "file": "uptop/ears.svg",
+        "label": "Ear tufts",
+        "z": "back",
+        "paintable": true
+      },
+      {
+        "option": "bandage",
+        "file": "uptop/bandage.svg",
+        "label": "Bandage",
+        "z": "front",
+        "paintable": false
+      },
+      {
+        "option": "welder",
+        "file": "uptop/welder.svg",
+        "label": "Welding mask",
+        "z": "front",
+        "paintable": false
+      }
+    ],
+    "holding": [
+      {
+        "option": "stacks",
+        "file": "holding/stacks.svg",
+        "label": "Smokestacks",
+        "z": "back",
+        "paintable": false
+      },
+      {
+        "option": "stacks-rage",
+        "file": "holding/stacks-rage.svg",
+        "label": "Smokestacks",
+        "z": "back",
+        "paintable": false
+      },
+      {
+        "option": "tie",
+        "file": "holding/tie.svg",
+        "label": "Loose tie",
+        "z": "mid",
+        "paintable": false
+      },
+      {
+        "option": "lanyard",
+        "file": "holding/lanyard.svg",
+        "label": "Name badge",
+        "z": "mid",
+        "paintable": false
+      },
+      {
+        "option": "mug",
+        "file": "holding/mug.svg",
+        "label": "Coffee mug",
+        "z": "mid",
+        "paintable": false
+      },
+      {
+        "option": "clipboard",
+        "file": "holding/clipboard.svg",
+        "label": "Clipboard",
+        "z": "mid",
+        "paintable": false
+      },
+      {
+        "option": "wrench",
+        "file": "holding/wrench.svg",
+        "label": "Wrench",
+        "z": "mid",
+        "paintable": false
+      },
+      {
+        "option": "coin",
+        "file": "holding/coin.svg",
+        "label": "Coin",
+        "z": "mid",
+        "paintable": false
+      },
+      {
+        "option": "book",
+        "file": "holding/book.svg",
+        "label": "Manual",
+        "z": "mid",
+        "paintable": false
+      },
+      {
+        "option": "bandana",
+        "file": "holding/bandana.svg",
+        "label": "Bandana",
+        "z": "mid",
+        "paintable": false
+      },
+      {
+        "option": "thumb",
+        "file": "holding/thumb.svg",
+        "label": "Thumbs up",
+        "z": "top",
+        "paintable": true
+      }
+    ],
+    "mood": [
+      {
+        "option": "calm",
+        "file": "mood/calm.svg",
+        "note": "sweat drops"
+      },
+      {
+        "option": "rage",
+        "file": "mood/rage.svg",
+        "note": "anger mark + steam"
+      }
+    ],
+    "fx": [
+      {
+        "option": "fire",
+        "file": "fx/fire.svg",
+        "note": "optional, behind everything (logo Unhinged level)"
+      }
+    ]
+  },
+  "paints": [
+    "#C9A227",
+    "#C76B2A",
+    "#A9403A",
+    "#5F7F86",
+    "#4F74A8",
+    "#4A8A6B",
+    "#7A60B0",
+    "#A9627F",
+    "#8F9A4A",
+    "#6A615A"
+  ]
+}
