@@ -27,10 +27,22 @@ export type BotLook = {
 
 export type BotTag = (typeof TAGS)[number];
 
-/** For hire, on the bench (a foreman can hire them), or fired (kept, but can't work until rehired). */
+/** Idle (stored as "hire"), on the bench (a foreman can hire them), or fired (kept, but can't work until rehired). */
 export type BotStatus = "hire" | "bench" | "fired";
 
-export type BotRecord = { orders: number; tokens: number; fired: number };
+/** One finished job, newest first in a record. */
+export type BotJob = { title: string; where: string; at: number; ok: boolean };
+
+export type BotRecord = {
+  orders: number;
+  tokens: number;
+  fired: number;
+  /** The last few jobs, newest first. */
+  recent?: BotJob[];
+};
+
+/** Jobs kept in a bot's record. */
+const RECENT_KEPT = 8;
 
 export type Bot = {
   id: string;
@@ -51,7 +63,32 @@ export type Bot = {
 };
 
 export const TAG_COLOR: Record<BotTag, string> = { Fast: "#F5C542", Careful: "#6FD6A8", Cheap: "#7FB0FF", Chaotic: "#FF5A6B" };
-export const STATUS_WORD: Record<BotStatus, string> = { hire: "For hire", bench: "On the bench", fired: "Fired" };
+export const STATUS_WORD: Record<BotStatus, string> = { hire: "Idle", bench: "On the bench", fired: "Fired" };
+
+/** What a bot is good at and should be kept away from, and its ratings (Speed, Care, Thrift, Chaos, 1–5). */
+export type BotSkills = { good: string[]; bad: string[]; ratings: [number, number, number, number] };
+export const RATING_NAMES = ["Speed", "Care", "Thrift", "Chaos"] as const;
+
+const STARTER_SKILLS: Record<string, BotSkills> = {
+  intern: { good: ["Small fixes", "Boilerplate", "Renames"], bad: ["Anything with “main”", "Knowing when to stop"], ratings: [5, 2, 3, 3] },
+  senior: { good: ["Gnarly bugs", "Refactors", "Code review"], bad: ["Speed", "Meetings", "Enthusiasm"], ratings: [2, 5, 3, 1] },
+  pincher: { good: ["Token budgets", "Small diffs", "Cheap reviews"], bad: ["Big features", "Reading more than one file"], ratings: [4, 3, 5, 2] },
+  yesman: { good: ["Quick yes/no tasks", "Following orders exactly"], bad: ["Pushing back", "Long reports", "Edge cases"], ratings: [5, 1, 4, 3] },
+  docs: { good: ["Docs and READMEs", "API research", "Migration guides"], bad: ["Getting to the point", "Tokens"], ratings: [2, 5, 1, 1] },
+  cowboy: { good: ["Prototypes", "Hackathons", "Getting unstuck"], bad: ["Tests", "Staging", "Fridays"], ratings: [5, 1, 3, 5] },
+  owl: { good: ["Race conditions", "Caching", "Perf"], bad: ["Mornings", "Capital letters"], ratings: [3, 5, 4, 2] },
+  manager: { good: ["Splitting big tasks", "Parallel work"], bad: ["Tokens", "Doing it himself", "Short meetings"], ratings: [3, 2, 1, 4] },
+};
+
+/** A bot you built is described by its strength until it has a record of its own. */
+const TAG_SKILLS: Record<BotTag, BotSkills> = {
+  Fast: { good: ["Quick fixes", "First drafts"], bad: ["Edge cases"], ratings: [5, 2, 3, 3] },
+  Careful: { good: ["Tricky bugs", "Reviews"], bad: ["Deadlines"], ratings: [2, 5, 3, 1] },
+  Cheap: { good: ["Small diffs", "Token budgets"], bad: ["Big features"], ratings: [4, 3, 5, 2] },
+  Chaotic: { good: ["Prototypes", "Getting unstuck"], bad: ["Tests", "Production"], ratings: [5, 1, 3, 5] },
+};
+
+export const skillsOf = (bot: Bot): BotSkills => STARTER_SKILLS[bot.id] ?? TAG_SKILLS[bot.tag];
 
 /** The bot's notes file, in its own folder. */
 export const NOTES_FILE = "NOTES.md";
@@ -198,5 +235,10 @@ export function botPreamble(bot: Bot, notesPath?: string): string {
 
 export const withPreamble = (preamble: string, order: string) => `${preamble}\n\n---\n\n${order}`;
 
-/** The record after a finished reply. */
-export const afterReply = (record: BotRecord, tokens: number): BotRecord => ({ ...record, orders: record.orders + 1, tokens: record.tokens + Math.max(0, tokens) });
+/** The record after a finished reply, with the job at the top of its recent work. */
+export const afterReply = (record: BotRecord, tokens: number, job?: BotJob): BotRecord => ({
+  ...record,
+  orders: record.orders + 1,
+  tokens: record.tokens + Math.max(0, tokens),
+  recent: job ? [job, ...(record.recent ?? [])].slice(0, RECENT_KEPT) : record.recent,
+});

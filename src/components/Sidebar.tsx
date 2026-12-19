@@ -105,7 +105,7 @@ export function Sidebar({
   update?: { version: string; onOpen: () => void };
   /** Projects and bot chats that finished or need the boss since they last looked. */
   unread: Record<string, AlertKind>;
-  /** The Bots tab: the roster, each bot's chat, and the doors to the Hiring Hall. */
+  /** The Bots tab: the roster, each bot's chat, and the doors to the Break Room. */
   bots: {
     roster: Bot[];
     onChat: (botId: string) => void;
@@ -589,7 +589,7 @@ function SideFoot({
   );
 }
 
-/** The way into the Hiring Hall: a few faces from the bench and a count. */
+/** The way into the Break Room: a few faces from the bench and a count. */
 /** Bots busy right now: in their own chat, as a team's PM, or on a task for one. */
 function busyBots(projects: Project[], roster: Bot[]): Set<string> {
   const busy = new Set<string>();
@@ -612,8 +612,8 @@ function BusyCount({ n }: { n: number }) {
 }
 
 const BOT_GROUPS: { id: Bot["status"]; label: string }[] = [
-  { id: "bench", label: "Bench" },
-  { id: "hire", label: "For hire" },
+  { id: "bench", label: "On the bench" },
+  { id: "hire", label: "Idle" },
   { id: "fired", label: "Fired" },
 ];
 
@@ -647,7 +647,7 @@ function BotsTab({
           <Stroke d={PLUS} size={14} width={2.2} />
           Build a bot
         </button>
-        <button type="button" className="side-icon" aria-label="Open the Hiring Hall" title="Hiring Hall" onClick={onHall}>
+        <button type="button" className="side-icon" aria-label="Open the Break Room" title="Break Room" onClick={onHall}>
           <Stroke d={ICON.floor} size={14} width={2.2} />
         </button>
       </div>

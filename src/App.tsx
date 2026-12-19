@@ -8,7 +8,7 @@ import { Confirm, TokensDialog } from "./components/Dialogs";
 import { PERMISSIONS, SettingsDialog, type SettingsTab } from "./components/Settings";
 import { FloorDrawer } from "./components/FloorDrawer";
 import { HelperSession } from "./components/HelperSession";
-import { HiringHall } from "./components/HiringHall";
+import { BreakRoom } from "./components/BreakRoom";
 import { Alerts } from "./components/Alerts";
 import { alertFor, type Alert, type AlertKind } from "./lib/notify";
 import { notifyDesktop } from "./lib/desktop";
@@ -120,7 +120,7 @@ export default function App() {
   const [menu, setMenu] = useState<{ projectId: string; at: MenuAt; where: "side" | "main"; copy?: string }>();
   const closeMenu = useCallback(() => setMenu(undefined), []);
   const [botMenu, setBotMenu] = useState<{ botId: string; at: MenuAt }>();
-  /** The bot the Hiring Hall opens on, in its builder. */
+  /** The bot the Break Room opens on, in its builder. */
   const [hallBot, setHallBot] = useState<Bot>();
   const openHall = useCallback((bot?: Bot) => {
     setHallBot(bot);
@@ -961,7 +961,8 @@ export default function App() {
       const report = words.trim() || failed || "";
       const outcome: Report["outcome"] = stopped ? "stopped" : failed && !words.trim() ? "failed" : "done";
       send({ type: "crewDone", id: helperId, outcome, summary: report || null });
-      setBots((all) => all.map((b) => (b.id === bot.id ? { ...b, record: afterReply(b.record, tokens) } : b)));
+      const job = { title: task.task.split("\n")[0]!.slice(0, 80), where: latest(projectId)?.name ?? "", at: Date.now(), ok: outcome === "done" };
+      setBots((all) => all.map((b) => (b.id === bot.id ? { ...b, record: afterReply(b.record, tokens, job) } : b)));
       return { name: bot.name, outcome, text: failed && words.trim() ? `${words.trim()}\n\nError: ${failed}` : report };
     },
     [latest, sfx],
@@ -1027,7 +1028,8 @@ export default function App() {
         if (stoppedTeams.current.has(reply.id) && !cancelled) dispatch({ type: "event", projectId, replyId: reply.id, event: { type: "cancelled" }, now: Date.now() });
         else if (!cancelled) dispatch({ type: "event", projectId, replyId: reply.id, event: { type: "done" }, now: Date.now() });
         stoppedTeams.current.delete(reply.id);
-        setBots((all) => all.map((b) => (b.id === team.pm.id ? { ...b, record: afterReply(b.record, pmTokens) } : b)));
+        const pmJob = { title: `PM: ${reply.title ?? "an order"}`, where: latest(projectId)?.name ?? "", at: Date.now(), ok: !cancelled && !stoppedTeams.current.has(reply.id) };
+        setBots((all) => all.map((b) => (b.id === team.pm.id ? { ...b, record: afterReply(b.record, pmTokens, pmJob) } : b)));
       })();
       runs.current.set(reply.id, whole);
       await whole;
@@ -1103,7 +1105,7 @@ export default function App() {
       if (!words) return false;
       const bot = start.bot ? botsRef.current.find((b) => b.id === start.bot) : undefined;
       if (start.bot && (!bot || bot.status === "fired")) {
-        showToast(bot ? `${bot.name} is fired. Rehire them in the Hiring Hall to talk again.` : "That bot was fired for good.");
+        showToast(bot ? `${bot.name} is fired. Rehire them in the Break Room to talk again.` : "That bot was fired for good.");
         return false;
       }
       const team = start.team ? activeTeam(start.team, botsRef.current) : undefined;
@@ -1206,7 +1208,9 @@ export default function App() {
         if (checkpoint) void listChanged(p.id, reply.id, folder, checkpoint);
         if (bot) {
           const spent = (latest(p.id)?.tokens ?? tokensBefore) - tokensBefore;
-          setBots((all) => all.map((b) => (b.id === bot.id ? { ...b, record: afterReply(b.record, spent) } : b)));
+          const done = latest(p.id)?.messages.find((m): m is Reply => m.kind === "reply" && m.id === reply.id);
+          const job = { title: `Chat: ${reply.title ?? "a message"}`, where: "Chat", at: Date.now(), ok: Boolean(done && !done.error && !done.cut) };
+          setBots((all) => all.map((b) => (b.id === bot.id ? { ...b, record: afterReply(b.record, spent, job) } : b)));
         }
       });
       return true;
@@ -1781,7 +1785,7 @@ export default function App() {
           title={selected.bot || selected.team ? `Fire ${selected.foreman.badge}?` : `Fire Foreman ${selected.foreman.badge}?`}
           text={
             selected.bot
-              ? "They go to the Fired pile in the Hiring Hall and can't chat until you rehire them. Their notes and this chat stay."
+              ? "They go to the Fired pile in the Break Room and can't chat until you rehire them. Their notes and this chat stay."
               : selected.team
                 ? "The PM goes to the Fired pile, the team breaks up, and the project goes back to the standard crew with a recap of this chat."
                 : "They write a handover note first. Then they walk out, and a new foreman walks in and gets the note with your next order. Use it when the foreman has lost the plot. To clear out the crew too, use /cleanhouse."
@@ -1877,7 +1881,7 @@ export default function App() {
         <CrewDialog bots={bots} current={selected.team} started={!selected.fresh} onApply={(team) => setCrew(selected.id, team)} onClose={() => setModal(undefined)} />
       )}
       {modal === "hall" && (
-        <HiringHall bots={bots} editing={hallBot} onSave={saveBot} onChat={chatWithBot} onStatus={setBotStatus} onForget={forgetBot} onClose={() => setModal(undefined)} />
+        <BreakRoom bots={bots} projects={floor.projects} onOpenProject={(id) => { setModal(undefined); dispatch({ type: "select", projectId: id }); }} editing={hallBot} onSave={saveBot} onChat={chatWithBot} onStatus={setBotStatus} onForget={forgetBot} onClose={() => setModal(undefined)} />
       )}
       {modal === "tokens" && (
         <TokensDialog
