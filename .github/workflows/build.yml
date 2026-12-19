@@ -1,0 +1,188 @@
+# Checks, builds the Windows and Linux installers, and publishes them to the public
+# CydoEntis/sweatshop-releases repository with the update manifest the app reads.
+#   - A tag vX.Y.Z (scripts/release.sh) makes a stable release.
+#   - Every night, and on demand, main becomes the `nightly` pre-release, unless main hasn't
+#     changed since the last nightly.
+# Nothing runs on an ordinary push: the private repository's free Actions minutes are kept for
+# builds people install.
+name: Build
+
+on:
+  push:
+    tags: ["v*"]
+  schedule:
+    - cron: "0 9 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  RELEASES_REPO: CydoEntis/sweatshop-releases
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      channel: ${{ steps.plan.outputs.channel }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      build: ${{ steps.plan.outputs.build }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Was this commit already built as a nightly?
+        id: seen
+        if: github.ref_type != 'tag'
+        uses: actions/cache/restore@v4
+        with:
+          path: .nightly-built
+          key: nightly-${{ github.sha }}
+          lookup-only: true
+      - id: plan
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT: ${{ github.event_name }}
+          SEEN: ${{ steps.seen.outputs.cache-hit }}
+        run: |
+          current="$(jq -r .version src-tauri/tauri.conf.json)"
+          if [[ "$REF_TYPE" == "tag" ]]; then
+            version="${REF_NAME#v}"
+            if [[ "$version" != "$current" ]]; then
+              echo "::error::tag $REF_NAME doesn't match the app's version $current; use scripts/release.sh"
+              exit 1
+            fi
+            echo "channel=stable" >> "$GITHUB_OUTPUT"
+            echo "tag=$REF_NAME" >> "$GITHUB_OUTPUT"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            if [[ "$REF_NAME" != "main" ]]; then
+              echo "::error::nightlies are built from main"
+              exit 1
+            fi
+            # Above the current release and below the next one, so stable installs on the
+            # nightly channel move up, and a nightly install moves on to the next release.
+            IFS=. read -r major minor patch <<< "${current%%-*}"
+            version="$major.$minor.$((patch + 1))-nightly.$(date -u +%Y%m%d%H%M)"
+            echo "channel=nightly" >> "$GITHUB_OUTPUT"
+            echo "tag=nightly" >> "$GITHUB_OUTPUT"
+            if [[ "$EVENT" == "schedule" && "$SEEN" == "true" ]]; then
+              echo "main hasn't changed since the last nightly"
+              echo "build=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "build=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version $version"
+
+  checks:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - working-directory: src-tauri
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
+  build:
+    needs: [plan, checks]
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: windows-latest
+            bundles: nsis
+            files: |
+              src-tauri/target/release/bundle/nsis/*-setup.exe
+              src-tauri/target/release/bundle/nsis/*-setup.exe.sig
+          - os: ubuntu-22.04
+            bundles: appimage,deb
+            files: |
+              src-tauri/target/release/bundle/appimage/*.AppImage
+              src-tauri/target/release/bundle/appimage/*.AppImage.sig
+              src-tauri/target/release/bundle/deb/*.deb
+              src-tauri/target/release/bundle/deb/*.deb.sig
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: node scripts/set-version.mjs "${{ needs.plan.outputs.version }}"
+      - name: Build and sign
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: pnpm tauri build --bundles ${{ matrix.bundles }} --config src-tauri/tauri.release.conf.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle-${{ matrix.os }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Release notes
+        env:
+          CHANNEL: ${{ needs.plan.outputs.channel }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [[ "$CHANNEL" == "stable" ]]; then
+            previous="$(git describe --tags --abbrev=0 "$REF_NAME^" 2>/dev/null || true)"
+            range="${previous:+$previous..}$REF_NAME"
+          else
+            range="-20 HEAD"
+          fi
+          # Only the subject lines: they say what changed, and nothing about how the code looks.
+          git log --no-merges --format='- %s' $range | grep -v 'chore(release)' > notes.md || true
+          [[ -s notes.md ]] || echo "- Small fixes" > notes.md
+          cat notes.md
+      - run: node scripts/update-manifest.mjs "${{ needs.plan.outputs.version }}" "${{ needs.plan.outputs.tag }}" out notes.md
+      - name: Publish to the releases repository
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          CHANNEL: ${{ needs.plan.outputs.channel }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::the RELEASES_TOKEN secret isn't set; see the README's Releases section"
+            exit 1
+          fi
+          if [[ "$CHANNEL" == "nightly" ]]; then
+            # One nightly at a time: the old one's files go, so the manifest never points at them.
+            gh release delete nightly -R "$RELEASES_REPO" --cleanup-tag --yes 2>/dev/null || true
+            gh release create nightly out/* -R "$RELEASES_REPO" --target main --prerelease \
+              --title "Nightly $VERSION" --notes-file notes.md
+          else
+            gh release create "$TAG" out/* -R "$RELEASES_REPO" --target main --latest \
+              --title "Sweatshop $VERSION" --notes-file notes.md
+          fi
+      - name: Remember this commit as built
+        if: needs.plan.outputs.channel == 'nightly'
+        run: echo "${{ github.sha }}" > .nightly-built
+      - if: needs.plan.outputs.channel == 'nightly'
+        uses: actions/cache/save@v4
+        with:
+          path: .nightly-built
+          key: nightly-${{ github.sha }}

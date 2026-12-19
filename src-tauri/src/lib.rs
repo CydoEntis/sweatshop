@@ -11,6 +11,7 @@ mod jobs;
 mod place;
 mod programs;
 mod remote;
+mod updates;
 mod validate;
 mod voice;
 
@@ -18,9 +19,11 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .on_permission_request(voice::permission)
         .setup(|app| {
             voice::enable_microphone(app);
+            updates::register(app);
             Ok(())
         })
         .manage(jobs::Jobs::default())
@@ -47,7 +50,9 @@ pub fn run() {
             files::send_files,
             files::save_paste,
             files::download_file,
-            images::image_preview
+            images::image_preview,
+            updates::update_check,
+            updates::update_install
         ])
         .run(tauri::generate_context!())
         .expect("Sweatshop failed to start its window");

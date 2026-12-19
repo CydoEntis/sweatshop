@@ -145,6 +145,35 @@ pnpm desktop:dev      # run from source
 pnpm desktop:build    # installers in src-tauri/target/release/bundle/
 ```
 
+## Releases and updates
+
+The code stays in this private repository; the installers go to the public
+[CydoEntis/sweatshop-releases](https://github.com/CydoEntis/sweatshop-releases), which is also
+where the app looks for updates (Settings → General → Updates: Stable or Nightly).
+
+- **Stable:** `scripts/release.sh X.Y.Z` (`--dry-run` says what it would do). It sets the version,
+  commits it on `main`, tags `vX.Y.Z` and pushes; the tag starts the Build workflow.
+- **Nightly:** the Build workflow runs every night at 09:00 UTC and replaces the `nightly`
+  pre-release with a build of `main`, skipping nights when `main` hasn't changed. Run it by hand
+  from the Actions tab.
+- Nothing builds on an ordinary push, to keep within the free Actions minutes of a private repo.
+
+The workflow checks the code, builds the Windows installer (NSIS) and the Linux AppImage and
+`.deb`, signs each update, and publishes them with `latest.json`. It needs three repository
+secrets:
+
+| Secret | What it is |
+| --- | --- |
+| `TAURI_SIGNING_PRIVATE_KEY` | the update signing key; its public half is in `tauri.conf.json` |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | that key's password |
+| `RELEASES_TOKEN` | a fine-grained token with *Contents: read and write* on `sweatshop-releases` only |
+
+Keep a backup of the signing key and its password outside GitHub. Without them, installed copies
+can't be updated again: they only accept updates signed with that key.
+
+The installers aren't code-signed (that costs money), so Windows shows "Windows protected your
+PC" on the first install; **More info → Run anyway** gets past it. Updates install without it.
+
 ## Icons
 
 The angry factory in `app-icon-art.png` is the one drawing used everywhere. To rebuild the

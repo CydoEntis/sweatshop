@@ -13,6 +13,7 @@ import { Alerts } from "./components/Alerts";
 import { alertFor, type Alert, type AlertKind } from "./lib/notify";
 import { notifyDesktop } from "./lib/desktop";
 import { CrewDialog } from "./components/CrewDialog";
+import { useUpdates } from "./lib/useUpdates";
 import { PROVIDERS } from "./components/Icons";
 import { BannerWord, BonusPops, EmptyFloor, POP_STAGGER_MS, ShoutWord, type Banner, type Pops, type Shout } from "./components/Overlays";
 import { EFFORTS, modelLabel, modelName } from "./lib/models";
@@ -88,6 +89,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export default function App() {
   const [floor, dispatch] = useReducer(floorReducer, undefined, () => restore(loadFloor()));
   const [settings, setSettings] = useState<Settings>(loadSettings);
+  const updates = useUpdates(settings.updateChannel);
   const [stats, setStats] = useState<Stats>(loadStats);
   const [recent, setRecent] = useState<string[]>(loadRecent);
   /** Where new clones go: the boss's pick, else beside their latest project, else their home folder. */
@@ -1547,6 +1549,7 @@ export default function App() {
       />
       <div className="body">
           <Sidebar
+            update={updates.offer && { version: updates.offer.version, onOpen: () => openSettings("general") }}
             projects={floor.projects}
             selectedId={floor.selectedId}
             heats={heats}
@@ -1770,6 +1773,8 @@ export default function App() {
             location.reload();
           }}
           onClose={() => setModal(undefined)}
+          updates={updates}
+          working={floor.projects.filter(isBusy).length}
         />
       )}
       {modal === "crew" && selected && (

@@ -38,6 +38,7 @@ export const DEFAULT_SETTINGS: Settings = {
   copyOnSelect: true,
   notify: { inApp: true, desktop: true, sound: true },
   voice: { on: true, shoutCaps: true },
+  updateChannel: "stable",
 };
 
 function read<T>(key: string): T | undefined {

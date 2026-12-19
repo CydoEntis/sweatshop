@@ -217,6 +217,9 @@ export type Keys = {
   send: "enter" | "modEnter";
 };
 
+/** Stable releases, or a build of the latest code every night. */
+export type UpdateChannel = "stable" | "nightly";
+
 /** Voice orders: the mic button, and whether a yelled order comes out in capitals. */
 export type VoiceSettings = { on: boolean; shoutCaps: boolean };
 
@@ -240,6 +243,7 @@ export type Settings = {
   notify: Notify;
   /** Talking orders into the message box. */
   voice: VoiceSettings;
+  updateChannel: UpdateChannel;
 };
 
 export type Notify = {

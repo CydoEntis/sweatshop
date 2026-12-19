@@ -4745,3 +4745,27 @@ button.trow:hover {
 .still .voice-dot {
   animation: none;
 }
+
+/* ——— Updates ——— */
+.update-offer {
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #17130f;
+  border: 1px solid var(--line2);
+}
+.update-notes {
+  white-space: pre-wrap;
+  max-height: 140px;
+  overflow: auto;
+}
+.side-update {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--yellow);
+  color: #0a0908;
+  font-size: 12px;
+  font-weight: 800;
+  flex: none;
+}

@@ -3,7 +3,8 @@ import { accounts as checkAccounts, errorText, machineCheck, sshHosts, type Acco
 import { newId } from "../lib/floor";
 import { comboOf, isMac, showCombo, usable } from "../lib/keys";
 import { DEFAULT_KEYS } from "../lib/storage";
-import type { EffectsLevel, Keys, Machine, PermissionMode, Settings } from "../lib/types";
+import type { EffectsLevel, Keys, Machine, PermissionMode, Settings, UpdateChannel } from "../lib/types";
+import type { Updates } from "../lib/useUpdates";
 import { Modal } from "./Dialogs";
 
 export type SettingsTab = "general" | "effects" | "keys" | "accounts" | "machines";
@@ -37,6 +38,9 @@ type Props = {
   onChange: (s: Settings) => void;
   onReset: () => void;
   onClose: () => void;
+  updates: Updates;
+  /** Projects and bots working now, which a restart would stop. */
+  working: number;
 };
 
 export function SettingsDialog(props: Props) {
@@ -67,7 +71,7 @@ export function SettingsDialog(props: Props) {
   );
 }
 
-function General({ settings, onChange, onReset, onClose }: Props) {
+function General({ settings, onChange, onReset, onClose, updates, working }: Props) {
   const [armed, setArmed] = useState(false);
   return (
     <div className="col gap14">
@@ -110,6 +114,7 @@ function General({ settings, onChange, onReset, onClose }: Props) {
         <input type="checkbox" checked={settings.notify.sound} onChange={() => onChange({ ...settings, notify: { ...settings.notify, sound: !settings.notify.sound } })} />
         Play a ding
       </label>
+      <UpdatesPanel updates={updates} working={working} channel={settings.updateChannel} onChannel={(updateChannel) => onChange({ ...settings, updateChannel })} />
       <h3 className="settings-sub">Voice orders</h3>
       <label className="check">
         <input type="checkbox" checked={settings.voice.on} onChange={() => onChange({ ...settings, voice: { ...settings.voice, on: !settings.voice.on } })} />
@@ -425,5 +430,59 @@ function Machines({ machines, onMachines }: { machines: Machine[]; onMachines: (
         </div>
       )}
     </div>
+  );
+}
+
+const CHANNELS: { id: UpdateChannel; name: string; desc: string }[] = [
+  { id: "stable", name: "Stable", desc: "Releases, when they're ready." },
+  { id: "nightly", name: "Nightly", desc: "The latest code, built each night it changed. Less tested." },
+];
+
+function UpdatesPanel({ updates, working, channel, onChannel }: { updates: Updates; working: number; channel: UpdateChannel; onChannel: (c: UpdateChannel) => void }) {
+  const { offer, installing, error } = updates;
+  const pct = installing?.total ? Math.round((100 * installing.done) / installing.total) : undefined;
+  return (
+    <>
+      <h3 className="settings-sub">Updates</h3>
+      <div className="col gap8">
+        <div className="row gap8 wrap">
+          <span className="grow">
+            Sweatshop <span className="mono">{updates.version ?? "…"}</span>
+            {!offer && !error && updates.checkedAt && <span className="dim2 small"> · up to date</span>}
+          </span>
+          <button type="button" className="btn-quiet small-btn" disabled={updates.checking || Boolean(installing)} onClick={() => void updates.check()}>
+            {updates.checking ? "Checking…" : "Check now"}
+          </button>
+        </div>
+        <div role="radiogroup" aria-label="Update channel" className="row gap8 wrap">
+          {CHANNELS.map((c) => (
+            <label key={c.id} className={`perm${channel === c.id ? " on" : ""}`} title={c.desc}>
+              <input type="radio" name="channel" checked={channel === c.id} onChange={() => onChannel(c.id)} />
+              <span className="col gap2">
+                <span className="strong">{c.name}</span>
+                <span className="small dim2">{c.desc}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+        {offer && (
+          <div className="update-offer col gap6">
+            <span>
+              <span className="strong">Sweatshop {offer.version}</span> is out.
+            </span>
+            {offer.notes && <span className="small dim update-notes">{offer.notes}</span>}
+            {working > 0 && !installing && (
+              <span className="small err">
+                {working} {working === 1 ? "chat is" : "chats are"} working. Restarting stops {working === 1 ? "it" : "them"}.
+              </span>
+            )}
+            <button type="button" className="btn-cream" disabled={Boolean(installing)} onClick={() => void updates.install()}>
+              {installing ? (pct != null ? `Downloading… ${pct}%` : "Downloading…") : "Install and restart"}
+            </button>
+          </div>
+        )}
+        {error && <p className="small dim2">{error}</p>}
+      </div>
+    </>
   );
 }

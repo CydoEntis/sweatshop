@@ -76,6 +76,7 @@ export function Sidebar({
   access,
   onAddMachine,
   onSettings,
+  update,
   bots,
   unread,
 }: {
@@ -100,6 +101,8 @@ export function Sidebar({
   access: Access;
   onAddMachine: () => void;
   onSettings: () => void;
+  /** A newer Sweatshop, waiting to be installed from Settings. */
+  update?: { version: string; onOpen: () => void };
   /** Projects and bot chats that finished or need the boss since they last looked. */
   unread: Record<string, AlertKind>;
   /** The Bots tab: the roster, each bot's chat, and the doors to the Hiring Hall. */
@@ -267,7 +270,7 @@ export function Sidebar({
 
         </>
       )}
-      <SideFoot projects={work} machines={machines} filter={shownFilter} onFilter={setFilter} onAddMachine={onAddMachine} onSettings={onSettings} />
+      <SideFoot projects={work} machines={machines} filter={shownFilter} onFilter={setFilter} onAddMachine={onAddMachine} onSettings={onSettings} update={update} />
 
       {hovered && hover && <HoverCard project={hovered} heat={heats[hovered.id] ?? 0} now={now} access={access} top={hover.top} left={hover.left} />}
     </aside>
@@ -516,6 +519,7 @@ function SideFoot({
   onFilter,
   onAddMachine,
   onSettings,
+  update,
 }: {
   projects: Project[];
   machines: Machine[];
@@ -523,6 +527,7 @@ function SideFoot({
   onFilter: (f: MachineFilter) => void;
   onAddMachine: () => void;
   onSettings: () => void;
+  update?: { version: string; onOpen: () => void };
 }) {
   const [open, setOpen] = useState(true);
   const checks = useMachineChecks(open ? machines : []);
@@ -574,6 +579,11 @@ function SideFoot({
           <Stroke d={ICON.gear} size={15} />
           Settings
         </button>
+        {update && (
+          <button type="button" className="side-update" title={`Sweatshop ${update.version} is out. Install it from Settings.`} onClick={update.onOpen}>
+            Update to {update.version}
+          </button>
+        )}
       </div>
     </div>
   );
