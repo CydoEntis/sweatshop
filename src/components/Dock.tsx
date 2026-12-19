@@ -105,19 +105,19 @@ export function Dock({
   const peak = Math.max(1, ...burnHistory);
   const spark = burnHistory
     .slice(-SPARK_SAMPLES)
-    .map((b, i) => `${i === 0 ? "M" : "L"}${(i * 70) / (SPARK_SAMPLES - 1)},${16 - (b / peak) * 14}`)
+    .map((b, i) => `${i === 0 ? "M" : "L"}${(i * 80) / (SPARK_SAMPLES - 1)},${18 - (b / peak) * 16}`)
     .join(" ");
 
   return (
     <div className="dock" role="region" aria-label="Helpers">
       <button type="button" className="dock-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span className="disp">Foreman {foreman}'s helpers</span>
+        <span className="disp it">Foreman {foreman}'s helpers</span>
         <span className="dim ellipsis">{summary}</span>
         {shift.asked && <span className="tag">asked for {shift.asked}</span>}
         {warned && <span className="tag warn">LAST WARNING</span>}
         <span className="grow" />
-        <svg width="70" height="18" viewBox="0 0 70 18" aria-hidden>
-          <path d={spark} fill="none" stroke="#FF9F1C" strokeWidth="1.5" />
+        <svg width="80" height="20" viewBox="0 0 80 20" aria-hidden>
+          <path d={spark} fill="none" stroke="#FF9F1C" strokeWidth="1.5" strokeLinejoin="round" />
         </svg>
         <span className="mono burn-now" title="Tokens a second, from what the agents report">
           {burn > 0 ? `${compactNumber(Math.round(burn))} tok/s` : "idle"}

@@ -56,9 +56,11 @@ function Tile({ h, folder, crew, rage, now, depts, reporting, scrapped, onOpen, 
           <span className="mono dim small">#{h.badge}</span>
           {depts && <span className="dept">{department(h.task)}</span>}
           <span className="grow" />
-          <span className="disp grade" style={{ color: GRADE_COLOR[g], background: `${GRADE_COLOR[g]}1F` }}>
-            {g}
-          </span>
+          {g !== "–" && (
+            <span className="disp it grade" style={{ color: GRADE_COLOR[g], background: `${GRADE_COLOR[g]}1F` }} title="Graded on tokens against the rest of the crew">
+              {g}
+            </span>
+          )}
         </span>
         <span className="tile-task" style={{ textDecoration: h.status === "slipped" ? "line-through" : undefined }}>
           {h.task}
@@ -133,25 +135,25 @@ export function FloorDrawer({
   return (
     <section className="floor drawer" aria-label="The floor">
       <div className="floor-head">
-        <span className="disp">The floor</span>
+        <span className="disp it">The floor</span>
         <span className="mono dim small">
           {compactNumber(tokens)} tok this shift · <span className="wasted">{compactNumber(lost)} wasted</span>
         </span>
         <span className="grow" />
-        <button type="button" className="close" aria-label="Close the floor" onClick={onClose}>
+        <button type="button" className="close filled" aria-label="Close the floor" onClick={onClose}>
           ×
         </button>
       </div>
       <div className="scrolly floor-scroll">
         <div className="foreman-node" style={{ boxShadow: `0 0 0 1.5px ${rage}55, 0 0 30px ${rage}22` }}>
-          <Hat provider={project.provider} size={44} />
+          <Hat provider={project.provider} size={46} />
           <div className="col gap2">
-            <span className="disp">{project.foreman ? `Foreman ${project.foreman.badge}` : "No foreman"}</span>
+            <span className="disp it">{project.foreman ? `Foreman ${project.foreman.badge}` : "No foreman"}</span>
             <span className="strong small" style={{ color: rage }}>
               {status}
             </span>
-            <span className="mono tiny dim">
-              {project.foreman ? `${mood} · ` : ""}avg {compactNumber(crew.length ? tokens / crew.length : 0)} tok per helper
+            <span className="mono tiny dim2" title={project.foreman ? mood : undefined}>
+              avg {compactNumber(crew.length ? tokens / crew.length : 0)} tok per helper · <span className="wasted">{compactNumber(lost)} wasted</span>
             </span>
           </div>
         </div>
@@ -176,7 +178,7 @@ export function FloorDrawer({
           ))}
         </div>
         <div className="chatter" aria-label="Floor chatter">
-          <span className="disp">Floor chatter</span>
+          <span className="disp it">Floor chatter</span>
           {feed.length === 0 && <span className="dim small">Quiet. Too quiet.</span>}
           {feed.map((c, i) => (
             <div key={i} className="chat-line msgin" style={{ borderLeftColor: c.color }}>

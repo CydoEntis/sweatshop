@@ -42,16 +42,21 @@ export function TopBar(props: {
   return (
     <header className="top" style={{ background: props.headBg }}>
       <Logo color={accent} />
-      <span className="disp logo-word">SWEATSHOP</span>
+      <span className="disp it logo-word">SWEATSHOP</span>
       {project && (
         <>
           <span className="vr" />
           <div className="where">
-            <span className="disp name ellipsis">{project.name}</span>
+            <span className="disp it name ellipsis">{project.name}</span>
             <span className="sub">
               <span className="ellipsis">
                 {project.foreman ? `Foreman ${project.foreman.badge}` : "No foreman"} · {PROVIDERS[project.provider].label}
-                {branch && <span className="mono branch"> ⑂ {branch}</span>}
+                {branch && (
+                  <>
+                    {" · "}
+                    <span className="mono branch">⑂ {branch}</span>
+                  </>
+                )}
                 {project.branch.worktree && !project.fresh && <span className="wt">worktree</span>}
                 {project.foreman && (
                   <>
@@ -86,19 +91,19 @@ export function TopBar(props: {
       <div className="rank" title={`${rank.name}${rank.next ? ` · next rank at ${withCommas(rank.next)}` : ""}`}>
         <svg width="30" height="32" viewBox="0 0 30 32" aria-hidden>
           <path d="M15 1l13 7v16l-13 7L2 24V8z" fill="#F2C94C22" stroke="#F2C94C" strokeWidth="2" />
-          <text x="15" y="21" textAnchor="middle" fontFamily="Archivo Variable, Archivo, sans-serif" fontWeight="900" fontSize="13" fill="#F2C94C">
+          <text x="15" y="21" textAnchor="middle" fontFamily="Inter Variable, Inter, sans-serif" fontWeight="900" fontSize="13" fill="#F2C94C">
             {rank.level}
           </text>
         </svg>
         <span className="col gap4">
-          <span className="disp rank-name">{rank.name}</span>
+          <span className="disp it rank-name">{rank.name}</span>
           <span className="xp">
             <span style={{ width: `${(rank.progress * 100).toFixed(1)}%` }} />
           </span>
         </span>
       </div>
       <div ref={props.scoreRef} className={`score-wrap${props.bump ? (props.bump % 2 ? " ba" : " bb") : ""}`}>
-        <span className="disp score">{withCommas(props.shown)}</span>
+        <span className="disp it score">{withCommas(props.shown)}</span>
         <div className="streak">
           <span
             className={`mult${live ? (props.streak % 2 ? " ma" : " mb") : ""}`}

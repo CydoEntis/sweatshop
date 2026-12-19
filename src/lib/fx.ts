@@ -22,8 +22,6 @@ export type FxSource = {
 /** Keeps the effect cheap on slower web views (Linux's especially). */
 const MAX_PARTICLES = 700;
 const EMBERS_FROM = 45;
-/** Below this much burn the burner isn't drawn: a cold floor shows no fire at all. */
-const BURNER_FADE_IN = 0.12;
 /** With nothing hot or moving, the burner redraws at a third of the frame rate. */
 const IDLE_FRAME_SKIP = 3;
 
@@ -116,42 +114,19 @@ export class Fx {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
     const box = this.source.box();
-    if (box) this.burner(ctx, box, heat, typing, height);
+    if (box) this.burner(box, heat, typing, height);
     this.moveParticles(ctx);
     this.moveFlyers(ctx);
   }
 
-  private burner(ctx: CanvasRenderingContext2D, b: Rect, heat: number, typing: number, height: number) {
+  private burner(b: Rect, heat: number, typing: number, height: number) {
     const target = Math.min(1, heat / 100 + typing * 0.2);
     this.burn += (target - this.burn) * 0.08;
     const j = this.burn;
     if (heat >= EMBERS_FROM && Math.random() < (heat >= 70 ? 0.5 : 0.25))
       this.add({ kind: "ember", x: b.x - 40 + Math.random() * (b.w + 80), y: height + 4, vx: rand(-0.15, 0.15), vy: -rand(0.5, 1.6), life: 1, decay: rand(0.004, 0.008), r: rand(1, 2.8) });
 
-    // A cold floor shows nothing; the jets fade in with the first heat or angry key.
-    const shown = Math.min(1, j / BURNER_FADE_IN);
-    if (shown < 0.02) return;
-    ctx.globalCompositeOperation = "lighter";
-    for (let x = b.x + 22; x <= b.x + b.w - 22; x += 13) {
-      const f = Math.random();
-      const h = 4 + j * 16 + f * (2 + j * 10);
-      const wave = 2.4 + j * 2.2;
-      const grey = Math.max(0, 1 - j * 3.2);
-      const c = j < 0.35 ? [150 + (105 * j) / 0.35, 140, 130 - (80 * j) / 0.35] : [255, 140 - (110 * (j - 0.35)) / 0.65, 50 - (10 * (j - 0.35)) / 0.65];
-      ctx.fillStyle = `rgba(${c.map(Math.round).join(",")},${(((j < 0.2 ? 0.32 : 0.55) + f * 0.3) * shown).toFixed(2)})`;
-      ctx.beginPath();
-      ctx.moveTo(x - wave, b.y + 1);
-      ctx.quadraticCurveTo(x + (f - 0.5) * 3, b.y - h * 1.7, x + wave, b.y + 1);
-      ctx.closePath();
-      ctx.fill();
-      if (grey > 0.2) {
-        ctx.fillStyle = `rgba(210,200,190,${(0.35 * grey * shown).toFixed(2)})`;
-        ctx.beginPath();
-        ctx.moveTo(x - 1, b.y + 1);
-        ctx.quadraticCurveTo(x, b.y - h * 0.8, x + 1, b.y + 1);
-        ctx.fill();
-      }
-    }
+    // No row of jets along the box: it read as a dotted line. Heat shows as flames rising off the top edge.
     const flames = j < 0.25 ? 0 : Math.round(j * j * 9 + Math.random());
     for (let i = 0; i < flames; i++) {
       const side = Math.random() < 0.18;
@@ -212,7 +187,7 @@ export class Fx {
       const y = r * r * f.y0 + 2 * r * e * cy + e * e * f.y1;
       const scale = 1.25 - 0.65 * e;
       ctx.globalCompositeOperation = "source-over";
-      ctx.font = `900 ${Math.round(30 * scale)}px "Archivo Variable", Archivo, Inter, sans-serif`;
+      ctx.font = `900 ${Math.round(30 * scale)}px "Inter Variable", Inter, sans-serif`;
       ctx.textAlign = "center";
       ctx.lineJoin = "round";
       ctx.lineWidth = 6;

@@ -61,7 +61,7 @@ export function EmptyFloor({ onNew }: { onNew: () => void }) {
   const mac = navigator.platform.toLowerCase().includes("mac");
   return (
     <div className="empty">
-      <h1 className="disp">How do you want to rage today?</h1>
+      <h1 className="disp it">How do you want to rage today?</h1>
       <p className="lead-orange">You yell at the foreman. The foreman hires the crew.</p>
       <button type="button" className="btn-hot disp" onClick={onNew}>
         + New project

@@ -99,11 +99,13 @@ export const ICON = {
   chevron: "M9 6l6 6-6 6",
   up: "M6 15l6-6 6 6",
   down: "M6 9l6 6 6-6",
-  send: "M12 19V5M5 12l7-7 7 7",
-  image: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9.5a1.5 1.5 0 1 0 0-.01",
-  folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+  send: "M12 19V5M6 11l6-6 6 6",
+  image: "M6 4h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM9 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM21 16l-5-5-9 9",
+  folder: "M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+  lines: "M4 6h16M4 12h10M4 18h7",
   branch: "M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9",
-  hat: "M4 15a8 8 0 0 1 16 0zM2 15h20v3H2z",
+  hat: "M4 14a8 8 0 0 1 16 0zM2 14h20",
+  floor: "M4 14a8 8 0 0 1 16 0zM2 14h20M7 20h10",
   soundOn: "M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14",
   soundOff: "M11 5L6 9H2v6h4l5 4zM22 9l-6 6M16 9l6 6",
   caps: "M12 4l7 8h-4v5H9v-5H5zM9 20h6",
@@ -113,9 +115,9 @@ export const ICON = {
 export function Flames({ count, color = "#FF9F1C" }: { count: number; color?: string }) {
   return (
     <span className="flames" aria-hidden>
-      {[0, 1, 2, 3].map((i) => (
+      {Array.from({ length: count }, (_, i) => (
         <svg key={i} width="9" height="11" viewBox="0 0 24 24">
-          <path d={FLAME} fill={i < count ? color : "#463D33"} />
+          <path d={FLAME} fill={color} />
         </svg>
       ))}
     </span>

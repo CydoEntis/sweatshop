@@ -67,7 +67,7 @@ export function Sidebar({
               style={{ borderLeftColor: on ? rage : "transparent", background: on ? `linear-gradient(90deg, ${rage}14, #0C0A0900 85%)` : undefined }}
             >
               <button type="button" className="floor-name" aria-current={on} onClick={() => onSelect(p.id)}>
-                <span className="disp name ellipsis">{p.fresh ? "New project" : p.name}</span>
+                <span className="disp it name ellipsis">{p.fresh ? "New project" : p.name}</span>
                 <span className="status" title={`Status: ${status.word}`}>
                   <span style={{ color: status.color }}>{status.word}</span>
                   {status.icon === "flame" && <Flame color={rage} size={18} />}

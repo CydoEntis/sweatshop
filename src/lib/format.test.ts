@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compactNumber, folderName, shortPaths } from "./format";
+import { compactNumber, folderName, homePath, shortPaths } from "./format";
 
 it("shortens big token counts", () => {
   expect(compactNumber(950)).toBe("950");
@@ -19,4 +19,12 @@ describe("shortPaths", () => {
     expect(shortPaths("Read · /home/me/app/src/a.ts and /home/me/app/b", "/home/me/app/")).toBe("Read · src/a.ts and b");
     expect(shortPaths("Run · pnpm test", "")).toBe("Run · pnpm test");
   });
+});
+
+it("homePath swaps the home folder for ~ on every system", () => {
+  expect(homePath("/home/me/dev/game")).toBe("~/dev/game");
+  expect(homePath("/Users/me/dev/game")).toBe("~/dev/game");
+  expect(homePath("C:\\Users\\me\\dev\\game")).toBe("~\\dev\\game");
+  expect(homePath("C:\\dev\\game")).toBe("C:\\dev\\game");
+  expect(homePath("/srv/homework")).toBe("/srv/homework");
 });

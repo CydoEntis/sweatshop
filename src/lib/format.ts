@@ -13,6 +13,11 @@ export function folderName(path: string | undefined): string {
 }
 
 
+/** A folder path for a label: the home folder becomes ~, so the part that names the project stays visible. */
+export function homePath(path: string): string {
+  return path.replace(/^\/(?:home|Users)\/[^/]+(?=\/|$)/, "~").replace(/^[A-Za-z]:\\Users\\[^\\]+(?=\\|$)/i, "~");
+}
+
 export const withCommas = (n: number) => Math.round(n).toLocaleString("en-US");
 
 /** "14:02", for the chat's timestamps. */

@@ -221,7 +221,7 @@ export function Composer(props: {
       <div className="composer-inner">
         {fresh && (
           <div className="fresh-title msgin">
-            <div className="disp">What are we breaking today?</div>
+            <div className="disp it">What are we breaking today?</div>
             <div className="dim">Pick a project and branch above the box, or choose No project and just chat.</div>
           </div>
         )}
@@ -305,7 +305,7 @@ export function Composer(props: {
             onKeyUp={(e) => setCaps(e.getModifierState("CapsLock"))}
           />
           <div className="box-foot">
-            <button type="button" className="icon-btn" aria-label="Attach pictures" title="Attach pictures" onClick={() => void pickImages()}>
+            <button type="button" className="img-btn" aria-label="Attach pictures" title="Attach pictures" onClick={() => void pickImages()}>
               <Stroke d={ICON.image} size={17} />
             </button>
             <button type="button" className="model-chip" aria-expanded={modelOpen} title="Model and reasoning" onClick={() => setModelOpen(!modelOpen)}>
@@ -356,7 +356,7 @@ export function Composer(props: {
             <span className="grow" />
             {!fresh && (
               <button type="button" className={`floor-btn${props.floorOpen ? " on" : ""}`} aria-pressed={props.floorOpen} title="Open the floor: watch the foreman and crew" onClick={props.onToggleFloor}>
-                <Stroke d={ICON.hat} size={15} />
+                <Stroke d={ICON.floor} size={15} width={2.2} />
                 Floor
               </button>
             )}

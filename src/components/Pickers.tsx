@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { codexModels, errorText, type CodexModel } from "../lib/api";
-import { folderName, worktreePreview } from "../lib/format";
+import { homePath, worktreePreview } from "../lib/format";
 import type { BranchPlan, Effort, Project, Provider } from "../lib/types";
 import { Flames, Hat, ICON, PROVIDERS, Stroke } from "./Icons";
 
@@ -81,13 +81,33 @@ export function ModelMenu({ project, onPatch }: { project: Project; onPatch: (pa
 
 type ChipId = "folder" | "foreman" | "branch";
 
-function Chip({ label, icon, open, onToggle, children, right }: { label: ReactNode; icon: string; open: boolean; onToggle: () => void; children: ReactNode; right?: boolean }) {
+function Chip({
+  label,
+  icon,
+  open,
+  onToggle,
+  children,
+  right,
+  mono,
+  color,
+}: {
+  label: ReactNode;
+  icon: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+  right?: boolean;
+  mono?: boolean;
+  color?: string;
+}) {
   return (
     <div className="chip-wrap">
-      <button type="button" className={`chip${open ? " open" : ""}`} aria-expanded={open} onClick={onToggle}>
+      <button type="button" className={`chip${mono ? " mono" : ""}${open ? " open" : ""}`} style={{ color }} aria-expanded={open} onClick={onToggle}>
         <Stroke d={icon} size={14} />
         <span className="ellipsis">{label}</span>
-        <Stroke d={ICON.up} size={10} width={2.5} />
+        <span className="chev-down">
+          <Stroke d={ICON.down} size={9} width={3} />
+        </span>
       </button>
       {open && <div className={`pop-menu chip-menu pi${right ? " right" : ""}`}>{children}</div>}
     </div>
@@ -119,13 +139,13 @@ export function Pickers({
   const plan = project.branch;
   const current = project.currentBranch ?? "HEAD";
 
-  const folderLabel = project.noProject ? "No project" : project.root ? folderName(project.root) : "Pick a folder";
-  const branchLabel =
-    plan.mode === "stay" ? `${current} (as it is)` : plan.mode === "new" ? `new ${plan.branch || "branch"}` : plan.branch || "pick a branch";
+  const folderLabel = project.noProject ? "No project" : project.root ? homePath(project.root) : "Pick a folder";
+  const branchName = plan.mode === "stay" ? current : plan.mode === "new" ? `new branch ${plan.branch || "…"}` : plan.branch || "pick a branch";
+  const branchLabel = plan.worktree && plan.mode !== "stay" ? `${branchName} · worktree` : branchName;
 
   return (
     <div className="pickers" onKeyDown={(e) => e.key === "Escape" && open && (e.stopPropagation(), setOpen(undefined))}>
-      <Chip label={folderLabel} icon={ICON.folder} open={open === "folder"} onToggle={() => toggle("folder")}>
+      <Chip label={folderLabel} icon={project.noProject ? ICON.lines : ICON.folder} mono={Boolean(project.root) && !project.noProject} open={open === "folder"} onToggle={() => toggle("folder")}>
         <button type="button" className={`menu-item stack${project.noProject ? " on" : ""}`} onClick={() => (onNoProject(), setOpen(undefined))}>
           <span className="strong">No project</span>
           <span className="dim small">Just chat. No folder, no branch.</span>
@@ -149,7 +169,7 @@ export function Pickers({
           Browse…
         </button>
       </Chip>
-      <Chip label={PROVIDERS[project.provider].label} icon={ICON.hat} open={open === "foreman"} onToggle={() => toggle("foreman")}>
+      <Chip label={PROVIDERS[project.provider].label} icon={ICON.hat} color={PROVIDERS[project.provider].color} open={open === "foreman"} onToggle={() => toggle("foreman")}>
         {(["claude", "codex"] as const).map((p) => (
           <button key={p} type="button" className={`menu-item${project.provider === p ? " on" : ""}`} aria-pressed={project.provider === p} onClick={() => (onProvider(p), setOpen(undefined))}>
             <Hat provider={p} size={26} eyes={false} />
@@ -161,7 +181,7 @@ export function Pickers({
         ))}
       </Chip>
       {project.isRepo && !project.noProject && (
-        <Chip label={branchLabel} icon={ICON.branch} open={open === "branch"} onToggle={() => toggle("branch")} right>
+        <Chip label={branchLabel} icon={ICON.branch} mono open={open === "branch"} onToggle={() => toggle("branch")} right>
           <div className="seg">
             {(
               [
