@@ -9,13 +9,13 @@ export const PROVIDERS: Record<Provider, { label: string; color: string; tint: s
 const FLAME = "M12 2c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2.5-6 1 2 2 2.5 3 2.5 0-3.5-1-5.5.5-7.5z";
 const CORE = "M12 11c.6 2 3 3 3 5.5a3 3 0 0 1-6 0c0-1.5 1-2 1.3-3 .5 1 .9 1.2 1.4 1.2 0-1.6-.4-2.6.3-3.7z";
 
-export function Logo({ color }: { color: string }) {
+export function Logo({ color, size = 28, base = "#F5EFE6", smoke = "#857B6F" }: { color: string; size?: number; base?: string; smoke?: string }) {
   return (
-    <svg width="28" height="28" viewBox="0 0 30 30" aria-hidden>
-      <circle cx="23" cy="3.5" r="1.6" fill="#857B6F" />
-      <circle cx="26.5" cy="2" r="1.1" fill="#857B6F" />
+    <svg width={size} height={size} viewBox="0 0 30 30" aria-hidden>
+      <circle cx="23" cy="3.5" r="1.6" fill={smoke} />
+      <circle cx="26.5" cy="2" r="1.1" fill={smoke} />
       <path d="M3 27V13l7 5v-5l7 5v-5l4 3V6h4v21z" fill={color} />
-      <rect x="2" y="26" width="26" height="2.5" rx="1.2" fill="#F5EFE6" />
+      <rect x="2" y="26" width="26" height="2.5" rx="1.2" fill={base} />
     </svg>
   );
 }

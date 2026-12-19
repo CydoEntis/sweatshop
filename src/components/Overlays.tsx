@@ -1,4 +1,5 @@
 import { withCommas } from "../lib/format";
+import { Flame, Logo } from "./Icons";
 import type { Bonus } from "../lib/score";
 
 export type Shout = { n: number; text: string; color: string; boxed: boolean; size?: number };
@@ -56,35 +57,30 @@ export function BonusPops({ pops, color }: { pops: Pops; color: string }) {
   );
 }
 
-/** The main area with no floor picked: one big way in. */
-export function EmptyFloor({ onNew }: { onNew: () => void }) {
+/** The main area with no floor picked: a quiet screen with one hot word, and two ways in. */
+export function EmptyFloor({ onNew, onChat }: { onNew: () => void; onChat: () => void }) {
   const mac = navigator.platform.toLowerCase().includes("mac");
   return (
     <div className="empty">
-      <h1 className="disp it">How do you want to rage today?</h1>
-      <p className="lead-orange">You yell at the foreman. The foreman hires the crew.</p>
-      <button type="button" className="btn-hot disp" onClick={onNew}>
-        + New project
-      </button>
-      <span className="mono dim small">or press {mac ? "⌘N" : "Ctrl+N"}</span>
-      <div className="steps3">
-        <div>
-          <span className="disp">1 · Pick a folder</span>
-          <span>Or no project at all. Then Claude Code or Codex as your foreman.</span>
-        </div>
-        <div>
-          <span className="disp" style={{ color: "#FF9F1C" }}>
-            2 · Yell at the foreman
-          </span>
-          <span>The only agent you talk to. Angry typing heats the floor.</span>
-        </div>
-        <div>
-          <span className="disp" style={{ color: "#FF1F3D" }}>
-            3 · Watch the crew
-          </span>
-          <span>Helper agents clock in and work in parallel.</span>
-        </div>
+      <span className="empty-mark">
+        <Logo color="#2A241E" base="#332C25" smoke="#3A322A" size={52} />
+        <span className="empty-flame">
+          <Flame color="#FF3D1F" size={18} />
+        </span>
+      </span>
+      <h1 className="disp it">
+        How do you want to <span className="rage-word">rage</span> today?
+      </h1>
+      <div className="empty-actions">
+        <button type="button" className="link-act" onClick={onNew}>
+          New project
+        </button>
+        <kbd className="kbd">{mac ? "⌘N" : "Ctrl+N"}</kbd>
+        <button type="button" className="link-act gap-left" onClick={onChat}>
+          Just chat
+        </button>
       </div>
+      <p className="empty-note">You yell at the foreman. The foreman hires the crew.</p>
     </div>
   );
 }

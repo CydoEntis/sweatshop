@@ -2436,65 +2436,65 @@ button.trow:hover {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 16px;
+  gap: 14px;
   padding: 40px;
   text-align: center;
 }
+.empty-mark {
+  position: relative;
+  margin-bottom: 6px;
+}
+.empty-flame {
+  position: absolute;
+  top: -12px;
+  right: -1px;
+}
 .empty h1 {
   margin: 0;
-  font-size: 40px;
+  font-size: 26px;
+  color: var(--ink);
 }
-.btn-hot {
-  margin-top: 10px;
-  padding: 16px 38px;
-  border-radius: 14px;
-  background: var(--orange);
-  color: #0a0908;
-  font-size: 20px;
-  box-shadow:
-    0 0 0 1px #ff9f1c55,
-    0 10px 40px #ff5a1f44;
-  transition:
-    transform 0.12s,
-    box-shadow 0.2s,
-    background 0.2s;
+.rage-word {
+  color: #ff3d1f;
+  text-shadow: 0 0 14px #ff1f3d77;
+  animation: simmer 1.8s ease-in-out infinite;
 }
-.btn-hot:hover {
-  background: #ff5a1f;
-  transform: translateY(-2px) scale(1.03);
-  box-shadow:
-    0 0 0 1px #ff5a1f,
-    0 14px 54px #ff1f3d66;
+@keyframes simmer {
+  50% {
+    text-shadow: 0 0 26px #ff1f3dcc;
+  }
 }
-.btn-hot:active {
-  transform: scale(0.97);
-}
-.lead-orange {
-  margin: 0;
-  color: var(--orange);
-  font-size: 17px;
-  font-weight: 650;
-}
-.steps3 {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 220px));
-  gap: 14px;
-  margin: 26px 0 0;
-}
-.steps3 > div {
+.empty-actions {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  text-align: left;
-  color: var(--dim);
-  font-size: 13px;
-}
-.steps3 .disp {
-  color: var(--yellow);
+  align-items: center;
+  gap: 10px;
   font-size: 14px;
+}
+.link-act {
+  color: var(--dim);
+  font-size: 14px;
+  transition: color 0.15s;
+}
+.link-act:hover {
+  color: var(--orange);
+}
+.link-act.gap-left {
+  margin-left: 18px;
+}
+.kbd {
+  font-family: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink2);
+  background: #1e1a16;
+  border: 1px solid var(--line2);
+  border-radius: 5px;
+  padding: 2px 7px;
+}
+.empty-note {
+  margin: 22px 0 0;
+  font-size: 13px;
+  color: var(--dim2);
 }
 
 /* ——— Small windows ——— */

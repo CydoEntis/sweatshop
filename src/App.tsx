@@ -362,6 +362,12 @@ export default function App() {
 
   const patch = useCallback((projectId: string, change: Partial<Project>) => dispatch({ type: "patch", projectId, patch: change }), []);
 
+  const startChat = useCallback(() => {
+    const p: Project = { ...freshProject(), noProject: true, name: "scratch chat" };
+    dispatch({ type: "add", project: p });
+    setFloorOpen(false);
+  }, []);
+
   const pickFolder = useCallback(
     async (projectId: string, path: string) => {
       try {
@@ -943,7 +949,7 @@ export default function App() {
                 )}
               </div>
             ) : (
-              <EmptyFloor onNew={newProject} />
+              <EmptyFloor onNew={newProject} onChat={startChat} />
             )}
           </main>
         </div>
