@@ -215,4 +215,6 @@ export type Settings = {
   popups: boolean;
   keys: Keys;
   machines: Machine[];
+  /** Selecting text outside the message box copies it, like a terminal. */
+  copyOnSelect: boolean;
 };

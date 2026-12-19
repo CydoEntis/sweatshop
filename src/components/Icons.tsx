@@ -1,4 +1,5 @@
 import { STATUS_COLOR } from "../lib/crew";
+import { MARK } from "./Brand";
 import { folderColor } from "../lib/format";
 import type { HelperStatus, Provider } from "../lib/types";
 
@@ -103,11 +104,11 @@ export function HelperAvatar({ badge, status, rage, size = 18 }: { badge: string
   );
 }
 
-/** The foreman's face: their agent's mark in a round frame. */
+/** The foreman's face: the angry factory, ringed in their agent's colour. */
 export function ForemanAvatar({ provider, size = 32 }: { provider: Provider; size?: number }) {
   return (
-    <span className="avatar foreman" style={{ width: size, height: size, borderColor: `${AGENT_MARK[provider].color}66` }} aria-hidden>
-      <AgentLogo provider={provider} size={Math.round(size * 0.52)} />
+    <span className="avatar foreman" style={{ width: size, height: size, borderColor: `${AGENT_MARK[provider].color}88` }} aria-hidden>
+      <img src={MARK} alt="" width={size} height={size} draggable={false} />
     </span>
   );
 }

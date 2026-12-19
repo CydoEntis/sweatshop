@@ -34,6 +34,7 @@ export const DEFAULT_SETTINGS: Settings = {
   popups: true,
   keys: DEFAULT_KEYS,
   machines: [],
+  copyOnSelect: true,
 };
 
 function read<T>(key: string): T | undefined {

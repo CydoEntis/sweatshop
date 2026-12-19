@@ -4,6 +4,7 @@ import { compactNumber, relativeTo } from "../lib/format";
 import { department } from "../lib/skills";
 import type { Helper, SessionEntry } from "../lib/types";
 import { HelperAvatar } from "./Icons";
+import { Markdown } from "./Markdown";
 import { helperTag } from "../lib/names";
 
 const VERB_COLOR: Record<string, string> = {
@@ -74,6 +75,7 @@ export function HelperSession({
   now,
   onClose,
   onSlip,
+  onToast,
 }: {
   helper: Helper;
   folder: string;
@@ -81,6 +83,7 @@ export function HelperSession({
   now: number;
   onClose: () => void;
   onSlip: () => void;
+  onToast: (text: string) => void;
 }) {
   const body = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -119,9 +122,9 @@ export function HelperSession({
         {helper.log.length === 0 && <span className="dim small">{live ? "Clocking in…" : "No work log came back for this helper."}</span>}
         {helper.log.map((e, i) =>
           e.kind === "thought" ? (
-            <span key={i} className="thought msgin">
-              {e.text}
-            </span>
+            <div key={i} className="thought msgin">
+              <Markdown text={e.text} onCopied={onToast} />
+            </div>
           ) : (
             <Step key={i} e={e} folder={folder} live={live} rage={rage} />
           ),
@@ -132,7 +135,7 @@ export function HelperSession({
             <span className="strong tiny" style={{ color }}>
               {helper.outcome === "failed" ? "Told the foreman it failed" : "Report sent to the foreman"}
             </span>
-            <span className="pre">{helper.result}</span>
+            <Markdown text={helper.result} onCopied={onToast} />
           </div>
         )}
       </div>

@@ -90,6 +90,10 @@ function General({ settings, onChange, onReset, onClose }: Props) {
         <input type="checkbox" checked={settings.sound} onChange={() => onChange({ ...settings, sound: !settings.sound })} />
         Sound effects (clock-ins, stamps, shut up, boiling point)
       </label>
+      <label className="check">
+        <input type="checkbox" checked={settings.copyOnSelect} onChange={() => onChange({ ...settings, copyOnSelect: !settings.copyOnSelect })} />
+        Copy text as soon as you select it (outside the message box)
+      </label>
       <div className="row-between">
         <button type="button" className="link warn-link" onClick={() => (armed ? (onReset(), onClose()) : setArmed(true))}>
           {armed ? "Click again: forget every project, score and setting" : "Reset to first launch"}

@@ -9,7 +9,7 @@ import { LEVELS, MAX_SWARM, MIN_SWARM } from "../lib/rage";
 import { parseCommand, suggest, type Skill, type SkillId } from "../lib/skills";
 import { NO_MODS, type BranchPlan, type Keys, type Machine, type Mods, type Project, type Provider, type RageLevel, type Reply } from "../lib/types";
 import { Dock } from "./Dock";
-import { AgentLogo, FolderMark, ICON, PROVIDERS, Stroke } from "./Icons";
+import { AgentLogo, AngryFlame, FolderMark, ICON, PROVIDERS, Stroke } from "./Icons";
 import { modelLabel } from "../lib/models";
 import { ModelPicker } from "./ModelPicker";
 import { Pickers } from "./Pickers";
@@ -88,6 +88,10 @@ export function Composer(props: {
   const [dragging, setDragging] = useState(false);
   const keys = useRef<number[]>([]);
   const lastKey = useRef(0);
+  // Caps Lock is the rage switch: typed normally, an order is just an order.
+  const [caps, setCaps] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const raging = caps && focused;
   const area = useRef<HTMLTextAreaElement>(null);
 
   const list = suggest(draft);
@@ -95,7 +99,7 @@ export function Composer(props: {
   const fresh = project.fresh;
   // A fired foreman's finished crew stays on the Floor, not over the new foreman's message box.
   const ownShift = shift && (!shift.done || shift.who === project.foreman?.badge);
-  const showDock = !fresh && ownShift && !props.floorOpen && shift.crew.some((h) => h.status !== "slipped");
+  const showDock = !fresh && ownShift && shift.crew.some((h) => h.status !== "slipped");
 
   useEffect(() => {
     area.current?.focus();
@@ -213,6 +217,7 @@ export function Composer(props: {
       return submit();
     }
     if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!e.getModifierState("CapsLock")) return props.onTyped();
     const now = Date.now();
     const dt = now - lastKey.current;
     lastKey.current = now;
@@ -228,6 +233,16 @@ export function Composer(props: {
       : { x: 0, y: 0 };
     props.onAngryKey(points, at);
   }
+
+  useEffect(() => {
+    const read = (e: globalThis.KeyboardEvent) => setCaps(e.getModifierState("CapsLock"));
+    window.addEventListener("keydown", read);
+    window.addEventListener("keyup", read);
+    return () => {
+      window.removeEventListener("keydown", read);
+      window.removeEventListener("keyup", read);
+    };
+  }, []);
 
   const onToast = useRef(props.onToast);
   onToast.current = props.onToast;
@@ -337,7 +352,7 @@ export function Composer(props: {
             <div className="dim">Pick a project and branch above the box, or choose No project and just chat.</div>
           </div>
         )}
-        <div ref={props.boxRef} className={`box ${props.boxClass}${dragging ? " dropping" : ""}`} style={{ borderColor: ["#463D33", "#FF9F1CB3", "#FF5A1F", "#FF1F3D"][level], boxShadow: GLOW[level] }}>
+        <div ref={props.boxRef} className={`box ${props.boxClass}${dragging ? " dropping" : ""}`} style={{ borderColor: raging ? CAPS_BORDER : ["#463D33", "#FF9F1CB3", "#FF5A1F", "#FF1F3D"][level], boxShadow: raging ? `${GLOW[level]}, ${CAPS_GLOW}` : GLOW[level] }}>
           {dragging && (
             <div className="drop-hint" aria-hidden>
               <strong>Drop it.</strong> Pictures go with your order; other files are copied into {project.root ? (project.machine ? `the folder on ${project.machine.name}` : "the project folder") : "the project once you pick one"}.
@@ -437,8 +452,13 @@ export function Composer(props: {
               setHighlight(0);
             }}
             onKeyDown={onKeyDown}
+            onMouseDown={(e) => setCaps(e.getModifierState("CapsLock"))}
             onPaste={onPaste}
-            onBlur={keepDraft}
+            onFocus={() => setFocused(true)}
+            onBlur={() => {
+              setFocused(false);
+              keepDraft();
+            }}
           />
           <div className="box-foot">
             <button type="button" className="img-btn" aria-label="Attach pictures" title="Attach pictures" onClick={() => void pickImages()}>
@@ -478,6 +498,12 @@ export function Composer(props: {
               </span>
             )}
             <span className="grow" />
+            {raging && (
+              <span className="rage-on" role="status">
+                <AngryFlame size={13} />
+                RAGE MODE
+              </span>
+            )}
             {!fresh && (
               <button type="button" className={`floor-btn${props.floorOpen ? " on" : ""}`} aria-pressed={props.floorOpen} title="Open the floor: watch the foreman and crew" onClick={props.onToggleFloor}>
                 <Stroke d={ICON.floor} size={15} width={2.2} />
@@ -516,6 +542,10 @@ export function Composer(props: {
     </div>
   );
 }
+
+/** The box while Caps Lock is on: red hot, whatever the gauge says. */
+const CAPS_BORDER = "#FF2A1F";
+const CAPS_GLOW = "0 0 0 2px #FF2A1F40, 0 -10px 40px #FF2A1F55, inset 0 -24px 40px -28px #FF2A1F88";
 
 const GLOW = [
   "0 -6px 24px #A39A8E14",

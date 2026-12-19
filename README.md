@@ -25,8 +25,9 @@ A desktop app for rage prompting. Open a project, yell at its foreman, watch the
 
 ## Rage
 
-You don't pick how angry you are: you earn it. Caps, `!!!`, "NOWWWW" and typing fast heat the
-floor while you type, and sending adds more. The heat sets the level:
+You don't pick how angry you are: you earn it. Caps Lock is the switch: typed normally, an order
+is just an order. With Caps Lock on, the box turns red and shows RAGE MODE, and `!!!`, "NOWWWW"
+and typing fast heat the floor while you type; sending adds more. The heat sets the level:
 
 | Level | Heat | What Sweatshop adds to your order |
 | --- | --- | --- |

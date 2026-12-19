@@ -115,7 +115,7 @@ export function Dock({
   return (
     <div className="dock" role="region" aria-label="Helpers">
       <button type="button" className="dock-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span className="strong">Helpers</span>
+        <span className="disp it dock-title">Helpers</span>
         <span className="dim ellipsis" title={`Foreman ${foreman}'s crew`}>
           {summary}
         </span>

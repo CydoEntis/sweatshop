@@ -4,7 +4,7 @@
  * sparks from angry keys, steam at the boiling point, and points flying into the score.
  */
 
-type Kind = "ember" | "flame" | "spark" | "steam";
+type Kind = "ember" | "spark" | "steam";
 type Particle = { kind: Kind; x: number; y: number; vx: number; vy: number; life: number; decay: number; r: number };
 type Flyer = { text: string; color: string; x0: number; y0: number; x1: number; y1: number; t: number; frames: number; done: () => void };
 
@@ -41,10 +41,17 @@ const EMBERS_FROM_RUSH = 0.6;
 /** UNHINGED heat leaves a low simmer even between bursts of typing. */
 const SIMMER_HEAT = 75;
 const SIMMER = 0.2;
-const MAX_FLAMES_PER_FRAME = 10;
-/** Flames are drawn taller than wide, like tongues. */
-const FLAME_STRETCH = 2.2;
 const SPRITE_SIZE = 64;
+/** The flame curtain: tongues this far apart, at most this tall, tapering over this much at each end. */
+const TONGUE_GAP = 30;
+const MAX_FLAME_HEIGHT = 96;
+const EDGE_TAPER = 70;
+/** Each layer of the curtain: how tall against the outer one, and its colours from base to tip. */
+const FLAME_LAYERS = [
+  { scale: 1, phase: 0, base: "255,70,25", tip: "200,20,30", alpha: 0.85 },
+  { scale: 0.68, phase: 1.7, base: "255,150,40", tip: "255,80,20", alpha: 0.9 },
+  { scale: 0.38, phase: 3.1, base: "255,244,200", tip: "255,190,70", alpha: 0.95 },
+] as const;
 
 /** Keeps the effect cheap on slower web views (Linux's especially). */
 const MAX_PARTICLES = 700;
@@ -61,14 +68,14 @@ export class Fx {
   private burn = 0;
   private ctx: CanvasRenderingContext2D | null = null;
   /** Soft round glows, drawn once, so each flame is a cheap image instead of a gradient. */
-  private sprites: Record<"hot" | "warm" | "red" | "spark", HTMLCanvasElement>;
+  private sprites: Record<"hot" | "warm" | "spark", HTMLCanvasElement>;
 
   constructor(
     private canvas: HTMLCanvasElement,
     private source: FxSource,
   ) {
     this.ctx = canvas.getContext("2d");
-    this.sprites = { hot: sprite("255,214,120"), warm: sprite("255,120,40"), red: sprite("225,35,40"), spark: sprite("255,236,170") };
+    this.sprites = { hot: sprite("255,214,120"), warm: sprite("255,120,40"), spark: sprite("255,236,170") };
   }
 
   start() {
@@ -177,15 +184,72 @@ export class Fx {
 
     if (j >= FLAMES_FROM) {
       const k = (j - FLAMES_FROM) / (1 - FLAMES_FROM);
-      const flames = Math.floor(k * k * MAX_FLAMES_PER_FRAME + Math.random() * (0.5 + k));
-      for (let i = 0; i < flames; i++) {
-        // Most flames rise from the middle of the edge, fewer toward the corners.
-        const spread = (Math.random() + Math.random() + Math.random()) / 3;
-        this.add({ kind: "flame", x: b.x + 20 + spread * (b.w - 40), y: b.y + 4, vx: rand(-0.2, 0.2), vy: -(0.7 + k * 1.8 + Math.random() * 0.7), life: 1, decay: rand(0.024, 0.042), r: 4 + k * 7 });
-      }
+      const tips = this.curtain(ctx, b, k);
+      // Now and then a cinder breaks off a tongue's tip and drifts up.
+      const tip = tips[Math.floor(Math.random() * tips.length)];
+      if (tip && Math.random() < 0.15 + k * 0.5) this.add({ kind: "ember", x: tip.x, y: tip.y, vx: rand(-0.4, 0.4), vy: -rand(0.8, 2), life: 1, decay: rand(0.012, 0.022), r: rand(0.8, 1.8) });
     }
     if (j >= EMBERS_FROM_RUSH && Math.random() < (j - EMBERS_FROM_RUSH) * 1.1)
       this.add({ kind: "ember", x: b.x - 30 + Math.random() * (b.w + 60), y: height + 4, vx: rand(-0.15, 0.15), vy: -rand(0.6, 1.7), life: 1, decay: rand(0.004, 0.008), r: rand(1, 2.6) });
+  }
+
+  /**
+   * A row of flat, cartoon flame tongues standing on the box's top edge: three layers (red, orange,
+   * a pale core), each tongue flickering and leaning on its own. Returns the tips, for cinders.
+   */
+  private curtain(ctx: CanvasRenderingContext2D, b: Rect, k: number): { x: number; y: number }[] {
+    const t = performance.now() / 1000;
+    const left = b.x + 14;
+    const right = b.x + b.w - 14;
+    const base = b.y + 2;
+    const tall = (14 + k * (MAX_FLAME_HEIGHT - 14)) * (0.9 + 0.1 * Math.sin(t * 2.3));
+    const count = Math.max(2, Math.round((right - left) / TONGUE_GAP));
+    const gap = (right - left) / count;
+    const taper = (x: number) => smooth(Math.min(x - left, right - x) / EDGE_TAPER);
+    const tips: { x: number; y: number }[] = [];
+
+    ctx.save();
+    // Nothing of the fire may cover what's typed in the box.
+    ctx.beginPath();
+    ctx.rect(b.x - 40, 0, b.w + 80, base + 1);
+    ctx.clip();
+    ctx.globalCompositeOperation = "lighter";
+    FLAME_LAYERS.forEach((layer, li) => {
+      const h = tall * layer.scale;
+      const fill = ctx.createLinearGradient(0, base, 0, base - h * 1.15);
+      fill.addColorStop(0, `rgba(${layer.base},${layer.alpha})`);
+      fill.addColorStop(0.55, `rgba(${layer.tip},${(layer.alpha * 0.75).toFixed(3)})`);
+      fill.addColorStop(1, `rgba(${layer.tip},0)`);
+      ctx.fillStyle = fill;
+      if (li === 0) {
+        ctx.shadowColor = "rgba(255,80,20,0.8)";
+        ctx.shadowBlur = 10 + k * 18;
+      } else ctx.shadowBlur = 0;
+      ctx.beginPath();
+      ctx.moveTo(left, base);
+      for (let i = 0; i <= count; i++) {
+        const cx = left + i * gap + (li % 2 ? gap / 2 : 0);
+        if (cx > right) break;
+        const seed = i * 1.37 + layer.phase;
+        // Each tongue grows and shrinks on its own beat, and leans as if in a draught.
+        const flick = 0.45 + 0.35 * Math.sin(t * (5.1 + (i % 5) * 0.7) + seed * 2.1) + 0.2 * Math.sin(t * 11.7 + seed * 5.3);
+        const height = h * taper(cx) * Math.max(0.15, flick);
+        const lean = Math.sin(t * 3.2 + seed) * gap * 0.28;
+        const half = gap * (0.62 + 0.1 * Math.sin(seed));
+        const tipX = cx + lean;
+        const tipY = base - height;
+        // A round belly low down and a thin, curling tip, like a drawn flame rather than a spike.
+        ctx.lineTo(cx - half, base);
+        ctx.bezierCurveTo(cx - half * 1.05, base - height * 0.38, cx - half * 0.15 + lean * 0.4, base - height * 0.62, tipX, tipY);
+        ctx.bezierCurveTo(cx + half * 0.35 + lean * 0.3, base - height * 0.55, cx + half * 1.05, base - height * 0.3, cx + half, base);
+        if (li === 0 && height > 8) tips.push({ x: tipX, y: tipY });
+      }
+      ctx.lineTo(right, base);
+      ctx.closePath();
+      ctx.fill();
+    });
+    ctx.restore();
+    return tips;
   }
 
   private moveParticles(ctx: CanvasRenderingContext2D) {
@@ -218,13 +282,10 @@ export class Fx {
         continue;
       }
       ctx.globalCompositeOperation = "lighter";
-      const img = q.kind === "flame" ? (q.life > 0.65 ? this.sprites.hot : q.life > 0.3 ? this.sprites.warm : this.sprites.red) : q.kind === "spark" ? this.sprites.spark : this.sprites.warm;
-      // Flames shrink as they rise; sparks and embers keep their size and fade.
-      const size = (q.kind === "flame" ? q.r * (0.3 + q.life * 0.7) : q.r * 3) * 2;
-      const tall = q.kind === "flame" ? size * FLAME_STRETCH : size;
-      if (q.kind === "flame") q.vx += Math.sin((q.y + q.x) * 0.05) * 0.03;
-      ctx.globalAlpha = Math.min(1, q.life * (q.kind === "flame" ? 0.7 : 1));
-      ctx.drawImage(img, q.x - size / 2, q.y - tall * 0.7, size, tall);
+      const img = q.kind === "spark" ? this.sprites.spark : q.life > 0.5 ? this.sprites.hot : this.sprites.warm;
+      const size = q.r * 6;
+      ctx.globalAlpha = Math.min(1, q.life);
+      ctx.drawImage(img, q.x - size / 2, q.y - size / 2, size, size);
       ctx.globalAlpha = 1;
     }
   }
@@ -275,6 +336,12 @@ function sprite(rgb: string): HTMLCanvasElement {
   }
   return c;
 }
+
+/** 0 below 0, 1 above 1, an S-curve between. */
+const smooth = (u: number) => {
+  const v = Math.max(0, Math.min(1, u));
+  return v * v * (3 - 2 * v);
+};
 
 export const prefersReducedMotion = () =>
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;

@@ -6,51 +6,8 @@ import { LEVELS } from "../lib/rage";
 import { department } from "../lib/skills";
 import type { Order, Project, Provider, Reply } from "../lib/types";
 import { ForemanAvatar, HelperAvatar } from "./Icons";
+import { Markdown } from "./Markdown";
 import { helperTag } from "../lib/names";
-
-/** A piece of a reply: plain text, inline code, bold, or a fenced code block. */
-type RichPart = { kind: "text" | "code" | "bold" | "block"; text: string };
-
-/** Just enough Markdown for chat replies; everything else stays plain text. */
-export function richParts(text: string): RichPart[] {
-  const parts: RichPart[] = [];
-  text.split(/```/).forEach((chunk, i) => {
-    if (i % 2 === 1) {
-      // A fence's first line names the language; it isn't shown.
-      parts.push({ kind: "block", text: chunk.replace(/^[^\n]*\n/, "").replace(/\n$/, "") });
-      return;
-    }
-    for (const piece of chunk.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/)) {
-      if (!piece) continue;
-      if (piece.startsWith("`") && piece.endsWith("`") && piece.length > 2) parts.push({ kind: "code", text: piece.slice(1, -1) });
-      else if (piece.startsWith("**") && piece.endsWith("**") && piece.length > 4) parts.push({ kind: "bold", text: piece.slice(2, -2) });
-      else parts.push({ kind: "text", text: piece });
-    }
-  });
-  return parts;
-}
-
-function Rich({ text }: { text: string }) {
-  return (
-    <>
-      {richParts(text).map((p, i) =>
-        p.kind === "block" ? (
-          <pre key={i} className="mono code-block">
-            {p.text}
-          </pre>
-        ) : p.kind === "code" ? (
-          <code key={i} className="mono">
-            {p.text}
-          </code>
-        ) : p.kind === "bold" ? (
-          <b key={i}>{p.text}</b>
-        ) : (
-          <span key={i}>{p.text}</span>
-        ),
-      )}
-    </>
-  );
-}
 
 const previews = new Map<string, Promise<string>>();
 function Thumb({ path }: { path: string }) {
@@ -156,7 +113,21 @@ function ChangedFiles({ changed, project, onDownload }: { changed: NonNullable<R
 type Section = "tools" | "crew" | "files";
 
 /** The foreman's answer: the words first, then one quiet line that opens the details. */
-function ReplyBlock({ m, project, accent, onOpenHelper, onDownload }: { m: Reply; project: Project; accent: string; onOpenHelper: (id: string) => void; onDownload: (top: string, path: string) => void }) {
+function ReplyBlock({
+  m,
+  project,
+  accent,
+  onOpenHelper,
+  onDownload,
+  onToast,
+}: {
+  m: Reply;
+  project: Project;
+  accent: string;
+  onOpenHelper: (id: string) => void;
+  onDownload: (top: string, path: string) => void;
+  onToast: (text: string) => void;
+}) {
   const [open, setOpen] = useState<Section>();
   const live = !m.done;
   if (m.handover) {
@@ -185,14 +156,15 @@ function ReplyBlock({ m, project, accent, onOpenHelper, onDownload }: { m: Reply
         )}
         {m.text && (
           <div className="reply-text">
-            <Rich text={m.text.trim()} />
+            <Markdown text={m.text.trim()} onCopied={onToast} />
           </div>
         )}
         {m.error && <div className="reply-error mono">{m.error}</div>}
         {alone && <div className="alone">Asked for {m.asked} helpers. Hired nobody and did it alone.</div>}
-        {(m.tools.length > 0 || crew.length > 0 || files > 0) && (
+        {(m.tools.length > 0 || (crew.length > 0 && !live) || files > 0 || (!live && m.text.trim())) && (
           <div className="reply-foot">
-            {crew.length > 0 && (
+            {/* While the shift runs, the crew lives in the helpers bar on the message box. */}
+            {crew.length > 0 && !live && (
               <button type="button" className={open === "crew" ? "on" : ""} aria-expanded={open === "crew"} onClick={() => toggle("crew")} style={failed && !working ? { color: "#FF6B57" } : undefined}>
                 {crewWord}
               </button>
@@ -208,6 +180,21 @@ function ReplyBlock({ m, project, accent, onOpenHelper, onDownload }: { m: Reply
                 {m.tools.length} tool call{m.tools.length === 1 ? "" : "s"}
               </button>
             )}
+            {!live && m.text.trim() && (
+              <button
+                type="button"
+                className="reply-copy"
+                title="Copy this reply as Markdown"
+                onClick={() =>
+                  void navigator.clipboard.writeText(m.text.trim()).then(
+                    () => onToast("Reply copied"),
+                    () => onToast("Couldn't copy the reply"),
+                  )
+                }
+              >
+                Copy
+              </button>
+            )}
           </div>
         )}
         {open === "tools" && (
@@ -219,7 +206,7 @@ function ReplyBlock({ m, project, accent, onOpenHelper, onDownload }: { m: Reply
             ))}
           </div>
         )}
-        {open === "crew" && (
+        {open === "crew" && !live && (
           <div className="reply-more crew-rows">
             {crew.map((h) => (
               <button key={h.id} type="button" className="crew-row" onClick={() => onOpenHelper(h.id)} aria-label={`Helper ${h.badge}: ${h.task}, ${STATUS_WORD[h.status]}`} style={{ opacity: h.status === "slipped" ? 0.45 : 1 }}>
@@ -259,16 +246,19 @@ export const Chat = memo(function Chat({
   project,
   accent,
   shakeClass,
-  bottomPad,
+  stopAbove,
   onOpenHelper,
   onDownload,
+  onToast,
 }: {
   project: Project;
   accent: string;
   shakeClass: string;
-  bottomPad: number;
+  /** Pixels at the bottom the message box covers: the chat ends above them, never under the box. */
+  stopAbove: number;
   onOpenHelper: (id: string) => void;
   onDownload: (top: string, path: string) => void;
+  onToast: (text: string) => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -277,18 +267,19 @@ export const Chat = memo(function Chat({
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [project.id, project.messages.length, lastSize, bottomPad]);
+  }, [project.id, project.messages.length, lastSize, stopAbove]);
 
   return (
     <div
       className="scrolly convo"
       ref={scroller}
+      style={{ marginBottom: stopAbove }}
       onScroll={(e) => {
         const el = e.currentTarget;
         stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
       }}
     >
-      <div className={`convo-inner ${shakeClass}`} style={{ paddingBottom: bottomPad }}>
+      <div className={`convo-inner ${shakeClass}`}>
         {project.messages.map((m) => (
           <div key={m.id} className="msgin msg">
             {m.kind === "sys" && (
@@ -331,12 +322,12 @@ export const Chat = memo(function Chat({
                   </span>
                 </div>
                 <div className="handover-text">
-                  <Rich text={m.text} />
+                  <Markdown text={m.text} onCopied={onToast} />
                 </div>
               </div>
             )}
             {m.kind === "order" && <OrderBubble m={m} />}
-            {m.kind === "reply" && <ReplyBlock m={m} project={project} accent={accent} onOpenHelper={onOpenHelper} onDownload={onDownload} />}
+            {m.kind === "reply" && <ReplyBlock m={m} project={project} accent={accent} onOpenHelper={onOpenHelper} onDownload={onDownload} onToast={onToast} />}
           </div>
         ))}
         {project.messages.length === 0 && !project.fresh && <div className="dim centre">Give the foreman an order. They'll hire helpers, split the job, and work in parallel.</div>}

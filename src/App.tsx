@@ -51,8 +51,8 @@ const CLEAN_HOUSE_PAUSE_MS = 700;
 const NEW_FOREMAN_MS = 1900;
 const BURN_SAMPLES = 40;
 const SHUT_UP_HEAT = SKILLS.find((s) => s.id === "shutup")?.cost ?? 12;
-/** Room under the chat's last line, beyond the message box itself. */
-const CHAT_GAP = 40;
+/** Space between where the chat stops and the top of the message box. */
+const CHAT_GAP = 4;
 
 /** Calm, Stern, Livid, UNHINGED, and boiling over. */
 const HEAD_BG = ["#110F0D", "#14100C", "#1A0F0A", "#22090C", "#2A070A"] as const;
@@ -231,6 +231,34 @@ export default function App() {
     },
     [later],
   );
+
+  // Copy on select, like a terminal: letting go of a drag (or a double click) over chat text copies it.
+  // Text being typed is left alone, and the same selection is only copied once.
+  useEffect(() => {
+    if (!settings.copyOnSelect) return;
+    let last = "";
+    const onUp = (e: MouseEvent) => {
+      if (e.button !== 0) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest("textarea, input, [contenteditable], button, [role=menu], .md-pre-head")) return;
+      const text = window.getSelection()?.toString() ?? "";
+      if (!text.trim() || text === last) return;
+      last = text;
+      navigator.clipboard.writeText(text).then(
+        () => showToast(`Copied ${text.length} character${text.length === 1 ? "" : "s"}`),
+        (err: unknown) => showToast(`Couldn't copy: ${errorText(err)}`),
+      );
+    };
+    const onDown = () => {
+      last = "";
+    };
+    document.addEventListener("mouseup", onUp);
+    document.addEventListener("mousedown", onDown);
+    return () => {
+      document.removeEventListener("mouseup", onUp);
+      document.removeEventListener("mousedown", onDown);
+    };
+  }, [settings.copyOnSelect, showToast]);
 
   const shoutWord = useCallback(
     (text: string, color: string, boxed = true, size?: number) => {
@@ -1139,7 +1167,7 @@ export default function App() {
               <div className="main-row">
                 <div className="chat-col">
                   {!selected.fresh && (
-                    <Chat project={selected} accent={accent} shakeClass="" bottomPad={composerHeight + CHAT_GAP} onOpenHelper={(id) => openHelper(selected.id, id)} onDownload={(top, path) => void download(selected.id, top, path)} />
+                    <Chat project={selected} accent={accent} shakeClass="" stopAbove={composerHeight + CHAT_GAP} onOpenHelper={(id) => openHelper(selected.id, id)} onDownload={(top, path) => void download(selected.id, top, path)} onToast={showToast} />
                   )}
                   <Composer
                     key={selected.id}
@@ -1212,6 +1240,7 @@ export default function App() {
           now={now}
           onClose={() => setSession(undefined)}
           onSlip={() => slip(openSession.id, [sessionHelper.helper.id])}
+          onToast={showToast}
         />
       )}
       <canvas ref={canvasRef} className="fx" aria-hidden />
