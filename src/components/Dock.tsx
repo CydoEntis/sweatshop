@@ -46,7 +46,7 @@ export function HelperRow({
         title={h.result ?? h.task}
       >
         <span className="ico">
-          <HelperAvatar badge={h.badge} status={h.status} rage={rage} />
+          <HelperAvatar badge={h.badge} status={h.status} rage={rage} look={h.look} />
         </span>
         <span className="dim ellipsis">{helperTag(h.badge)}</span>
         <span className="task">
@@ -115,7 +115,7 @@ export function Dock({
   return (
     <div className="dock" role="region" aria-label="Helpers">
       <button type="button" className="dock-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span className="disp it dock-title">Helpers</span>
+        <span className="disp it dock-title">{crew.some((h) => h.look) ? "Team" : "Helpers"}</span>
         <span className="dim ellipsis" title={`Foreman ${foreman}'s crew`}>
           {summary}
         </span>

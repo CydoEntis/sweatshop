@@ -82,6 +82,15 @@ quality or safety of its work.
 **Fire** sends a bot to the Fired pile; it can't chat until you **Rehire** it, and **Fire for good**
 removes it (its old chats stay readable). The standard crew is unchanged with bots on or off.
 
+**Bot teams.** The **Crew** choice on a project (above the box on a new one, under it once started,
+or in the right-click menu) puts a bot team on it instead of the standard crew: a PM bot and up to 4
+bots. The PM takes your orders and hands out tasks in `assign` blocks; Sweatshop runs those bots at
+the same time in the project folder, each as its own agent with its own session, and gives the PM
+their reports. That repeats for up to 3 rounds, then the PM answers you. Every bot is a full agent
+run, so a team uses several times what one foreman does. Shut up stops the PM and every bot. Firing
+the PM sends it to the Fired pile and puts the project back on the standard crew; changing the crew
+between orders gives the new one a recap of the chat.
+
 ## Other machines
 
 Settings → Machines adds a computer you reach with ssh, or one listed in your `~/.ssh/config`.

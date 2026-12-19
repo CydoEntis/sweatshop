@@ -184,12 +184,15 @@ export function readRoster(saved: unknown): Bot[] | undefined {
  * What goes ahead of the first message of each session, so the agent plays the bot and keeps its
  * notes. The personality shapes the voice only: the work and its safety stay the same.
  */
-export function botPreamble(bot: Bot, notesPath: string): string {
+export function botPreamble(bot: Bot, notesPath?: string): string {
   const personality = bot.personality.trim() || bot.line.trim() || "Be yourself.";
   return [
     `For this whole conversation you are ${bot.name}, a worker bot in Sweatshop. ${personality}`,
     "Stay in character in how you talk. The character changes your voice and habits, never the quality, honesty or safety of your work.",
-    `Your memory is the file ${notesPath}. Read it before you answer. When you learn something worth keeping (about the boss, their projects, or how they like things done), add a short dated line to it. Keep it under 200 lines.`,
+    // A bot working on another machine can't reach its notes on this one.
+    ...(notesPath
+      ? [`Your memory is the file ${notesPath}. Read it before you answer. When you learn something worth keeping (about the boss, their projects, or how they like things done), add a short dated line to it. Keep it under 200 lines.`]
+      : []),
   ].join("\n");
 }
 

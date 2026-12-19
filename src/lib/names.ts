@@ -32,3 +32,6 @@ export const helperName = (taken: Iterable<string> = []) => pickName(HELPERS, ta
 
 /** Saves from before names had a four-digit number, shown as "#4417". */
 export const helperTag = (badge: string) => (/^\d+$/.test(badge) ? `#${badge}` : badge);
+
+/** How to call whoever runs the order: "Foreman Rosa", or a team PM bot by its own name. */
+export const bossTag = (badge: string, team: boolean) => (team ? badge : `Foreman ${badge}`);

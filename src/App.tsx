@@ -9,6 +9,7 @@ import { PERMISSIONS, SettingsDialog, type SettingsTab } from "./components/Sett
 import { FloorDrawer } from "./components/FloorDrawer";
 import { HelperSession } from "./components/HelperSession";
 import { HiringHall } from "./components/HiringHall";
+import { CrewDialog } from "./components/CrewDialog";
 import { PROVIDERS } from "./components/Icons";
 import { BannerWord, BonusPops, EmptyFloor, POP_STAGGER_MS, ShoutWord, type Banner, type Pops, type Shout } from "./components/Overlays";
 import { EFFORTS, modelLabel, modelName } from "./lib/models";
@@ -26,6 +27,7 @@ import { addedLines, buildPrompt, HANDOVER_PROMPT, LEVELS, MAX_SWARM, withHandov
 import { multiplier, nextStreak, orderBonuses, POINTS, STREAK_FROM, STREAK_WINDOW_MS, type Bonus } from "./lib/score";
 import { SKILLS, type SkillId } from "./lib/skills";
 import { afterReply, botPreamble, NOTES_FILE, withPreamble, type Bot, type BotStatus } from "./lib/bots";
+import { activeTeam, MAX_ROUNDS, parseAssignments, pmPreamble, reportsPrompt, taskPrompt, type Assignment, type Report, type Team } from "./lib/team";
 import { play, type Sound } from "./lib/sound";
 import { loadBots, loadFloor, loadCloneInto, loadRecent, loadSettings, loadStats, rememberFolder, rememberFolderOn, saveBots, saveCloneInto, saveFloor, saveSettings, saveStats, type Stats } from "./lib/storage";
 import type { BranchPlan, Machine, Order, Project, Provider, RageLevel, Reply, Settings, WorkEvent } from "./lib/types";
@@ -53,6 +55,10 @@ const CLEAN_HOUSE_PAUSE_MS = 700;
 const NEW_FOREMAN_MS = 1900;
 const BURN_SAMPLES = 40;
 const SHUT_UP_HEAT = SKILLS.find((s) => s.id === "shutup")?.cost ?? 12;
+/** A bot's notes file inside its folder, with the folder's own separator. */
+const notesFile = (home: string) => `${home}${home.includes("\\") ? "\\" : "/"}${NOTES_FILE}`;
+const firstLine = (text: string) => text.trim().split("\n")[0]?.trim() ?? "";
+
 /** Space between where the chat stops and the top of the message box. */
 const CHAT_GAP = 4;
 
@@ -68,7 +74,7 @@ const MAIN_BG = [
 const VIGNETTE = ["none", "inset 0 0 0 1px #FF9F1C14", "inset 0 0 80px #FF5A1F26", "inset 0 0 140px #FF1F3D40", "inset 0 0 180px #FF1F3D66"] as const;
 const TOP_BAR = ["3px", "4px", "6px", "8px", "8px"] as const;
 
-type ModalId = "fire" | "clean" | "scrap" | "settings" | "tokens" | "hall";
+type ModalId = "fire" | "clean" | "scrap" | "settings" | "tokens" | "hall" | "crew";
 type FireOptions = { auto?: boolean; clean?: boolean };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -133,6 +139,18 @@ export default function App() {
    *  with every angry key and drains once they stop, so the fire grows gradually. */
   const typing = useRef({ at: 0, angry: false, rush: 0 });
   const runs = useRef(new Map<string, Promise<unknown>>());
+  /** Team bots' own jobs, by job id (`<reply id>:<bot id>`). */
+  const teamJobs = useRef(new Map<string, Promise<unknown>>());
+  /** Team replies the boss stopped, so no new round starts. */
+  const stoppedTeams = useRef(new Set<string>());
+
+  /** Stops whatever runs a reply: the foreman or PM, and on a team every bot still on a task. */
+  const stopReply = useCallback(async (replyId: string) => {
+    const bots = [...teamJobs.current.keys()].filter((id) => id.startsWith(`${replyId}:`));
+    if (bots.length) stoppedTeams.current.add(replyId);
+    await Promise.all([stopJob(replyId), ...bots.map((id) => stopJob(id))]);
+    await runs.current.get(replyId);
+  }, []);
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const rootRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -456,6 +474,27 @@ export default function App() {
     [patch, latest],
   );
 
+  /** Puts a bot team on a project, or takes it back to the standard crew; a started project's new crew gets a recap. */
+  const setCrew = useCallback(
+    (projectId: string, team: Team | undefined) => {
+      setModal(undefined);
+      const p = latest(projectId);
+      if (!p?.foreman) return;
+      if (isBusy(p)) return showToast("Wait for this order to finish, then change the crew.");
+      const pm = team ? botsRef.current.find((b) => b.id === team.pm) : undefined;
+      if (team && !pm) return;
+      const badge = pm ? pm.name : p.team ? foremanName([p.foreman.badge, ...p.fired]) : p.foreman.badge;
+      patch(projectId, { team, teamSessions: team ? p.teamSessions : undefined, ...(pm ? { provider: pm.provider, model: pm.model, effort: pm.effort } : {}) });
+      if (p.fresh) return dispatch({ type: "foreman", projectId, foreman: { ...p.foreman, badge } });
+      const recap = recapOf(p.messages);
+      dispatch({ type: "foreman", projectId, foreman: { ...p.foreman, badge, sessionId: undefined, handover: recap || undefined, handoverPending: Boolean(recap), recap: true, shouts: 0 } });
+      const names = team ? team.bots.map((id) => botsRef.current.find((b) => b.id === id)?.name).filter(Boolean).join(", ") : "";
+      const line = pm ? `${pm.name} is PM now, with ${names}.` : `Back to the standard crew: Foreman ${badge}.`;
+      dispatch({ type: "say", projectId, message: sys(`${line}${recap ? " They get a recap of this chat with your next order." : ""}`) });
+    },
+    [latest, patch, showToast],
+  );
+
   const closeProject = useCallback(
     async (projectId: string) => {
       setClosing(undefined);
@@ -463,8 +502,7 @@ export default function App() {
       const running = p && runningReply(p);
       if (running) {
         try {
-          await stopJob(running.id);
-          await runs.current.get(running.id);
+          await stopReply(running.id);
         } catch (e) {
           return showToast(`Couldn't stop the foreman, so the project stays open: ${errorText(e)}`);
         }
@@ -472,7 +510,7 @@ export default function App() {
       if (session?.projectId === projectId) setSession(undefined);
       dispatch({ type: "remove", projectId });
     },
-    [latest, session, showToast],
+    [latest, session, showToast, stopReply],
   );
 
   const askClose = useCallback(
@@ -632,37 +670,161 @@ export default function App() {
   );
 
   /** Runs one order to the end and returns what the foreman said. */
+  /**
+   * One bot from a team on its task, shown as a helper on the PM's reply. Its own stream is folded
+   * into helper events: what it says becomes its log, its tool calls its steps, its last words the
+   * report the PM gets back.
+   */
+  const runTeamBot = useCallback(
+    async (projectId: string, reply: Reply, folder: string, task: Assignment, pmName: string, round: number): Promise<Report> => {
+      const p = latest(projectId);
+      const { bot } = task;
+      const helperId = `${bot.id}-r${round}`;
+      const jobId = `${reply.id}:${bot.id}`;
+      const send = (event: WorkEvent) => dispatch({ type: "event", projectId, replyId: reply.id, event, now: Date.now() });
+      send({ type: "hire", id: helperId, task: firstLine(task.task), badge: bot.name, look: bot.look });
+      if (floorRef.current.selectedId === projectId) sfx("clock");
+      const sessionId = p?.teamSessions?.[bot.id];
+      // Notes live on this computer, so a bot working on another machine goes without them.
+      const notes = !sessionId && !p?.machine ? await botHome(bot.id).then((home) => notesFile(home), () => undefined) : undefined;
+      let words = "";
+      let paragraph = "";
+      let tokens = 0;
+      let step = 0;
+      let failed: string | undefined;
+      let stopped = false;
+      const closeStep = () => {
+        if (step) send({ type: "crewStepDone", id: helperId, callId: `s${step}`, output: null, failed: false });
+      };
+      const onEvent = (event: WorkEvent) => {
+        switch (event.type) {
+          case "text":
+            words += event.text;
+            paragraph += event.text;
+            break;
+          case "paragraph":
+            if (paragraph.trim()) send({ type: "crewThought", id: helperId, text: paragraph.trim() });
+            paragraph = "";
+            words += "\n\n";
+            break;
+          case "tool":
+            closeStep();
+            step += 1;
+            send({ type: "crewStep", id: helperId, callId: `s${step}`, verb: event.name, target: event.detail, diff: [] });
+            break;
+          case "usage":
+            tokens += event.tokens;
+            send({ type: "crewTokens", id: helperId, tokens });
+            send(event);
+            break;
+          case "session":
+            dispatch({ type: "patch", projectId, patch: { teamSessions: { ...latest(projectId)?.teamSessions, [bot.id]: event.id } } });
+            break;
+          case "error":
+            failed = failed ? `${failed}\n${event.message}` : event.message;
+            break;
+          case "cancelled":
+            stopped = true;
+            break;
+          default:
+            // The bot's own sub-agents and its "done" stay out of the PM's reply.
+            break;
+        }
+      };
+      const run = runForeman(
+        bot.provider,
+        {
+          jobId,
+          folder,
+          prompt: taskPrompt(bot, pmName, task.task, !sessionId, notes),
+          sessionId,
+          model: bot.model || undefined,
+          effort: bot.effort,
+          permissionMode: settingsRef.current.permissionMode,
+          images: [],
+          machine: remoteOf(p?.machine),
+        },
+        onEvent,
+      ).catch((error: unknown) => {
+        failed = errorText(error);
+      });
+      teamJobs.current.set(jobId, run);
+      await run;
+      teamJobs.current.delete(jobId);
+      if (paragraph.trim()) send({ type: "crewThought", id: helperId, text: paragraph.trim() });
+      closeStep();
+      const report = words.trim() || failed || "";
+      const outcome: Report["outcome"] = stopped ? "stopped" : failed && !words.trim() ? "failed" : "done";
+      send({ type: "crewDone", id: helperId, outcome, summary: report || null });
+      setBots((all) => all.map((b) => (b.id === bot.id ? { ...b, record: afterReply(b.record, tokens) } : b)));
+      return { name: bot.name, outcome, text: failed && words.trim() ? `${words.trim()}\n\nError: ${failed}` : report };
+    },
+    [latest, sfx],
+  );
+
   const runOrder = useCallback(
     async (projectId: string, reply: Reply, folder: string, prompt: string, images: string[]): Promise<string> => {
       const p = latest(projectId);
       if (!p?.foreman) return "";
+      const team = p.team ? activeTeam(p.team, botsRef.current) : undefined;
       let text = "";
+      let roundText = "";
+      let cancelled = false;
+      let pmTokens = 0;
       const onEvent = (event: WorkEvent) => {
-        if (event.type === "text") text += event.text;
+        if (event.type === "text") {
+          text += event.text;
+          roundText += event.text;
+        }
+        if (event.type === "cancelled") cancelled = true;
+        if (event.type === "usage") pmTokens += event.tokens;
+        // On a team, the reply only ends once the last round is in.
+        if (team && event.type === "done") return;
         if (event.type === "hire" && floorRef.current.selectedId === projectId) sfx("clock");
         dispatch({ type: "event", projectId, replyId: reply.id, event, now: Date.now() });
       };
-      const run = runForeman(
-        p.provider,
-        {
-          jobId: reply.id,
-          folder,
-          prompt,
-          sessionId: p.foreman.sessionId,
-          model: p.model || undefined,
-          effort: p.effort,
-          permissionMode: settingsRef.current.permissionMode,
-          images,
-          machine: remoteOf(p.machine),
-        },
-        onEvent,
-      ).catch((error: unknown) => {
-        // Refused before anything streamed (bad input, program missing): close the reply with the reason.
-        onEvent({ type: "error", message: errorText(error) });
-        onEvent({ type: "done" });
-      });
-      runs.current.set(reply.id, run);
-      await run;
+      const runPm = (words: string, pictures: string[]) => {
+        const now = latest(projectId) ?? p;
+        return runForeman(
+          now.provider,
+          {
+            jobId: reply.id,
+            folder,
+            prompt: words,
+            sessionId: now.foreman?.sessionId,
+            model: now.model || undefined,
+            effort: now.effort,
+            permissionMode: settingsRef.current.permissionMode,
+            images: pictures,
+            machine: remoteOf(now.machine),
+          },
+          onEvent,
+        ).catch((error: unknown) => {
+          // Refused before anything streamed (bad input, program missing): close the reply with the reason.
+          onEvent({ type: "error", message: errorText(error) });
+          onEvent({ type: "done" });
+        });
+      };
+      const whole = (async () => {
+        await runPm(prompt, images);
+        if (!team) return;
+        for (let round = 1; round <= MAX_ROUNDS && !cancelled && !stoppedTeams.current.has(reply.id); round++) {
+          const { assignments, unknown } = parseAssignments(roundText, team.bots);
+          if (unknown.length) dispatch({ type: "say", projectId, message: sys(`${team.pm.name} assigned ${unknown.join(", ")}, who ${unknown.length === 1 ? "isn't" : "aren't"} on the team`) });
+          if (!assignments.length) break;
+          const reports = await Promise.all(assignments.map((a) => runTeamBot(projectId, reply, folder, a, team.pm.name, round)));
+          if (stoppedTeams.current.has(reply.id)) break;
+          roundText = "";
+          onEvent({ type: "paragraph" });
+          await runPm(reportsPrompt(reports, round, unknown), []);
+        }
+        if (stoppedTeams.current.has(reply.id) && !cancelled) dispatch({ type: "event", projectId, replyId: reply.id, event: { type: "cancelled" }, now: Date.now() });
+        else if (!cancelled) dispatch({ type: "event", projectId, replyId: reply.id, event: { type: "done" }, now: Date.now() });
+        stoppedTeams.current.delete(reply.id);
+        setBots((all) => all.map((b) => (b.id === team.pm.id ? { ...b, record: afterReply(b.record, pmTokens) } : b)));
+      })();
+      runs.current.set(reply.id, whole);
+      await whole;
       runs.current.delete(reply.id);
       if (reply.handover) return text;
       if (statsRef.current.streak > 0) setStats((s) => ({ ...s, lastReplyAt: Date.now() }));
@@ -677,8 +839,9 @@ export default function App() {
       }
       return text;
     },
-    [latest, patch, sfx],
+    [latest, patch, runTeamBot, sfx],
   );
+
 
   /** Puts a fresh project on its branch (or in a scratch folder) before its first order. */
   const clockIn = useCallback(
@@ -713,9 +876,9 @@ export default function App() {
       dispatch({
         type: "say",
         projectId: p.id,
-        message: sys(`${p.bot ? "" : "Foreman "}${p.foreman?.badge} clocked in on ${PROVIDERS[p.provider].label} ${modelName(p)}${effort ? `, ${effort} reasoning` : ""}`),
+        message: sys(`${p.bot || p.team ? "" : "Foreman "}${p.foreman?.badge}${p.team ? " (PM)" : ""} clocked in on ${PROVIDERS[p.provider].label} ${modelName(p)}${effort ? `, ${effort} reasoning` : ""}`),
       });
-      bannerWord("TIME TO CLOCK IN", `${p.bot ? "" : "Foreman "}${p.foreman?.badge} is on the floor`);
+      bannerWord("TIME TO CLOCK IN", p.team ? `${p.foreman?.badge} and the team are on the floor` : `${p.bot ? "" : "Foreman "}${p.foreman?.badge} is on the floor`);
       return folder;
     },
     [bannerWord, patch, showToast],
@@ -730,6 +893,11 @@ export default function App() {
       const bot = start.bot ? botsRef.current.find((b) => b.id === start.bot) : undefined;
       if (start.bot && (!bot || bot.status === "fired")) {
         showToast(bot ? `${bot.name} is fired. Rehire them in the Hiring Hall to talk again.` : "That bot was fired for good.");
+        return false;
+      }
+      const team = start.team ? activeTeam(start.team, botsRef.current) : undefined;
+      if (start.team && !team) {
+        showToast("This project's PM was fired. Right-click the project and choose Change crew.");
         return false;
       }
       const folder = start.fresh ? await clockIn(start) : start.folder;
@@ -757,7 +925,11 @@ export default function App() {
         dispatch({ type: "foreman", projectId: p.id, foreman: { ...foreman, handoverPending: false } });
       }
       // A new session doesn't know who it's playing: the bot's personality and notes go first.
-      if (bot && !foreman.sessionId) prompt = withPreamble(botPreamble(bot, `${folder}${folder.includes("\\") ? "\\" : "/"}${NOTES_FILE}`), prompt);
+      if (bot && !foreman.sessionId) prompt = withPreamble(botPreamble(bot, notesFile(folder)), prompt);
+      if (team && !foreman.sessionId) {
+        const notes = p.machine ? undefined : await botHome(team.pm.id).then(notesFile, () => undefined);
+        prompt = withPreamble(pmPreamble(team.pm, team.bots, notes), prompt);
+      }
       // A snapshot of the folder before the order, so /scrap can put it back.
       const checkpoint = p.isRepo && !p.noProject ? await gitCheckpoint(folder, remoteOf(p.machine)).catch(() => null) : null;
 
@@ -870,19 +1042,18 @@ export default function App() {
       dispatch({
         type: "say",
         projectId,
-        message: { kind: "stopped", id: newId("x"), text: `Foreman ${running.who} and ${working} helper${working === 1 ? "" : "s"} stopped at once. Crew sent home.` },
+        message: { kind: "stopped", id: newId("x"), text: p.team ? `${running.who} and ${working} bot${working === 1 ? "" : "s"} stopped at once. Team sent home.` : `Foreman ${running.who} and ${working} helper${working === 1 ? "" : "s"} stopped at once. Crew sent home.` },
       });
       if (statsRef.current.streak > 0) setStats((s) => ({ ...s, lastReplyAt: Date.now() }));
       try {
-        await stopJob(running.id);
-        await runs.current.get(running.id);
+        await stopReply(running.id);
       } catch (e) {
         showToast(`Couldn't stop the foreman: ${errorText(e)}`);
       } finally {
         setStopping((s) => ({ ...s, [projectId]: false }));
       }
     },
-    [addHeat, award, latest, quakeBox, sfx, shoutWord, showToast, stopping],
+    [addHeat, award, latest, quakeBox, sfx, shoutWord, showToast, stopReply, stopping],
   );
   const shutUpRef = useRef(shutUp);
   shutUpRef.current = shutUp;
@@ -917,6 +1088,15 @@ export default function App() {
         setBotStatus(p.bot, "fired");
         return;
       }
+      // Firing a team's PM breaks up the team; the project goes back to the standard crew.
+      if (p.team) {
+        setModal(undefined);
+        const running = runningReply(p);
+        if (running) await stopReply(running.id).catch(() => undefined);
+        setBotStatus(p.team.pm, "fired");
+        setCrew(projectId, undefined);
+        return;
+      }
       setBusyFiring((b) => ({ ...b, [projectId]: true }));
       setModal(undefined);
       const old = p.foreman;
@@ -927,8 +1107,7 @@ export default function App() {
 
       const running = runningReply(p);
       if (running) {
-        await stopJob(running.id).catch(() => false);
-        await runs.current.get(running.id);
+        await stopReply(running.id).catch(() => undefined);
       }
       // A foreman who did any work writes the next one a note before leaving.
       let note = "";
@@ -958,7 +1137,7 @@ export default function App() {
       sfx("ding");
       setBusyFiring((b) => ({ ...b, [projectId]: false }));
     },
-    [addHeat, award, busyFiring, flashOnce, latest, patch, quakeAll, runOrder, setBotStatus, sfx, shoutWord],
+    [addHeat, award, busyFiring, flashOnce, latest, patch, quakeAll, runOrder, setBotStatus, setCrew, sfx, shoutWord, stopReply],
   );
   fireRef.current = fire;
 
@@ -970,8 +1149,7 @@ export default function App() {
       bannerWord("CLEAN HOUSE", "Everybody out. Foreman included.");
       const running = runningReply(p);
       if (running) {
-        await stopJob(running.id).catch(() => false);
-        await runs.current.get(running.id);
+        await stopReply(running.id).catch(() => undefined);
       }
       const shift = currentShift(latest(projectId) ?? p);
       const out = (shift?.crew ?? []).filter((h) => h.status !== "slipped").map((h) => h.id);
@@ -982,7 +1160,7 @@ export default function App() {
       await sleep(CLEAN_HOUSE_PAUSE_MS);
       await fire(projectId, { clean: true });
     },
-    [award, bannerWord, fire, latest, slip],
+    [award, bannerWord, fire, latest, slip, stopReply],
   );
 
   const review = useCallback(
@@ -1160,7 +1338,7 @@ export default function App() {
   const openSession = session && latest(session.projectId);
   const sessionHelper = openSession && session ? findHelper(openSession, session.helperId) : undefined;
   const moodShort = !selected?.foreman ? "foreman on the way" : boiling || heat >= 95 ? "has left their body" : selected.warned ? "updating their resume" : LEVELS[level].mood.replace(/^is /, "");
-  const mood = selected?.foreman ? `Foreman ${selected.foreman.badge} ${moodShort.startsWith("has") ? moodShort : `is ${moodShort}`}` : "";
+  const mood = selected?.foreman ? `${selected.bot || selected.team ? "" : "Foreman "}${selected.foreman.badge} ${moodShort.startsWith("has") ? moodShort : `is ${moodShort}`}` : "";
   const reporting = Boolean(selected && (reportUntil[selected.id] ?? 0) > now);
 
 
@@ -1173,7 +1351,8 @@ export default function App() {
     items.push(rename);
     if (!p.fresh) {
       items.push({ label: floorOpen ? "Close the floor" : "Open the floor", onPick: () => setFloorOpen(!floorOpen) });
-      if (p.foreman) items.push({ label: `Fire Foreman ${p.foreman.badge}`, danger: true, onPick: () => setModal("fire") });
+      if (settings.bots && !p.bot) items.push({ label: p.team ? "Change crew…" : "Put a bot team on it…", onPick: () => setModal("crew") });
+      if (p.foreman) items.push({ label: p.bot || p.team ? `Fire ${p.foreman.badge}` : `Fire Foreman ${p.foreman.badge}`, danger: true, onPick: () => setModal("fire") });
     }
     items.push("gap", close);
     return items;
@@ -1242,7 +1421,7 @@ export default function App() {
               <div className="main-row">
                 <div className="chat-col">
                   {!selected.fresh && (
-                    <Chat project={selected} accent={accent} shakeClass="" stopAbove={composerHeight + CHAT_GAP} onOpenHelper={(id) => openHelper(selected.id, id)} onDownload={(top, path) => void download(selected.id, top, path)} onToast={showToast} face={selected.bot ? bots.find((b) => b.id === selected.bot)?.look : undefined} />
+                    <Chat project={selected} accent={accent} shakeClass="" stopAbove={composerHeight + CHAT_GAP} onOpenHelper={(id) => openHelper(selected.id, id)} onDownload={(top, path) => void download(selected.id, top, path)} onToast={showToast} face={bots.find((b) => b.id === (selected.bot ?? selected.team?.pm))?.look} />
                   )}
                   <Composer
                     key={selected.id}
@@ -1282,6 +1461,7 @@ export default function App() {
                     onNoProject={() => patch(selected.id, { noProject: true, root: "", machine: undefined, ...(selected.renamed ? {} : { name: "scratch chat" }), isRepo: false, branches: [], currentBranch: undefined })}
                     onAgent={(provider: Provider, model: string) => switchAgent(selected.id, provider, model)}
                     onBranch={(plan: BranchPlan) => patch(selected.id, { branch: plan })}
+                    crew={settings.bots && !selected.bot ? { label: selected.team ? `Bot team · ${selected.foreman?.badge ?? "PM"}` : "Standard crew", onOpen: () => setModal("crew") } : undefined}
                     onToast={showToast}
                     sendKey={settings.keys.send}
                     shutUpKey={settings.keys.shutUp}
@@ -1299,6 +1479,7 @@ export default function App() {
                     onClose={() => setFloorOpen(false)}
                     onOpenHelper={(id) => openHelper(selected.id, id)}
                     onSlip={(id) => slip(selected.id, [id])}
+                    face={selected.team ? bots.find((b) => b.id === selected.team?.pm)?.look : undefined}
                   />
                 )}
               </div>
@@ -1329,11 +1510,17 @@ export default function App() {
       )}
       {modal === "fire" && selected?.foreman && (
         <Confirm
-          title={`Fire Foreman ${selected.foreman.badge}?`}
-          text="They write a handover note first. Then they walk out, and a new foreman walks in and gets the note with your next order. Use it when the foreman has lost the plot. To clear out the crew too, use /cleanhouse."
+          title={selected.bot || selected.team ? `Fire ${selected.foreman.badge}?` : `Fire Foreman ${selected.foreman.badge}?`}
+          text={
+            selected.bot
+              ? "They go to the Fired pile in the Hiring Hall and can't chat until you rehire them. Their notes and this chat stay."
+              : selected.team
+                ? "The PM goes to the Fired pile, the team breaks up, and the project goes back to the standard crew with a recap of this chat."
+                : "They write a handover note first. Then they walk out, and a new foreman walks in and gets the note with your next order. Use it when the foreman has lost the plot. To clear out the crew too, use /cleanhouse."
+          }
           color="#FF1F3D"
           keep="Keep them"
-          go="Fire & bring in a new foreman"
+          go={selected.bot || selected.team ? "Fire them" : "Fire & bring in a new foreman"}
           onClose={() => setModal(undefined)}
           onGo={() => void fire(selected.id)}
         />
@@ -1396,6 +1583,9 @@ export default function App() {
           }}
           onClose={() => setModal(undefined)}
         />
+      )}
+      {modal === "crew" && selected && (
+        <CrewDialog bots={bots} current={selected.team} started={!selected.fresh} onApply={(team) => setCrew(selected.id, team)} onClose={() => setModal(undefined)} />
       )}
       {modal === "hall" && (
         <HiringHall bots={bots} onSave={saveBot} onChat={chatWithBot} onStatus={setBotStatus} onForget={forgetBot} onClose={() => setModal(undefined)} />

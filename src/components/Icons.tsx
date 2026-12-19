@@ -1,5 +1,7 @@
 import { STATUS_COLOR } from "../lib/crew";
 import { MARK } from "./Brand";
+import { BotPortrait } from "./BotPortrait";
+import type { BotLook } from "../lib/bots";
 import { folderColor } from "../lib/format";
 import type { HelperStatus, Provider } from "../lib/types";
 
@@ -91,14 +93,22 @@ function avatarColor(name: string): string {
 }
 
 /** A helper's face: a hard hat on their own colour, with a dot for how they're doing. Working dots take the floor's rage colour. */
-export function HelperAvatar({ badge, status, rage, size = 18 }: { badge: string; status: HelperStatus; rage: string; size?: number }) {
+export function HelperAvatar({ badge, status, rage, size = 18, look }: { badge: string; status: HelperStatus; rage: string; size?: number; look?: BotLook }) {
   const dot = status === "working" ? rage : PRESENCE[status];
   const ring = Math.max(5, Math.round(size * 0.34));
   return (
-    <span className={`avatar${status === "working" ? " live" : ""}${status === "slipped" || status === "home" ? " off" : ""}`} style={{ width: size, height: size, background: avatarColor(badge) }} aria-hidden>
-      <svg width={Math.round(size * 0.68)} height={Math.round(size * 0.68)} viewBox="0 0 24 24">
-        <path d={HARD_HAT} fill="#0A0908" />
-      </svg>
+    <span
+      className={`avatar${look ? " bot" : ""}${status === "working" ? " live" : ""}${status === "slipped" || status === "home" ? " off" : ""}`}
+      style={{ width: size, height: size, background: look ? undefined : avatarColor(badge) }}
+      aria-hidden
+    >
+      {look ? (
+        <BotPortrait look={look} size={size} />
+      ) : (
+        <svg width={Math.round(size * 0.68)} height={Math.round(size * 0.68)} viewBox="0 0 24 24">
+          <path d={HARD_HAT} fill="#0A0908" />
+        </svg>
+      )}
       <span className="presence" style={{ width: ring, height: ring, background: dot, color: dot }} />
     </span>
   );

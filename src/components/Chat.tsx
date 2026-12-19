@@ -147,7 +147,7 @@ function ReplyBlock({
   const alone = m.done && crew.length === 0 && m.asked;
   if (live && !m.text && !crew.length && !m.tools.length) return <Working accent={accent} provider={m.provider ?? project.provider} face={face} text="Reading your order…" />;
   const toggle = (s: Section) => setOpen(open === s ? undefined : s);
-  const crewWord = `${crew.length} helper${crew.length === 1 ? "" : "s"}${working ? ` · ${working} working` : failed ? ` · ${failed} failed` : ""}`;
+  const crewWord = `${crew.length} ${crew.some((h) => h.look) ? "bot" : "helper"}${crew.length === 1 ? "" : "s"}${working ? ` · ${working} working` : failed ? ` · ${failed} failed` : ""}`;
   return (
     <div className="reply" title={`Foreman ${m.who}`}>
       <Face provider={m.provider ?? project.provider} face={face} />
@@ -216,7 +216,7 @@ function ReplyBlock({
             {crew.map((h) => (
               <button key={h.id} type="button" className="crew-row" onClick={() => onOpenHelper(h.id)} aria-label={`Helper ${h.badge}: ${h.task}, ${STATUS_WORD[h.status]}`} style={{ opacity: h.status === "slipped" ? 0.45 : 1 }}>
                 <span className="ico">
-                  <HelperAvatar badge={h.badge} status={h.status} rage={accent} />
+                  <HelperAvatar badge={h.badge} status={h.status} rage={accent} look={h.look} />
                 </span>
                 <span className="dim ellipsis">{helperTag(h.badge)}</span>
                 <span className="ellipsis" style={{ textDecoration: h.status === "slipped" ? "line-through" : undefined }}>

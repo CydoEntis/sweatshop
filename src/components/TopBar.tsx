@@ -52,7 +52,7 @@ export function TopBar(props: {
             <span className="sub">
               <span className="ellipsis">
                 {/* The agent, folder and branch sit under the message box; up here it's who and how they feel. */}
-                {project.foreman ? (project.bot ? project.foreman.badge : `Foreman ${project.foreman.badge}`) : "No foreman"}
+                {project.foreman ? (project.bot ? project.foreman.badge : project.team ? `${project.foreman.badge} · PM` : `Foreman ${project.foreman.badge}`) : "No foreman"}
                 {project.foreman && (
                   <>
                     {" · "}

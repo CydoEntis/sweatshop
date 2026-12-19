@@ -1,3 +1,5 @@
+import type { BotLook } from "./bots";
+import type { Team } from "./team";
 export type Provider = "claude" | "codex";
 export type RageLevel = 0 | 1 | 2 | 3;
 export type Effort = "low" | "medium" | "high" | "max";
@@ -12,7 +14,8 @@ export type WorkEvent =
   | { type: "paragraph" }
   | { type: "tool"; name: string; detail: string }
   | { type: "session"; id: string }
-  | { type: "hire"; id: string; task: string }
+  /** `badge` and `look` come with a bot from a team; the agents' own helpers get a random name. */
+  | { type: "hire"; id: string; task: string; badge?: string; look?: BotLook }
   | { type: "crewAction"; id: string; detail: string }
   | { type: "crewDone"; id: string; outcome: CrewOutcome; summary: string | null }
   | { type: "crewStep"; id: string; callId: string; verb: string; target: string; diff: string[] }
@@ -61,6 +64,8 @@ export type Helper = {
   startedAt: number;
   endedAt?: number;
   result?: string;
+  /** A team bot's face; the agents' own helpers wear the hard hat. */
+  look?: BotLook;
 };
 
 export type Mods = {
@@ -163,6 +168,10 @@ export type Project = {
   noProject: boolean;
   /** A chat with this bot: it runs in the bot's own folder, as the bot. */
   bot?: string;
+  /** A bot team runs this project: the PM is the foreman and hands tasks to the bots. */
+  team?: Team;
+  /** Each team bot's own session in this project, so it remembers earlier rounds. */
+  teamSessions?: Record<string, string>;
   provider: Provider;
   /** Empty means the provider's own default. */
   model: string;

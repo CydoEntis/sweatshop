@@ -74,6 +74,8 @@ export function Composer(props: {
   /** Picks a model, switching the foreman to another agent when it is another agent's. */
   onAgent: (provider: Provider, model: string) => void;
   onBranch: (plan: BranchPlan) => void;
+  /** The crew chip on a new project, when bots are on. */
+  crew?: { label: string; onOpen: () => void };
   onToast: (text: string) => void;
   sendKey: Keys["send"];
   shutUpKey: string;
@@ -342,6 +344,8 @@ export function Composer(props: {
       ? "What needs doing? Type an order, or / for skills…"
       : project.bot
         ? `Talk to ${project.foreman.badge}, or type / for skills…`
+        : project.team
+          ? `Give ${project.foreman.badge} (PM) an order, or type / for skills…`
         : `Give Foreman ${project.foreman.badge} an order, or type / for skills…`
     : "Waiting for the new foreman…";
 
@@ -425,6 +429,7 @@ export function Composer(props: {
               onAddMachine={props.onAddMachine}
               onNoProject={props.onNoProject}
               onBranch={props.onBranch}
+              crew={props.crew}
             />
           )}
           {images.length > 0 && (
@@ -535,7 +540,14 @@ export function Composer(props: {
             {props.note ? (
               <span className="ellipsis toast">{props.note}</span>
             ) : (
-              <WorkingOn project={project} swarm={mods.swarm} />
+              <>
+                <WorkingOn project={project} swarm={mods.swarm} />
+                {props.crew && (
+                  <button type="button" className="crew-note" title="Standard crew, or a bot team run by a PM bot" onClick={props.crew.onOpen}>
+                    {props.crew.label}
+                  </button>
+                )}
+              </>
             )}
           </div>
         )}

@@ -4,7 +4,9 @@ import { department } from "../lib/skills";
 import type { Helper, Project, Reply } from "../lib/types";
 import { reportLine } from "./Dock";
 import { ForemanAvatar, HelperAvatar } from "./Icons";
-import { helperTag } from "../lib/names";
+import { BotPortrait } from "./BotPortrait";
+import type { BotLook } from "../lib/bots";
+import { helperTag, bossTag } from "../lib/names";
 
 /** How long a task handed out, or a report handed back, shows as a dot on its line. */
 const HAND_OUT_MS = 1600;
@@ -16,13 +18,15 @@ type Chatter = { at: number; who: string; text: string; color: string };
 function chatter(shift: Reply, foreman: string): Chatter[] {
   const lines: Chatter[] = [];
   for (const h of shift.crew) {
-    lines.push({ at: h.startedAt, who: `Foreman → ${helperTag(h.badge)}`, text: h.task, color: "#F5C542" });
+    // Team bots carry a face; their boss is the PM bot, named as itself.
+    const boss = bossTag(foreman, Boolean(h.look));
+    lines.push({ at: h.startedAt, who: `${h.look ? boss : "Foreman"} → ${helperTag(h.badge)}`, text: h.task, color: "#F5C542" });
     if (h.endedAt) {
       if (h.outcome === "home") lines.push({ at: h.endedAt, who: helperTag(h.badge), text: "went home", color: "#BFD8FF" });
       else
         lines.push({
           at: h.endedAt,
-          who: `${helperTag(h.badge)} → Foreman ${foreman}`,
+          who: `${helperTag(h.badge)} → ${boss}`,
           text: h.result?.split("\n")[0] ?? (h.outcome === "failed" ? "It failed." : "Done."),
           color: h.outcome === "failed" ? "#FF6B57" : "#6FD6A8",
         });
@@ -52,7 +56,7 @@ function Tile({ h, folder, crew, rage, now, depts, reporting, scrapped, onOpen, 
       <button type="button" className="tile" onClick={onOpen} aria-label={`Helper ${h.badge}: ${h.task}, grade ${g}`}>
         <span className="tile-top">
           <span className="ico18">
-            <HelperAvatar badge={h.badge} status={h.status} rage={rage} size={20} />
+            <HelperAvatar badge={h.badge} status={h.status} rage={rage} size={20} look={h.look} />
           </span>
           <span className="dim small">{helperTag(h.badge)}</span>
           {depts && <span className="dept">{department(h.task)}</span>}
@@ -108,8 +112,11 @@ export function FloorDrawer({
   onClose,
   onOpenHelper,
   onSlip,
+  face,
 }: {
   project: Project;
+  /** The PM bot's face on a bot team. */
+  face?: BotLook;
   shift?: Reply;
   rage: string;
   mood: string;
@@ -147,7 +154,7 @@ export function FloorDrawer({
       </div>
       <div className="scrolly floor-scroll">
         <div className="foreman-node" style={{ boxShadow: `0 0 0 1.5px ${rage}55, 0 0 30px ${rage}22` }}>
-          <ForemanAvatar provider={project.provider} size={46} />
+          {face ? <BotPortrait look={face} size={46} round /> : <ForemanAvatar provider={project.provider} size={46} />}
           <div className="col gap2">
             <span className="disp it" style={{ color: rage }} title={project.foreman ? `Foreman ${project.foreman.badge}` : undefined}>
               {status}

@@ -58,9 +58,12 @@ export function Pickers({
   onCloneInto,
   machines,
   onAddMachine,
+  crew,
 }: {
   project: Project;
   recent: string[];
+  /** Who runs the project, when bots are on: the standard crew or a bot team. */
+  crew?: { label: string; onOpen: () => void };
   open?: ChipId;
   onOpen: (id: ChipId | undefined) => void;
   /** A folder here, or on a machine. */
@@ -167,6 +170,18 @@ export function Pickers({
             </label>
           )}
         </Chip>
+      )}
+      {crew && (
+        <>
+          <span className="grow" />
+          <button type="button" className="chip" title="Standard crew, or a bot team run by a PM bot" onClick={crew.onOpen}>
+            <Stroke d={ICON.floor} size={14} />
+            <span className="ellipsis">{crew.label}</span>
+            <span className="chev-down">
+              <Stroke d={ICON.down} size={9} width={3} />
+            </span>
+          </button>
+        </>
       )}
     </div>
   );

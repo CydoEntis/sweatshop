@@ -344,7 +344,7 @@ function ProjectCard({
               aria-label={`Helper ${h.badge}: ${h.task}, ${STATUS_WORD[h.status]}. Open their session`}
               onClick={() => onOpenHelper(h.id)}
             >
-              <HelperAvatar badge={h.badge} status={h.status} rage={rage} size={15} />
+              <HelperAvatar badge={h.badge} status={h.status} rage={rage} size={15} look={h.look} />
               <span className="ellipsis grow">{h.task}</span>
               <span className="mono" style={{ color: crewColor(h, rage) }}>
                 {crewWord(h, now)}

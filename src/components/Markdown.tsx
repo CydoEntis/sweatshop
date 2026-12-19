@@ -40,7 +40,7 @@ function BlockView({ b, onCopied }: { b: Block; onCopied?: (what: string) => voi
     case "hr":
       return <hr className="md-hr" />;
     case "code":
-      return <CodeBlock lang={b.lang} text={b.text} />;
+      return b.lang === "assign" ? <Assignment text={b.text} /> : <CodeBlock lang={b.lang} text={b.text} />;
     case "quote":
       return (
         <blockquote className="md-quote">
@@ -144,6 +144,18 @@ function Inlines({ parts, onCopied }: { parts: Inline[]; onCopied?: (what: strin
         }
       })}
     </>
+  );
+}
+
+/** A PM bot handing a task to a bot on its team (see lib/team.ts), drawn as a hand-off instead of code. */
+function Assignment({ text }: { text: string }) {
+  const to = /^\s*to\s*:\s*(.+)$/im.exec(text)?.[1]?.trim() ?? "?";
+  const task = /^\s*task\s*:\s*([\s\S]+)$/im.exec(text)?.[1]?.trim() ?? text.trim();
+  return (
+    <div className="md-assign">
+      <b>→ {to}</b>
+      <span>{task}</span>
+    </div>
   );
 }
 

@@ -97,12 +97,12 @@ export function HelperSession({
       <div className="session-head">
         <div className="row gap10 start">
           <span className="ico18 mt3">
-            <HelperAvatar badge={helper.badge} status={helper.status} rage={rage} size={22} />
+            <HelperAvatar badge={helper.badge} status={helper.status} rage={rage} size={22} look={helper.look} />
           </span>
           <div className="col gap2 grow minw0">
             <span className="disp session-task">{helper.task}</span>
             <span className="mono small dim">
-              {helperTag(helper.badge)} · {department(helper.task)} · hired by Foreman {helper.boss}
+              {helperTag(helper.badge)} · {department(helper.task)} · {helper.look ? `on ${helper.boss}'s team` : `hired by Foreman ${helper.boss}`}
             </span>
           </div>
           <button type="button" className="close bordered" aria-label="Close" onClick={onClose}>

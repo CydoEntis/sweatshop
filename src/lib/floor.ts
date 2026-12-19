@@ -109,7 +109,10 @@ export function applyEvent(reply: Reply, event: WorkEvent, now: number): Reply {
       return { ...reply, tools: [...reply.tools, { name: event.name, detail: event.detail }] };
     case "hire":
       if (reply.crew.some((h) => h.id === event.id)) return reply;
-      return { ...reply, crew: [...reply.crew, newHelper(event.id, event.task, reply.who, now, reply.crew.map((h) => h.badge))] };
+      return {
+        ...reply,
+        crew: [...reply.crew, { ...newHelper(event.id, event.task, reply.who, now, reply.crew.map((h) => h.badge)), ...(event.badge ? { badge: event.badge } : {}), ...(event.look ? { look: event.look } : {}) }],
+      };
     case "crewAction":
       return updateHelper(reply, event.id, (h) => ({ ...h, action: event.detail }));
     case "crewStep":
