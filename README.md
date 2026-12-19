@@ -42,6 +42,14 @@ flames and embers. Hitting 100 is the boiling point. Every order earns itemised 
 orders right after a reply build a streak multiplier, and ranks run from "Mildly peeved" to
 "Final boss". All motion switches off under the system's reduced-motion setting.
 
+### Achievements
+
+69 of them, from "Clocked In" to the hidden ones, in bronze, silver, gold and legendary. They
+count orders, rage levels, boils, streaks, shut-ups, firings, bots, the mic and the hour you rage
+at. Each one adds points to your score when it drops in. Click the rank in the top bar to see
+them all, with progress bars for the ones you're working toward. Progress is kept on this
+computer.
+
 ### Voice orders
 
 The mic button in the message box (or Ctrl+Shift+M, Cmd+Shift+M on a Mac) listens until you

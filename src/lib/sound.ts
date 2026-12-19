@@ -1,5 +1,5 @@
 /** The floor's noises, made on the spot so the app ships no audio files. */
-export type Sound = "clock" | "stamp" | "shut" | "boil" | "ding";
+export type Sound = "clock" | "stamp" | "shut" | "boil" | "ding" | "trophy";
 
 let context: AudioContext | undefined;
 
@@ -37,6 +37,11 @@ export function play(sound: Sound) {
       case "ding":
         tone(ctx, "sine", 880, 880, 0.12, 0.12);
         return tone(ctx, "sine", 1320, 1320, 0.2, 0.1, 0.1);
+      case "trophy":
+        // A rising three-note fanfare.
+        tone(ctx, "square", 523, 523, 0.1, 0.05);
+        tone(ctx, "square", 659, 659, 0.1, 0.05, 0.1);
+        return tone(ctx, "square", 1047, 1047, 0.32, 0.06, 0.2);
     }
   } catch (error) {
     // A web view without working audio just stays quiet.

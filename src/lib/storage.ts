@@ -1,3 +1,4 @@
+import { restoreProgress, type Progress } from "./achievements";
 import { readRoster, STARTER_BOTS, type Bot } from "./bots";
 import type { FloorState } from "./floor";
 import type { Keys, Settings } from "./types";
@@ -69,6 +70,10 @@ export const saveBots = (bots: Bot[]) => write(BOTS_KEY, bots);
 
 export const loadStats = (): Stats => ({ ...NO_STATS, ...read<Partial<Stats>>(STATS_KEY) });
 export const saveStats = (stats: Stats) => write(STATS_KEY, stats);
+
+const ACHIEVEMENTS_KEY = "sweatshop.achievements.v1";
+export const loadProgress = (): Progress => restoreProgress(read<Partial<Progress>>(ACHIEVEMENTS_KEY));
+export const saveProgress = (progress: Progress) => write(ACHIEVEMENTS_KEY, progress);
 
 export function loadFloor(): FloorState {
   const saved = read<FloorState>(FLOOR_KEY);

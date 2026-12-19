@@ -14,6 +14,8 @@ import { alertFor, type Alert, type AlertKind } from "./lib/notify";
 import { notifyDesktop } from "./lib/desktop";
 import { CrewDialog } from "./components/CrewDialog";
 import { useUpdates } from "./lib/useUpdates";
+import { ACHIEVEMENTS, record, TIER_POINTS, type Achievement, type Feat } from "./lib/achievements";
+import { TrophiesDialog, Unlocked } from "./components/Trophies";
 import { PROVIDERS } from "./components/Icons";
 import { BannerWord, BonusPops, EmptyFloor, POP_STAGGER_MS, ShoutWord, type Banner, type Pops, type Shout } from "./components/Overlays";
 import { EFFORTS, modelLabel, modelName } from "./lib/models";
@@ -33,7 +35,7 @@ import { SKILLS, type SkillId } from "./lib/skills";
 import { blankBot, afterReply, botPreamble, NOTES_FILE, withPreamble, type Bot, type BotStatus } from "./lib/bots";
 import { activeTeam, MAX_ROUNDS, parseAssignments, pmPreamble, reportsPrompt, taskPrompt, type Assignment, type Report, type Team } from "./lib/team";
 import { play, type Sound } from "./lib/sound";
-import { loadBots, loadFloor, loadCloneInto, loadRecent, loadSettings, loadStats, rememberFolder, rememberFolderOn, saveBots, saveCloneInto, saveFloor, saveSettings, saveStats, type Stats } from "./lib/storage";
+import { loadBots, loadFloor, loadCloneInto, loadRecent, loadProgress, loadSettings, loadStats, rememberFolder, rememberFolderOn, saveBots, saveCloneInto, saveFloor, saveProgress, saveSettings, saveStats, type Stats } from "./lib/storage";
 import type { AgentSkill, BranchPlan, Machine, Order, Project, Provider, RageLevel, Reply, Settings, WorkEvent } from "./lib/types";
 
 /** Streaming updates arrive many times a second; saving waits for a quiet moment. */
@@ -81,7 +83,9 @@ const MAIN_BG = [
 const VIGNETTE = ["none", "inset 0 0 0 1px #FF9F1C14", "inset 0 0 80px #FF5A1F26", "inset 0 0 140px #FF1F3D40", "inset 0 0 180px #FF1F3D66"] as const;
 const TOP_BAR = ["3px", "4px", "6px", "8px", "8px"] as const;
 
-type ModalId = "fire" | "clean" | "scrap" | "settings" | "tokens" | "hall" | "crew";
+type ModalId = "fire" | "clean" | "scrap" | "settings" | "tokens" | "hall" | "crew" | "trophies";
+/** How long an "achievement unlocked" card stays up. */
+const UNLOCK_MS = 4_500;
 type FireOptions = { auto?: boolean; clean?: boolean };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -90,6 +94,10 @@ export default function App() {
   const [floor, dispatch] = useReducer(floorReducer, undefined, () => restore(loadFloor()));
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const updates = useUpdates(settings.updateChannel);
+  const [progress, setProgress] = useState(loadProgress);
+  const progressRef = useRef(progress);
+  /** Earned achievements waiting for their card, oldest first. */
+  const [unlocks, setUnlocks] = useState<Achievement[]>([]);
   const [stats, setStats] = useState<Stats>(loadStats);
   const [recent, setRecent] = useState<string[]>(loadRecent);
   /** Where new clones go: the boss's pick, else beside their latest project, else their home folder. */
@@ -203,6 +211,13 @@ export default function App() {
   }, [floor]);
   useEffect(() => saveSettings(settings), [settings]);
   useEffect(() => saveStats(stats), [stats]);
+  useEffect(() => saveProgress(progress), [progress]);
+  // One card at a time; the next drops in when this one goes.
+  useEffect(() => {
+    if (!unlocks.length) return;
+    const t = window.setTimeout(() => setUnlocks((q) => q.slice(1)), UNLOCK_MS);
+    return () => window.clearTimeout(t);
+  }, [unlocks]);
 
   useEffect(() => {
     const media = matchMedia("(prefers-reduced-motion: reduce)");
@@ -416,6 +431,47 @@ export default function App() {
     [land, later],
   );
 
+  const awardRef = useRef(award);
+  awardRef.current = award;
+  /** Counts something the boss did toward achievements, and celebrates any just earned. */
+  const feat = useCallback(
+    (e: Feat) => {
+      const r = record(progressRef.current, e);
+      progressRef.current = r.progress;
+      setProgress(r.progress);
+      if (!r.earned.length) return;
+      setUnlocks((q) => [...q, ...r.earned]);
+      sfx("trophy");
+      awardRef.current(r.earned.map((a) => ({ label: `🏆 ${a.name}`, points: TIER_POINTS[a.tier] })));
+    },
+    // Stable, so the many callbacks that count things don't need it in their dependencies.
+    [sfx],
+  );
+
+  const openTrophies = useCallback(() => {
+    setModal("trophies");
+    feat({ type: "opened" });
+    // The list shows what was earned, so no card drops in over it.
+    setUnlocks([]);
+  }, [feat]);
+
+  // The score and the tokens burned are read from the totals, whatever changed them.
+  useEffect(() => feat({ type: "score", score: stats.score }), [feat, stats.score]);
+
+  /** A finished shift: its crew and how many failed, at the level the order was sent at. */
+  const shiftFeat = useCallback(
+    (projectId: string, replyId: string) => {
+      const p = latest(projectId);
+      const at = p?.messages.findIndex((m) => m.id === replyId) ?? -1;
+      const reply = p?.messages[at];
+      if (!p || !reply || reply.kind !== "reply" || reply.handover || !reply.crew.length) return;
+      const order = p.messages.slice(0, at).findLast((m) => m.kind === "order");
+      const level = order?.kind === "order" ? order.level : 0;
+      feat({ type: "shiftDone", helpers: reply.crew.length, failed: reply.crew.filter((h) => h.status === "failed").length, level });
+    },
+    [feat, latest],
+  );
+
   const setHeat = useCallback((projectId: string, value: number) => {
     heatRef.current = { ...heatRef.current, [projectId]: value };
     setHeats(heatRef.current);
@@ -435,6 +491,7 @@ export default function App() {
       const root = rootRef.current?.getBoundingClientRect();
       if (box && root) fxRef.current?.steam({ x: box.left - root.left, y: box.top - root.top, w: box.width, h: box.height });
       setStats((s) => ({ ...s, boils: s.boils + 1 }));
+      feat({ type: "boil" });
       setTimeout(() => award([{ label: "Boiling point", points: POINTS.boil }]), BOIL_POPS_AT_MS);
       setTimeout(() => setHeat(projectId, VENT_TO), VENT_AFTER_MS);
       setTimeout(() => {
@@ -498,6 +555,7 @@ export default function App() {
     }
     const p = freshProject();
     dispatch({ type: "add", project: p });
+    feat({ type: "project" });
     setFloorOpen(false);
     setJustIn(p.id);
     later("justIn", JUST_IN_MS, () => setJustIn(undefined));
@@ -576,6 +634,7 @@ export default function App() {
       if (old && !old.done) await stopJob(old.id).catch(() => false);
       const id = newId("btw");
       setBtws((all) => ({ ...all, [projectId]: { id, question, answer: "", done: false } }));
+      feat({ type: "btw" });
       // Without a session yet (a Codex thread starts with the first order), the chat itself is the context.
       const recap = p.foreman.sessionId ? "" : recapOf(p.messages);
       const prompt = `${recap ? `${recap}\n\n---\n\n` : ""}A quick side question from the boss. Answer it briefly from what you already know. Don't start any work, and don't mention this note.\n\n${question}`;
@@ -690,6 +749,7 @@ export default function App() {
   }, []);
 
   const saveBot = useCallback((bot: Bot) => {
+    if (!botsRef.current.some((b) => b.id === bot.id)) feat({ type: "bot", what: "built" });
     setBots((all) => (all.some((b) => b.id === bot.id) ? all.map((b) => (b.id === bot.id ? bot : b)) : [...all, bot]));
     // An open chat shows the bot's new name; the personality reaches the agent in its next session.
     floorRef.current.projects.filter((p) => p.bot === bot.id).forEach((p) => dispatch({ type: "patch", projectId: p.id, patch: { name: bot.name } }));
@@ -700,6 +760,8 @@ export default function App() {
       const bot = botsRef.current.find((b) => b.id === botId);
       if (!bot || bot.status === status) return;
       setBots((all) => all.map((b) => (b.id === botId ? { ...b, status, record: status === "fired" ? { ...b.record, fired: b.record.fired + 1 } : b.record } : b)));
+      if (status === "fired") feat({ type: "bot", what: "fired" });
+      else if (bot.status === "fired") feat({ type: "bot", what: "rehired" });
       if (status === "fired") {
         shoutWord("FIRED", "#FF1F3D");
         sfx("stamp");
@@ -707,7 +769,7 @@ export default function App() {
       } else if (bot.status === "fired") showToast(`${bot.name}: "${bot.lines.rehired}"`);
       else if (status === "bench") showToast(`${bot.name}: "${bot.lines.hired}"`);
     },
-    [sfx, shoutWord, showToast],
+    [feat, sfx, shoutWord, showToast],
   );
 
   const forgetBot = useCallback(
@@ -970,7 +1032,10 @@ export default function App() {
       await whole;
       runs.current.delete(reply.id);
       // The reply's last events are dispatched but not rendered yet; read it once they are.
-      window.setTimeout(() => notifyEnd(projectId, reply.id), 0);
+      window.setTimeout(() => {
+        notifyEnd(projectId, reply.id);
+        shiftFeat(projectId, reply.id);
+      }, 0);
       if (reply.handover) return text;
       if (statsRef.current.streak > 0) setStats((s) => ({ ...s, lastReplyAt: Date.now() }));
 
@@ -1113,6 +1178,22 @@ export default function App() {
       };
       dispatch({ type: "order", projectId: p.id, order, reply });
       setStats((x) => ({ ...x, streak, bestStreak: Math.max(x.bestStreak, streak), lastReplyAt: 0 }));
+      feat({
+        type: "order",
+        level: lv,
+        text: words,
+        capsy: reading.capsy,
+        bangs: reading.bangs,
+        words: reading.words,
+        swarm: mods.swarm,
+        mega: mods.mega,
+        streak,
+        streakBefore: s.streak,
+        bot: Boolean(p.bot),
+        team: Boolean(p.team),
+        remote: Boolean(p.machine),
+        voice: out.voice,
+      });
       quakeBox(lv);
       if (lv < STREAK_FROM && s.streak >= 2) showToast("Streak broken. That was way too polite.");
       if (mult >= 2) shoutWord(`×${mult} STREAK!`, LEVELS[lv].color, false, mult >= 5 ? 92 : mult >= 3 ? 78 : 64);
@@ -1189,6 +1270,7 @@ export default function App() {
       sfx("shut");
       quakeBox(3);
       award([{ label: "Shut up bonus", points: POINTS.shutUp }, ...(working ? [{ label: `Crew silenced ×${working}`, points: POINTS.silenced * working }] : [])]);
+      feat({ type: "shutUp", msAfterOrder: Date.now() - (running.startedAt ?? 0) });
       dispatch({
         type: "say",
         projectId,
@@ -1213,6 +1295,7 @@ export default function App() {
       if (!helperIds.length) return;
       dispatch({ type: "slip", projectId, helperIds });
       setStats((s) => ({ ...s, slips: s.slips + helperIds.length }));
+      feat({ type: "slip", helpers: helperIds.length });
       if (!quiet) award([{ label: helperIds.length > 1 ? `Pink slips ×${helperIds.length}` : "Pink slip", points: POINTS.slip * helperIds.length }]);
       setSession((s) => (s && helperIds.includes(s.helperId) ? undefined : s));
     },
@@ -1276,6 +1359,7 @@ export default function App() {
       award([{ label: "Fired the foreman", points: POINTS.fire }]);
       addHeat(projectId, FIRE_HEAT);
       setStats((s) => ({ ...s, foremenFired: s.foremenFired + 1 }));
+      feat({ type: "fire", orders: p.messages.filter((m) => m.kind === "reply" && m.who === old.badge && !m.handover && m.done).length });
       dispatch({ type: "say", projectId, message: { kind: "slip", id: newId("f"), who: old.badge, at: clock() } });
       patch(projectId, { fired: [old.badge, ...(latest(projectId)?.fired ?? p.fired)], warned: false });
       dispatch({ type: "foreman", projectId, foreman: undefined });
@@ -1484,6 +1568,8 @@ export default function App() {
     [floor.projects],
   );
 
+  useEffect(() => feat({ type: "tokens", total: totals.total }), [feat, totals.total]);
+
   const shift = selected ? currentShift(selected) : undefined;
   const openSession = session && latest(session.projectId);
   const sessionHelper = openSession && session ? findHelper(openSession, session.helperId) : undefined;
@@ -1546,6 +1632,8 @@ export default function App() {
         onSound={() => setSettings((s) => ({ ...s, sound: !s.sound }))}
         onSettings={() => openSettings("general")}
         onFire={() => setModal("fire")}
+        trophies={{ got: Object.keys(progress.unlocked).length, total: ACHIEVEMENTS.length }}
+        onTrophies={openTrophies}
       />
       <div className="body">
           <Sidebar
@@ -1732,6 +1820,12 @@ export default function App() {
           onClose={closeMenu}
           items={menuItems(latest(menu.projectId)!, menu.where, menu.copy)}
         />
+      )}
+      {modal === "trophies" && <TrophiesDialog progress={progress} onClose={() => setModal(undefined)} />}
+      {unlocks[0] && (
+        <div className="unlock-slot">
+          <Unlocked key={`${unlocks[0].id}`} a={unlocks[0]} onOpen={openTrophies} />
+        </div>
       )}
       {settings.notify.inApp && (
         <Alerts

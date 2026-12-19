@@ -24,7 +24,16 @@ const MAX_IMAGES = 6;
 const PICTURE = /\.(png|jpe?g|gif|webp)$/i;
 
 /** `skill` is the agent's own skill the order calls, with `args` the words after its name. */
-export type Outgoing = { words: string; keys: number[]; mods: Mods; images: string[]; skill?: AgentSkill; args?: string };
+export type Outgoing = {
+  words: string;
+  keys: number[];
+  mods: Mods;
+  images: string[];
+  skill?: AgentSkill;
+  args?: string;
+  /** Some of the order was spoken into the mic, and whether it was yelled. */
+  voice?: { shouted: boolean };
+};
 
 /** A side question (/btw) and its answer, shown over the box; it never joins the chat. */
 export type Btw = { id: string; question: string; answer: string; done: boolean; error?: string };
@@ -116,6 +125,7 @@ export function Composer(props: {
   const raging = caps && focused;
   const area = useRef<HTMLTextAreaElement>(null);
   const micRef = useRef<HTMLSpanElement>(null);
+  const spoke = useRef<{ shouted: boolean } | undefined>(undefined);
   const voice = useVoice({
     shoutCaps: props.voice?.shoutCaps ?? false,
     onToast: props.onToast,
@@ -123,7 +133,8 @@ export function Composer(props: {
       const box = micRef.current?.getBoundingClientRect();
       props.onShout(points, box ? { x: box.left + box.width / 2, y: box.top } : { x: 0, y: 0 });
     },
-    onText: (text) => {
+    onText: (text, shouted) => {
+      spoke.current = { shouted: shouted || Boolean(spoke.current?.shouted) };
       const el = area.current;
       setDraft((d) => {
         const at = el && document.activeElement === el ? el.selectionStart : d.length;
@@ -212,8 +223,9 @@ export function Composer(props: {
   }
 
   async function send(words: string, withMods: Mods, agent?: { skill: AgentSkill; args: string }) {
-    const sent = await props.onSend({ words, keys: keys.current, mods: withMods, images: images.map((i) => i.path), skill: agent?.skill, args: agent?.args });
+    const sent = await props.onSend({ words, keys: keys.current, mods: withMods, images: images.map((i) => i.path), skill: agent?.skill, args: agent?.args, voice: spoke.current });
     if (!sent) return;
+    spoke.current = undefined;
     setDraft("");
     saved.current = "";
     setMods(NO_MODS);

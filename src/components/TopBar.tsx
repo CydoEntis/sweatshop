@@ -28,6 +28,8 @@ export function TopBar(props: {
   onSound: () => void;
   onSettings: () => void;
   onFire: () => void;
+  trophies: { got: number; total: number };
+  onTrophies: () => void;
 }) {
   const { project, accent } = props;
   const [menu, setMenu] = useState(false);
@@ -83,7 +85,12 @@ export function TopBar(props: {
           <span className="vr" />
         </>
       )}
-      <div className="rank" title={`${rank.name}${rank.next ? ` · next rank at ${withCommas(rank.next)}` : ""}`}>
+      <button
+        type="button"
+        className="rank"
+        title={`${rank.name}${rank.next ? ` · next rank at ${withCommas(rank.next)}` : ""} · Achievements ${props.trophies.got}/${props.trophies.total}`}
+        onClick={props.onTrophies}
+      >
         <svg width="30" height="32" viewBox="0 0 30 32" aria-hidden>
           <path d="M15 1l13 7v16l-13 7L2 24V8z" fill="#F2C94C22" stroke="#F2C94C" strokeWidth="2" />
           <text x="15" y="21" textAnchor="middle" fontFamily="Inter Variable, Inter, sans-serif" fontWeight="900" fontSize="13" fill="#F2C94C">
@@ -96,7 +103,13 @@ export function TopBar(props: {
             <span style={{ width: `${(rank.progress * 100).toFixed(1)}%` }} />
           </span>
         </span>
-      </div>
+        <span className="rank-trophies mono" aria-label={`${props.trophies.got} of ${props.trophies.total} achievements`}>
+          <svg width="12" height="12" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M9 4h14v6a7 7 0 0 1-14 0zM16 17v5M11 27h10l-1.5-5h-7z" fill="currentColor" />
+          </svg>
+          {props.trophies.got}
+        </span>
+      </button>
       <div ref={props.scoreRef} className={`score-wrap${props.bump ? (props.bump % 2 ? " ba" : " bb") : ""}`}>
         <span className="disp it score">{withCommas(props.shown)}</span>
         <div className="streak">
