@@ -4658,24 +4658,68 @@ button.trow:hover {
 /* ——— Alerts: something you aren't looking at finished or needs you ——— */
 .alerts {
   position: fixed;
-  top: 72px;
-  right: 16px;
-  z-index: 60;
+  z-index: 200;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: 320px;
+  width: 340px;
+  pointer-events: none;
+}
+.alerts > * {
+  pointer-events: auto;
+}
+.alerts.spot-tl,
+.alerts.spot-tc,
+.alerts.spot-tr {
+  top: 72px;
+}
+/* Bottom spots sit above the message box, so a card never covers what's being typed. */
+.alerts.spot-bl,
+.alerts.spot-bc,
+.alerts.spot-br {
+  bottom: 170px;
+  flex-direction: column-reverse;
+}
+.alerts.spot-tl,
+.alerts.spot-bl {
+  left: 16px;
+}
+.alerts.spot-tr,
+.alerts.spot-br {
+  right: 16px;
+}
+.alerts.spot-tc,
+.alerts.spot-bc {
+  left: 50%;
+  transform: translateX(-50%);
+}
+.alerts .unlocked {
+  min-width: 0;
+  max-width: none;
+  width: 100%;
 }
 .alert {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
-  padding: 10px 8px 10px 12px;
+  gap: 10px;
+  padding: 12px 8px 12px 12px;
   border-radius: 12px;
-  border: 1px solid var(--line2);
-  border-left: 3px solid;
-  background: #15110dee;
-  box-shadow: 0 10px 30px #000b;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--kind) 12%, #17130f), #17130f 60%);
+  box-shadow: 0 12px 34px #000c;
+}
+.alert-dot {
+  width: 9px;
+  height: 9px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--kind);
+  box-shadow: 0 0 10px var(--kind);
+  flex: none;
+}
+.alert-kind {
+  color: var(--kind);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
 }
 .alert-main {
   display: flex;
@@ -4690,6 +4734,248 @@ button.trow:hover {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+.alert-open {
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: var(--kind);
+  color: #160f0b;
+  font-weight: 800;
+  font-size: 12px;
+}
+.settings-sub {
+  margin: 14px 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--dim);
+}
+.unread-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f5c542;
+  box-shadow: 0 0 8px #f5c542aa;
+}
+.unread-dot.needs {
+  background: #ff3d3d;
+  box-shadow: 0 0 8px #ff3d3daa;
+}
+
+/* ——— Voice orders: the mic button and what it's doing ——— */
+.mic-wrap {
+  display: contents;
+}
+.mic-btn {
+  --lvl: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: #1e1a16;
+  color: var(--dim2);
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+.mic-btn:hover {
+  color: var(--ink);
+}
+.mic-btn.on {
+  background: #ff2a1f;
+  color: #fff8ee;
+  /* The ring grows with the level, so the boss can see the mic hears them. */
+  box-shadow: 0 0 0 calc(2px + var(--lvl) * 7px) #ff2a1f55;
+}
+.mic-btn.busy {
+  opacity: 0.6;
+  cursor: progress;
+}
+.voice-on {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #1e1a16;
+  color: var(--dim);
+  font: 700 11.5px/1 "Inter Variable", Inter, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.voice-on.loud {
+  background: #ff2a1f1f;
+  color: #ff5a4a;
+  font-style: italic;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.voice-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ff2a1f;
+  animation: voice-blink 1s steps(2, start) infinite;
+}
+@keyframes voice-blink {
+  to {
+    visibility: hidden;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-dot {
+    animation: none;
+  }
+}
+.still .voice-dot {
+  animation: none;
+}
+
+/* ——— Updates ——— */
+.update-offer {
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #17130f;
+  border: 1px solid var(--line2);
+}
+.update-notes {
+  white-space: pre-wrap;
+  max-height: 140px;
+  overflow: auto;
+}
+.side-update {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--yellow);
+  color: #0a0908;
+  font-size: 12px;
+  font-weight: 800;
+  flex: none;
+}
+
+/* ——— Achievements ——— */
+.trophy-head {
+  align-items: center;
+  margin: 4px 0 2px;
+}
+.trophy-count {
+  font-size: 28px;
+  line-height: 1;
+}
+.trophy-bar {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+  max-width: 220px;
+}
+.trophy-bar.wide {
+  flex: 1;
+  max-width: none;
+}
+.trophy-bar > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #ff9f1c, #ff2a1f);
+}
+.trophy-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 6px;
+}
+.trophy {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #14110e;
+  border: 1px solid var(--line);
+}
+.trophy:not(.got) {
+  opacity: 0.72;
+}
+.trophy.got {
+  background: color-mix(in srgb, var(--tier) 7%, #14110e);
+  border-color: color-mix(in srgb, var(--tier) 35%, var(--line));
+}
+.trophy-name {
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--ink);
+}
+.trophy-side {
+  align-items: flex-end;
+  gap: 3px;
+  flex: none;
+}
+.trophy-tier {
+  font: italic 800 10.5px/1 "Inter Variable", Inter, system-ui, sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.unlocked {
+  min-width: 0;
+  max-width: none;
+  width: 100%;
+}
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 8px 12px 12px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--kind) 12%, #17130f), #17130f 60%);
+  box-shadow: 0 12px 34px #000c;
+}
+.alert-dot {
+  width: 9px;
+  height: 9px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--kind);
+  box-shadow: 0 0 10px var(--kind);
+  flex: none;
+}
+.alert-kind {
+  color: var(--kind);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.alert-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.alert-body {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.alert-open {
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: var(--kind);
+  color: #160f0b;
+  font-weight: 800;
+  font-size: 12px;
 }
 .settings-sub {
   margin: 14px 0 4px;
@@ -5210,4 +5496,221 @@ button.trow:hover {
 }
 .btn-danger-soft:hover {
   background: #ff1f3d38;
+}
+
+/* ——— Settings: sections on the left, the open one on the right. No borders: depth by colour. ——— */
+.modal:has(> .set) {
+  padding: 0;
+  overflow: hidden;
+  background: #15110e;
+  border: 0;
+}
+.set {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  height: min(760px, calc(100vh - 40px));
+  min-height: 0;
+}
+.set-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 22px 12px 14px;
+  background: #0f0c0a;
+}
+.set-title {
+  margin: 0 10px 14px;
+  font-size: 24px;
+  color: var(--ink);
+}
+.set-tab {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--ink2);
+  text-align: left;
+}
+.set-tab:hover {
+  background: #17130f;
+  color: var(--ink);
+}
+.set-tab.on {
+  background: #221c17;
+  color: var(--ink);
+}
+.set-trophies {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, #3a2a0c, #241b0e);
+  color: #f5c542;
+  text-align: left;
+}
+.set-trophies .strong {
+  color: var(--ink);
+}
+.set-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px 28px 28px;
+  overflow: auto;
+  min-height: 0;
+}
+.set-head {
+  align-items: flex-start;
+  margin-bottom: 10px;
+}
+.set-h {
+  margin: 0;
+  font-size: 28px;
+  color: var(--ink);
+}
+.set-label {
+  margin: 12px 2px 2px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim2);
+}
+.set-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 16px;
+  border-radius: 12px;
+  background: #1c1814;
+}
+.set-row .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.set-row.danger {
+  background: #2a1214;
+}
+.switch {
+  position: relative;
+  width: 40px;
+  height: 24px;
+  border-radius: 999px;
+  background: #2a231d;
+  flex: none;
+  transition: background 0.15s;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #857b6f;
+  transition:
+    transform 0.15s,
+    background 0.15s;
+}
+.switch.on {
+  background: #f5c542;
+}
+.switch.on::after {
+  transform: translateX(16px);
+  background: #1a130d;
+}
+.switch:disabled {
+  opacity: 0.4;
+}
+.bots-hero {
+  background: linear-gradient(90deg, #2c1a10, #1c1814 70%);
+}
+.bots-faces {
+  display: flex;
+}
+.bots-faces .bot-portrait + .bot-portrait {
+  margin-left: -8px;
+}
+.spot-row {
+  align-items: center;
+  gap: 20px;
+}
+.spot-pick {
+  position: relative;
+  width: 210px;
+  height: 120px;
+  border-radius: 12px;
+  background: #0f0c0a;
+  flex: none;
+}
+.spot-box {
+  position: absolute;
+  left: 36px;
+  right: 12px;
+  top: 12px;
+  bottom: 12px;
+  border-radius: 6px;
+  background: #15110e;
+}
+.spot-box::after {
+  /* The message box, so the bottom spots read as "above it". */
+  content: "";
+  position: absolute;
+  left: 30%;
+  right: 30%;
+  bottom: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: #2a231d;
+}
+.spot {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #3a322b;
+}
+.spot:hover {
+  background: #5a4e44;
+}
+.spot.on {
+  width: 50px;
+  height: 16px;
+  border-radius: 5px;
+  background: #f5c542;
+}
+.spot-tl,
+.spot-tc,
+.spot-tr {
+  top: 20px;
+}
+.spot-bl,
+.spot-bc,
+.spot-br {
+  bottom: 30px;
+}
+.spot-tl,
+.spot-bl {
+  left: 44px;
+}
+.spot-tr,
+.spot-br {
+  right: 20px;
+}
+.spot-tc,
+.spot-bc {
+  left: calc(50% + 12px);
+  transform: translateX(-50%);
+}
+.spot-name {
+  font-size: 22px;
+  color: var(--ink);
 }

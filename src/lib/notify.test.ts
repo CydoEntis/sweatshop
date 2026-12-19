@@ -19,7 +19,9 @@ describe("alertFor", () => {
   });
 
   it("spots a question at the end, and names bots and PMs", () => {
-    expect(alertFor(project({ bot: "senior" }), reply({ who: "Burnt-out Senior", text: "Did it.\nShip it now?" }), "a")).toMatchObject({ kind: "question", title: "Burnt-out Senior has a question" });
+    expect(alertFor(project(), reply({ text: "Did it.\nShip it now?" }), "a")).toMatchObject({ kind: "question", body: "Ship it now?" });
+    // A bot's reply is a bot message, and its question is what the card shows.
+    expect(alertFor(project({ bot: "senior" }), reply({ who: "Burnt-out Senior", text: "Did it.\nShip it now?" }), "a")).toMatchObject({ kind: "bot", title: "Burnt-out Senior replied", body: "Ship it now?" });
     expect(alertFor(project({ bot: "senior" }), reply({ who: "Burnt-out Senior", text: "ok" }), "a")?.title).toBe("Burnt-out Senior replied");
     expect(alertFor(project({ team: { pm: "manager", bots: [] } }), reply({ who: "Middle Manager", text: "ok" }), "a")?.title).toBe("Middle Manager and the team are done");
   });

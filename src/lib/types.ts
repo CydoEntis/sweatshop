@@ -246,9 +246,18 @@ export type Settings = {
   updateChannel: UpdateChannel;
 };
 
+/** Where notification cards sit: top or bottom, then left, middle or right. */
+export type ToastSpot = "tl" | "tc" | "tr" | "bl" | "bc" | "br";
+/** The kinds of notification card, each with its own switch. */
+export type ToastKind = "needs" | "done" | "bot" | "achievement";
+
 export type Notify = {
-  /** A card in the corner of the window. */
+  /** Cards in the window. */
   inApp: boolean;
+  spot: ToastSpot;
+  kinds: Record<ToastKind, boolean>;
+  /** How long a card stays; 0 keeps it until it's closed. */
+  staySecs: number;
   /** The system's notifications and a flashing taskbar icon, while Sweatshop is in the background. */
   desktop: boolean;
   sound: boolean;

@@ -63,10 +63,12 @@ and the capitals off.
 ## Notifications
 
 When an order ends in a project or bot chat you aren't looking at, it gets a dot in the sidebar
-(red when it failed or a helper did) and a card in the corner says so; clicking it opens the
-chat. "Has a question" means the reply's last line ends in one: the agents run without asking for
+(red when it failed or a helper did) and a card says so; clicking it opens the chat. "Needs you"
+means it failed or the reply's last line is a question: the agents run without asking for
 permission, so they never stop half way to ask. While Sweatshop is in the background a system
-notification goes out and the taskbar icon flashes. Settings → General switches each one off.
+notification goes out and the taskbar icon flashes. Settings → Notifications picks where the cards
+show up, which kinds you get (needs you, done, bot messages, achievements), how long they stay, and
+whether there's a ding or a system notification; "Show me" plays a sample of each.
 
 ## Skills
 
@@ -157,7 +159,7 @@ pnpm desktop:build    # installers in src-tauri/target/release/bundle/
 
 The code stays in this private repository; the installers go to the public
 [CydoEntis/sweatshop-releases](https://github.com/CydoEntis/sweatshop-releases), which is also
-where the app looks for updates (Settings → General → Updates: Stable or Nightly).
+where the app looks for updates (Settings → Updates: Stable or Nightly).
 
 - **Stable:** `scripts/release.sh X.Y.Z` (`--dry-run` says what it would do). It sets the version,
   commits it on `main`, tags `vX.Y.Z` and pushes; the tag starts the Build workflow.

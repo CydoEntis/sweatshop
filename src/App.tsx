@@ -10,7 +10,7 @@ import { FloorDrawer } from "./components/FloorDrawer";
 import { HelperSession } from "./components/HelperSession";
 import { BreakRoom } from "./components/BreakRoom";
 import { Alerts } from "./components/Alerts";
-import { alertFor, type Alert, type AlertKind } from "./lib/notify";
+import { alertFor, toastKind, type Alert, type AlertKind } from "./lib/notify";
 import { notifyDesktop } from "./lib/desktop";
 import { CrewDialog } from "./components/CrewDialog";
 import { useUpdates } from "./lib/useUpdates";
@@ -37,7 +37,7 @@ import { blankBot, afterReply, botPreamble, NOTES_FILE, withPreamble, type Bot, 
 import { activeTeam, MAX_ROUNDS, parseAssignments, pmPreamble, reportsPrompt, taskPrompt, type Assignment, type Report, type Team } from "./lib/team";
 import { play, type Sound } from "./lib/sound";
 import { loadBots, loadFloor, loadCloneInto, loadRecent, loadProgress, loadSettings, loadStats, rememberFolder, rememberFolderOn, saveBots, saveCloneInto, saveFloor, saveProgress, saveSettings, saveStats, type Stats } from "./lib/storage";
-import type { AgentSkill, BranchPlan, Machine, Order, Project, Provider, RageLevel, Reply, Settings, WorkEvent } from "./lib/types";
+import type { AgentSkill, BranchPlan, Machine, Order, Project, Provider, RageLevel, Reply, Settings, ToastKind, WorkEvent } from "./lib/types";
 
 /** Streaming updates arrive many times a second; saving waits for a quiet moment. */
 const SAVE_DELAY_MS = 600;
@@ -68,9 +68,8 @@ const firstLine = (text: string) => text.trim().split("\n")[0]?.trim() ?? "";
 
 /** Space between where the chat stops and the top of the message box. */
 const CHAT_GAP = 4;
-/** Alert cards shown at once, and how long each stays. */
+/** Alert cards shown at once. */
 const MAX_ALERTS = 3;
-const ALERT_MS = 9000;
 
 /** Calm, Stern, Livid, UNHINGED, and boiling over. */
 const HEAD_BG = ["#110F0D", "#14100C", "#1A0F0A", "#22090C", "#2A070A"] as const;
@@ -292,6 +291,29 @@ export default function App() {
   );
 
   const dismissAlert = useCallback((id: string) => setAlerts((all) => all.filter((a) => a.id !== id)), []);
+  /** Shows a card, replacing an older one for the same project, for as long as the boss picked. */
+  const pushAlert = useCallback(
+    (alert: Alert) => {
+      setAlerts((all) => [alert, ...all.filter((a) => a.projectId !== alert.projectId)].slice(0, MAX_ALERTS));
+      const secs = settingsRef.current.notify.staySecs;
+      if (secs > 0) later(`alert-${alert.id}`, secs * 1000, () => dismissAlert(alert.id));
+    },
+    [dismissAlert, later],
+  );
+  /** A sample card of one kind, from Settings → Notifications. */
+  const previewAlert = useCallback(
+    (kind: ToastKind) => {
+      if (kind === "achievement") return setUnlocks((q) => [...q, ACHIEVEMENTS[0]!]);
+      const bot = botsRef.current.find((b) => b.status !== "fired");
+      const sample: Record<Exclude<ToastKind, "achievement">, Omit<Alert, "id" | "projectId">> = {
+        needs: { kind: "needs", title: "api-server needs you", body: "2 helpers failed. The tests still don't pass." },
+        done: { kind: "done", title: "roblox-extraction is done", body: "Fixed the export. 4 files changed, tests pass." },
+        bot: { kind: "bot", title: `${bot?.name ?? "The Intern"} replied`, body: "Done!! Also I renamed main to main2, hope that's ok", look: bot?.look },
+      };
+      pushAlert({ ...sample[kind], id: newId("al"), projectId: `preview-${kind}` });
+    },
+    [pushAlert],
+  );
   const markRead = useCallback((projectId: string) => setUnread((all) => {
     if (!(projectId in all)) return all;
     const { [projectId]: _seen, ...rest } = all;
@@ -325,14 +347,13 @@ export default function App() {
       if (!alert || (floorRef.current.selectedId === projectId && windowFocused.current)) return;
       setUnread((all) => ({ ...all, [projectId]: alert.kind }));
       const how = settingsRef.current.notify;
+      if (!how.kinds[toastKind(alert.kind)]) return;
+      if (p.bot) alert.look = botsRef.current.find((b) => b.id === p.bot)?.look;
       if (how.sound) play("ding");
-      if (how.inApp) {
-        setAlerts((all) => [alert, ...all.filter((a) => a.projectId !== projectId)].slice(0, MAX_ALERTS));
-        later(`alert-${alert.id}`, ALERT_MS, () => dismissAlert(alert.id));
-      }
+      if (how.inApp) pushAlert(alert);
       if (how.desktop && !windowFocused.current) void notifyDesktop(alert.title, alert.body).catch((e: unknown) => showToast(`Couldn't show a notification: ${errorText(e)}`));
     },
-    [dismissAlert, later, latest, showToast],
+    [later, latest, pushAlert, showToast],
   );
 
   // Copy on select, like a terminal: letting go of a drag (or a double click) over chat text copies it.
@@ -1643,7 +1664,7 @@ export default function App() {
       />
       <div className="body">
           <Sidebar
-            update={updates.offer && { version: updates.offer.version, onOpen: () => openSettings("general") }}
+            update={updates.offer && { version: updates.offer.version, onOpen: () => openSettings("updates") }}
             projects={floor.projects}
             selectedId={floor.selectedId}
             heats={heats}
@@ -1828,13 +1849,10 @@ export default function App() {
         />
       )}
       {modal === "trophies" && <TrophiesDialog progress={progress} onClose={() => setModal(undefined)} />}
-      {unlocks[0] && (
-        <div className="unlock-slot">
-          <Unlocked key={`${unlocks[0].id}`} a={unlocks[0]} onOpen={openTrophies} />
-        </div>
-      )}
       {settings.notify.inApp && (
         <Alerts
+          spot={settings.notify.spot}
+          top={unlocks[0] && settings.notify.kinds.achievement ? <Unlocked key={`${unlocks[0].id}`} a={unlocks[0]} onOpen={openTrophies} /> : undefined}
           alerts={alerts}
           onDismiss={dismissAlert}
           onOpen={(a) => {
@@ -1875,6 +1893,12 @@ export default function App() {
           onClose={() => setModal(undefined)}
           updates={updates}
           working={floor.projects.filter(isBusy).length}
+          bots={bots}
+          onBreakRoom={() => openHall()}
+          onBuildBot={() => openHall(blankBot(newId("bot")))}
+          trophies={{ got: Object.keys(progress.unlocked).length, total: ACHIEVEMENTS.length }}
+          onTrophies={openTrophies}
+          onPreview={previewAlert}
         />
       )}
       {modal === "crew" && selected && (

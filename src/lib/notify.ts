@@ -4,10 +4,14 @@
  */
 
 import { projectLabel } from "./floor";
-import type { Project, Reply } from "./types";
+import type { BotLook } from "./bots";
+import type { Project, Reply, ToastKind } from "./types";
 
-export type AlertKind = "done" | "needs" | "question";
-export type Alert = { id: string; projectId: string; kind: AlertKind; title: string; body: string };
+export type AlertKind = "done" | "needs" | "question" | "bot";
+export type Alert = { id: string; projectId: string; kind: AlertKind; title: string; body: string; look?: BotLook };
+
+/** The notification switch each alert answers to: a question needs you, like a failure. */
+export const toastKind = (kind: AlertKind): ToastKind => (kind === "question" ? "needs" : kind);
 
 const BODY_CHARS = 140;
 
@@ -22,8 +26,9 @@ export function alertFor(project: Project, reply: Reply, id: string): Alert | un
     return { id, projectId: project.id, kind: "needs", title: `${who} needs you`, body: clip(why) };
   }
   const last = lastLine(text);
+  if (project.bot) return { id, projectId: project.id, kind: "bot", title: `${who} replied`, body: clip(last.endsWith("?") ? last : firstLine(text) || "…") };
   if (last.endsWith("?")) return { id, projectId: project.id, kind: "question", title: `${who} has a question`, body: clip(last) };
-  const done = project.bot ? `${who} replied` : project.team ? `${who} and the team are done` : `${who} is done`;
+  const done = project.team ? `${who} and the team are done` : `${who} is done`;
   return { id, projectId: project.id, kind: "done", title: done, body: clip(firstLine(text) || "Finished, with nothing to say.") };
 }
 

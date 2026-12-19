@@ -3,18 +3,37 @@ import { accounts as checkAccounts, errorText, machineCheck, sshHosts, type Acco
 import { newId } from "../lib/floor";
 import { comboOf, isMac, showCombo, usable } from "../lib/keys";
 import { DEFAULT_KEYS } from "../lib/storage";
-import type { EffectsLevel, Keys, Machine, PermissionMode, Settings, UpdateChannel } from "../lib/types";
+import type { Bot } from "../lib/bots";
+import type { EffectsLevel, Keys, Machine, Notify, PermissionMode, Settings, ToastKind, ToastSpot, UpdateChannel } from "../lib/types";
+import { BotPortrait } from "./BotPortrait";
 import type { Updates } from "../lib/useUpdates";
 import { Modal } from "./Dialogs";
 
-export type SettingsTab = "general" | "effects" | "keys" | "accounts" | "machines";
+export type SettingsTab = "general" | "models" | "permissions" | "bots" | "notifications" | "effects" | "keys" | "machines" | "updates";
 
-const TABS: [SettingsTab, string][] = [
-  ["general", "General"],
-  ["effects", "Effects"],
-  ["keys", "Shortcuts"],
-  ["accounts", "Accounts"],
-  ["machines", "Machines"],
+/** Line icons for the settings nav, drawn on a 24-unit grid. */
+const ICON: Record<SettingsTab, string> = {
+  general: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z",
+  models: "M21 16V8l-9-5-9 5v8l9 5 9-5Z M3.3 7 12 12l8.7-5 M12 22V12",
+  permissions: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z",
+  bots: "M5 9h14v11H5Z M12 9V5 M9 14h.01 M15 14h.01 M12 3.5a1.5 1.5 0 1 0 0 .01",
+  notifications: "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9 M10.3 21a1.9 1.9 0 0 0 3.4 0",
+  effects: "M12 22c4 0 7-3 7-7 0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-4-3 2-5 5-5 8 0 4 3 7 7 7Z",
+  keys: "M3 6h18v12H3Z M7 10h.01 M11 10h.01 M15 10h.01 M7 14h10",
+  machines: "M3 4h18v12H3Z M8 20h8 M12 16v4",
+  updates: "M12 3v12 M7 10l5 5 5-5 M5 21h14",
+};
+
+const TABS: { id: SettingsTab; label: string; blurb: string }[] = [
+  { id: "general", label: "General", blurb: "How Sweatshop sounds and behaves." },
+  { id: "models", label: "Models & keys", blurb: "The agents on this computer and who they're signed in as." },
+  { id: "permissions", label: "Permissions", blurb: "What the foreman and crew may do without asking." },
+  { id: "bots", label: "Bots", blurb: "Named characters for your chats and bot teams." },
+  { id: "notifications", label: "Notifications", blurb: "What pops up, where, and for how long." },
+  { id: "effects", label: "Effects", blurb: "Fire, shakes and stamped words." },
+  { id: "keys", label: "Shortcuts", blurb: "Keys for the things you do all day." },
+  { id: "machines", label: "Machines", blurb: "Other computers your projects can run on, over ssh." },
+  { id: "updates", label: "Updates", blurb: "Your version, and where updates come from." },
 ];
 
 export const PERMISSIONS: { id: PermissionMode; name: string; desc: string; color: string }[] = [
@@ -41,102 +60,244 @@ type Props = {
   updates: Updates;
   /** Projects and bots working now, which a restart would stop. */
   working: number;
+  bots: Bot[];
+  onBreakRoom: () => void;
+  onBuildBot: () => void;
+  trophies: { got: number; total: number };
+  onTrophies: () => void;
+  /** Shows a sample notification of this kind where notifications go. */
+  onPreview: (kind: ToastKind) => void;
 };
 
 export function SettingsDialog(props: Props) {
-  const { settings, tab, onTab, onClose } = props;
+  const { settings, tab, onTab, onClose, trophies } = props;
+  const here = TABS.find((t) => t.id === tab) ?? TABS[0]!;
   return (
-    <Modal label="Settings" width={680} onClose={onClose}>
-      <div className="row gap12">
-        <h2 className="disp it modal-title grow">Settings</h2>
-        <button type="button" className="close bordered" aria-label="Close settings" onClick={onClose}>
-          ×
-        </button>
-      </div>
-      <div role="tablist" className="tabs settings-tabs">
-        {TABS.map(([id, label]) => (
-          <button key={id} role="tab" type="button" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => onTab(id)}>
-            {label}
+    <Modal label="Settings" width={980} onClose={onClose}>
+      <div className="set">
+        <nav className="set-nav" aria-label="Settings sections">
+          <h2 className="disp it set-title">Settings</h2>
+          {TABS.map((t) => (
+            <button key={t.id} type="button" aria-current={tab === t.id ? "page" : undefined} className={`set-tab${tab === t.id ? " on" : ""}`} onClick={() => onTab(t.id)}>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d={ICON[t.id]} />
+              </svg>
+              {t.label}
+            </button>
+          ))}
+          <span className="grow" />
+          <button type="button" className="set-trophies" onClick={props.onTrophies}>
+            <span aria-hidden>🏆</span>
+            <span className="col grow">
+              <span className="strong">Achievements</span>
+              <span className="mono small">
+                {trophies.got} / {trophies.total}
+              </span>
+            </span>
+            <span aria-hidden>›</span>
           </button>
-        ))}
-      </div>
-      <div className="settings-body">
-        {tab === "general" && <General {...props} />}
-        {tab === "effects" && <Effects {...props} />}
-        {tab === "keys" && <Shortcuts keys={settings.keys} onKeys={(keys) => props.onChange({ ...settings, keys })} />}
-        {tab === "accounts" && <AccountsTab />}
-        {tab === "machines" && <Machines machines={settings.machines} onMachines={(machines) => props.onChange({ ...settings, machines })} />}
+        </nav>
+        <div className="set-body scrolly">
+          <div className="row gap12 set-head">
+            <span className="col gap2 grow">
+              <h3 className="disp it set-h">{here.label}</h3>
+              <span className="small dim">{here.blurb}</span>
+            </span>
+            <button type="button" className="close" aria-label="Close settings" onClick={onClose}>
+              ×
+            </button>
+          </div>
+          {tab === "general" && <General {...props} />}
+          {tab === "models" && <AccountsTab />}
+          {tab === "permissions" && <Permissions {...props} />}
+          {tab === "bots" && <BotsTab {...props} />}
+          {tab === "notifications" && <NotificationsTab {...props} />}
+          {tab === "effects" && <Effects {...props} />}
+          {tab === "keys" && <Shortcuts keys={settings.keys} onKeys={(keys) => props.onChange({ ...settings, keys })} />}
+          {tab === "machines" && <Machines machines={settings.machines} onMachines={(machines) => props.onChange({ ...settings, machines })} />}
+          {tab === "updates" && <UpdatesPanel updates={props.updates} working={props.working} channel={settings.updateChannel} onChannel={(updateChannel) => props.onChange({ ...settings, updateChannel })} />}
+        </div>
       </div>
     </Modal>
   );
 }
 
-function General({ settings, onChange, onReset, onClose, updates, working }: Props) {
-  const [armed, setArmed] = useState(false);
+/** An on/off switch. */
+export function Switch({ on, label, disabled, onChange }: { on: boolean; label: string; disabled?: boolean; onChange: () => void }) {
+  return <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} className={`switch${on ? " on" : ""}`} onClick={onChange} />;
+}
+
+/** One setting: a title and a line of explanation, with its control on the right. */
+function Row({ title, desc, danger, children }: { title: string; desc?: string; danger?: boolean; children?: React.ReactNode }) {
   return (
-    <div className="col gap14">
-      <p className="dim small">Sweatshop runs your own Claude Code and Codex programs with your own logins. It keeps no API keys.</p>
-      <fieldset className="perm-set">
-        <legend className="strong">Permissions (foreman and crew)</legend>
-        {PERMISSIONS.map((o) => (
-          <label key={o.id} className={`perm${settings.permissionMode === o.id ? " on" : ""}${o.id === "bypassPermissions" ? " danger" : ""}`}>
-            <input type="radio" name="perm" checked={settings.permissionMode === o.id} onChange={() => onChange({ ...settings, permissionMode: o.id })} />
-            <span className="col gap2">
-              <span className="strong" style={{ color: o.color }}>
-                {o.name}
-              </span>
-              <span className="small dim2">{o.desc}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
-      <label className="check">
-        <input type="checkbox" checked={settings.sound} onChange={() => onChange({ ...settings, sound: !settings.sound })} />
-        Sound effects (clock-ins, stamps, shut up, boiling point)
-      </label>
-      <label className="check">
-        <input type="checkbox" checked={settings.copyOnSelect} onChange={() => onChange({ ...settings, copyOnSelect: !settings.copyOnSelect })} />
-        Copy text as soon as you select it (outside the message box)
-      </label>
-      <h3 className="settings-sub">When a project or bot you aren't looking at finishes or needs you</h3>
-      <label className="check">
-        <input type="checkbox" checked={settings.notify.inApp} onChange={() => onChange({ ...settings, notify: { ...settings.notify, inApp: !settings.notify.inApp } })} />
-        Show a card in the corner of the window
-      </label>
-      <label className="check">
-        <input type="checkbox" checked={settings.notify.desktop} onChange={() => onChange({ ...settings, notify: { ...settings.notify, desktop: !settings.notify.desktop } })} />
-        <span className="col gap2">
-          System notification and a flashing taskbar icon
-          <span className="small dim2">Only while Sweatshop is in the background.</span>
-        </span>
-      </label>
-      <label className="check">
-        <input type="checkbox" checked={settings.notify.sound} onChange={() => onChange({ ...settings, notify: { ...settings.notify, sound: !settings.notify.sound } })} />
-        Play a ding
-      </label>
-      <UpdatesPanel updates={updates} working={working} channel={settings.updateChannel} onChannel={(updateChannel) => onChange({ ...settings, updateChannel })} />
-      <h3 className="settings-sub">Voice orders</h3>
-      <label className="check">
-        <input type="checkbox" checked={settings.voice.on} onChange={() => onChange({ ...settings, voice: { ...settings.voice, on: !settings.voice.on } })} />
-        <span className="col gap2">
-          Mic button in the message box
-          <span className="small dim2">Speech is written down on this computer. The voice model (about 80 MB) downloads from Hugging Face the first time.</span>
-        </span>
-      </label>
-      <label className="check">
-        <input
-          type="checkbox"
-          disabled={!settings.voice.on}
-          checked={settings.voice.shoutCaps}
-          onChange={() => onChange({ ...settings, voice: { ...settings.voice, shoutCaps: !settings.voice.shoutCaps } })}
-        />
-        A yelled order comes out in CAPITALS
-      </label>
-      <div className="row-between">
-        <button type="button" className="link warn-link" onClick={() => (armed ? (onReset(), onClose()) : setArmed(true))}>
-          {armed ? "Click again: forget every project, score and setting" : "Reset to first launch"}
+    <div className={`set-row${danger ? " danger" : ""}`}>
+      <span className="col gap2 grow">
+        <span className="strong">{title}</span>
+        {desc && <span className="small dim">{desc}</span>}
+      </span>
+      {children}
+    </div>
+  );
+}
+
+const Label = ({ children }: { children: React.ReactNode }) => <h4 className="set-label">{children}</h4>;
+
+function General({ settings, onChange, onReset, onClose }: Props) {
+  const [armed, setArmed] = useState(false);
+  const flip = (key: "sound" | "copyOnSelect") => onChange({ ...settings, [key]: !settings[key] });
+  return (
+    <div className="col gap8">
+      <Label>Feel</Label>
+      <Row title="Sound" desc="Clock-ins, stamps, shut up, boiling point.">
+        <Switch on={settings.sound} label="Sound" onChange={() => flip("sound")} />
+      </Row>
+      <Row title="Copy when you select" desc="Selecting chat text copies it, like a terminal. Never in the message box.">
+        <Switch on={settings.copyOnSelect} label="Copy when you select" onChange={() => flip("copyOnSelect")} />
+      </Row>
+      <Label>Voice orders</Label>
+      <Row title="Mic button in the message box" desc="Speech is written down on this computer. The voice model (about 80 MB) downloads from Hugging Face the first time.">
+        <Switch on={settings.voice.on} label="Mic button" onChange={() => onChange({ ...settings, voice: { ...settings.voice, on: !settings.voice.on } })} />
+      </Row>
+      <Row title="Yelling comes out in CAPITALS" desc="An order you mostly yelled is written in capitals.">
+        <Switch on={settings.voice.shoutCaps} disabled={!settings.voice.on} label="Yelling in capitals" onChange={() => onChange({ ...settings, voice: { ...settings.voice, shoutCaps: !settings.voice.shoutCaps } })} />
+      </Row>
+      <Label>Tone</Label>
+      <Row title="The jokes stay in Sweatshop" desc="Rage, slang and personalities only show in Sweatshop's own screens. The work your agents do stays normal code and normal answers." />
+      <Label>Start over</Label>
+      <Row danger title="Reset to first launch" desc="Forgets every project, chat, bot, score, achievement and setting. Files in your folders stay.">
+        <button type="button" className="btn-danger-soft" onClick={() => (armed ? (onReset(), onClose()) : setArmed(true))} onBlur={() => setArmed(false)}>
+          {armed ? "Sure? Click again" : "Reset"}
         </button>
+      </Row>
+    </div>
+  );
+}
+
+function Permissions({ settings, onChange }: Props) {
+  return (
+    <fieldset className="perm-set">
+      <legend className="sr-only">Permissions for the foreman and crew</legend>
+      {PERMISSIONS.map((o) => (
+        <label key={o.id} className={`perm${settings.permissionMode === o.id ? " on" : ""}${o.id === "bypassPermissions" ? " danger" : ""}`}>
+          <input type="radio" name="perm" checked={settings.permissionMode === o.id} onChange={() => onChange({ ...settings, permissionMode: o.id })} />
+          <span className="col gap2">
+            <span className="strong" style={{ color: o.color }}>
+              {o.name}
+            </span>
+            <span className="small dim2">{o.desc}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function BotsTab({ bots, onBreakRoom, onBuildBot }: Props) {
+  const staff = bots.filter((b) => b.status !== "fired");
+  const count = (s: Bot["status"]) => bots.filter((b) => b.status === s).length;
+  return (
+    <div className="col gap8">
+      <div className="set-row bots-hero">
+        <span className="bots-faces">
+          {staff.slice(0, 6).map((b) => (
+            <BotPortrait key={b.id} look={b.look} size={40} />
+          ))}
+        </span>
+        <span className="col gap2 grow">
+          <span className="strong">Bots are always on</span>
+          <span className="small dim">They live in the Bots tab of the sidebar. Chat with one, or put a few on a Bot team run by a PM bot.</span>
+        </span>
       </div>
+      <Label>Your crew</Label>
+      <Row title="Break Room" desc={`${staff.length} on staff · ${count("bench")} on the bench · ${count("fired")} fired`}>
+        <button type="button" className="btn-cream small-btn" onClick={onBreakRoom}>
+          Open
+        </button>
+      </Row>
+      <Row title="Build a bot" desc="Pick a head, eyes, hat and paint, then give them a personality.">
+        <button type="button" className="btn-hot small-btn" onClick={onBuildBot}>
+          Build
+        </button>
+      </Row>
+      <Label>Good to know</Label>
+      <Row title="Personalities change the voice, not the work" desc="A bot talks in character, but the agent underneath still writes normal code. Each bot keeps its own notes file, so it remembers you between chats." />
+    </div>
+  );
+}
+
+const SPOTS: { id: ToastSpot; name: string }[] = [
+  { id: "tl", name: "Top left" },
+  { id: "tc", name: "Top middle" },
+  { id: "tr", name: "Top right" },
+  { id: "bl", name: "Bottom left" },
+  { id: "bc", name: "Bottom middle" },
+  { id: "br", name: "Bottom right" },
+];
+
+const KINDS: { id: ToastKind; name: string; desc: string; color: string }[] = [
+  { id: "needs", name: "Needs you", desc: "An order failed, or the foreman asked you something.", color: "#FF3D3D" },
+  { id: "done", name: "Done", desc: "A crew finished and everything went fine.", color: "#6FD6A8" },
+  { id: "bot", name: "Bot messages", desc: "A bot replied in a chat you aren't looking at.", color: "#F5C542" },
+  { id: "achievement", name: "Achievements", desc: "You unlocked something. Probably by yelling.", color: "#F5C542" },
+];
+
+const STAYS: { secs: number; name: string }[] = [
+  { secs: 5, name: "5 seconds" },
+  { secs: 9, name: "9 seconds" },
+  { secs: 0, name: "Until I close it" },
+];
+
+function NotificationsTab({ settings, onChange, onPreview }: Props) {
+  const n = settings.notify;
+  const set = (patch: Partial<Notify>) => onChange({ ...settings, notify: { ...n, ...patch } });
+  const spot = SPOTS.find((s) => s.id === n.spot) ?? SPOTS[2]!;
+  return (
+    <div className="col gap8">
+      <div className="set-row spot-row">
+        <div className="spot-pick" role="radiogroup" aria-label="Where notifications show up">
+          <span className="spot-box" aria-hidden />
+          {SPOTS.map((s) => (
+            <button key={s.id} type="button" role="radio" aria-checked={n.spot === s.id} aria-label={s.name} className={`spot spot-${s.id}${n.spot === s.id ? " on" : ""}`} onClick={() => set({ spot: s.id })} />
+          ))}
+        </div>
+        <span className="col gap2 grow">
+          <span className="set-label">Where they show up</span>
+          <span className="disp it spot-name">{spot.name}</span>
+          <span className="small dim">Click a spot on the little window. Bottom spots sit above the message box, so they never cover what you're typing.</span>
+        </span>
+      </div>
+      <Row title="Cards in the window" desc="Off hides every card below, but the dots in the sidebar stay.">
+        <Switch on={n.inApp} label="Cards in the window" onChange={() => set({ inApp: !n.inApp })} />
+      </Row>
+      <Label>What to tell me about</Label>
+      {KINDS.map((k) => (
+        <div key={k.id} className="set-row" style={{ opacity: n.inApp ? 1 : 0.5 }}>
+          <span className="dot" style={{ background: k.color }} />
+          <span className="col gap2 grow">
+            <span className="strong">{k.name}</span>
+            <span className="small dim">{k.desc}</span>
+          </span>
+          <button type="button" className="btn-quiet small-btn" disabled={!n.inApp} onClick={() => onPreview(k.id)}>
+            Show me
+          </button>
+          <Switch on={n.kinds[k.id]} label={k.name} disabled={!n.inApp} onChange={() => set({ kinds: { ...n.kinds, [k.id]: !n.kinds[k.id] } })} />
+        </div>
+      ))}
+      <Label>Stay on screen</Label>
+      <div className="seg" role="radiogroup" aria-label="How long cards stay">
+        {STAYS.map((s) => (
+          <button key={s.secs} type="button" role="radio" aria-checked={n.staySecs === s.secs} className={n.staySecs === s.secs ? "on" : ""} onClick={() => set({ staySecs: s.secs })}>
+            {s.name}
+          </button>
+        ))}
+      </div>
+      <Label>Also</Label>
+      <Row title="Play a ding" desc="When a project or bot you aren't looking at finishes.">
+        <Switch on={n.sound} label="Play a ding" onChange={() => set({ sound: !n.sound })} />
+      </Row>
+      <Row title="System notifications" desc="A notification from your OS and a flashing taskbar icon, only while Sweatshop is in the background.">
+        <Switch on={n.desktop} label="System notifications" onChange={() => set({ desktop: !n.desktop })} />
+      </Row>
     </div>
   );
 }
@@ -267,7 +428,7 @@ function AccountsTab() {
   return (
     <div className="col gap10">
       <div className="row-between">
-        <p className="dim small">What this computer can run, and who each one is signed in as. Sweatshop only reads this.</p>
+        <p className="dim small">Sweatshop runs your own programs with your own logins and keeps no API keys.</p>
         <button type="button" className="btn-quiet small-btn" disabled={!found && !problem} onClick={() => setTries(tries + 1)}>
           Check again
         </button>
@@ -443,7 +604,6 @@ function UpdatesPanel({ updates, working, channel, onChannel }: { updates: Updat
   const pct = installing?.total ? Math.round((100 * installing.done) / installing.total) : undefined;
   return (
     <>
-      <h3 className="settings-sub">Updates</h3>
       <div className="col gap8">
         <div className="row gap8 wrap">
           <span className="grow">
