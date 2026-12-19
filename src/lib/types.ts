@@ -228,6 +228,4 @@ export type Settings = {
   machines: Machine[];
   /** Selecting text outside the message box copies it, like a terminal. */
   copyOnSelect: boolean;
-  /** Bots: saved characters to chat with. Off keeps Sweatshop to the standard crew. */
-  bots: boolean;
 };

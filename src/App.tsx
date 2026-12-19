@@ -26,7 +26,7 @@ import { cool, FIRE_HEAT, heatAfterOrder, keyHeat, levelForHeat, MAX_HEAT, messa
 import { addedLines, buildPrompt, HANDOVER_PROMPT, LEVELS, MAX_SWARM, withHandover, withRecap } from "./lib/rage";
 import { multiplier, nextStreak, orderBonuses, POINTS, STREAK_FROM, STREAK_WINDOW_MS, type Bonus } from "./lib/score";
 import { SKILLS, type SkillId } from "./lib/skills";
-import { afterReply, botPreamble, NOTES_FILE, withPreamble, type Bot, type BotStatus } from "./lib/bots";
+import { blankBot, afterReply, botPreamble, NOTES_FILE, withPreamble, type Bot, type BotStatus } from "./lib/bots";
 import { activeTeam, MAX_ROUNDS, parseAssignments, pmPreamble, reportsPrompt, taskPrompt, type Assignment, type Report, type Team } from "./lib/team";
 import { play, type Sound } from "./lib/sound";
 import { loadBots, loadFloor, loadCloneInto, loadRecent, loadSettings, loadStats, rememberFolder, rememberFolderOn, saveBots, saveCloneInto, saveFloor, saveSettings, saveStats, type Stats } from "./lib/storage";
@@ -102,6 +102,13 @@ export default function App() {
   /** The open right-click menu: on a project in the sidebar, or anywhere in the main pane. */
   const [menu, setMenu] = useState<{ projectId: string; at: MenuAt; where: "side" | "main"; copy?: string }>();
   const closeMenu = useCallback(() => setMenu(undefined), []);
+  const [botMenu, setBotMenu] = useState<{ botId: string; at: MenuAt }>();
+  /** The bot the Hiring Hall opens on, in its builder. */
+  const [hallBot, setHallBot] = useState<Bot>();
+  const openHall = useCallback((bot?: Bot) => {
+    setHallBot(bot);
+    setModal("hall");
+  }, []);
   const [floorOpen, setFloorOpen] = useState(false);
   const [session, setSession] = useState<{ projectId: string; helperId: string }>();
   const [shout, setShout] = useState<Shout>();
@@ -1342,6 +1349,20 @@ export default function App() {
   const reporting = Boolean(selected && (reportUntil[selected.id] ?? 0) > now);
 
 
+  const botMenuItems = (b: Bot): MenuEntry[] => {
+    const chat = floor.projects.find((p) => p.bot === b.id);
+    const items: MenuEntry[] = [];
+    if (b.status !== "fired") items.push({ label: "Chat", onPick: () => chatWithBot(b.id) });
+    items.push({ label: "Edit look and personality", onPick: () => openHall(b) });
+    if (b.status === "fired") items.push({ label: "Rehire", onPick: () => setBotStatus(b.id, "hire") });
+    else {
+      items.push({ label: b.status === "bench" ? "Off the bench" : "Add to bench", onPick: () => setBotStatus(b.id, b.status === "bench" ? "hire" : "bench") });
+      items.push("gap", { label: `Fire ${b.name}`, danger: true, onPick: () => setBotStatus(b.id, "fired") });
+    }
+    if (chat) items.push("gap", { label: "Close chat", danger: true, onPick: () => askClose(chat.id) });
+    return items;
+  };
+
   const menuItems = (p: Project, where: "side" | "main", copy?: string): MenuEntry[] => {
     const close: MenuEntry = { label: p.fresh ? "Discard draft" : "Close project", danger: true, onPick: () => askClose(p.id) };
     const rename: MenuEntry = { label: "Rename", onPick: () => setRenaming(p.id) };
@@ -1351,7 +1372,7 @@ export default function App() {
     items.push(rename);
     if (!p.fresh) {
       items.push({ label: floorOpen ? "Close the floor" : "Open the floor", onPick: () => setFloorOpen(!floorOpen) });
-      if (settings.bots && !p.bot) items.push({ label: p.team ? "Change crew…" : "Put a bot team on it…", onPick: () => setModal("crew") });
+      if (!p.bot) items.push({ label: p.team ? "Change crew…" : "Put a bot team on it…", onPick: () => setModal("crew") });
       if (p.foreman) items.push({ label: p.bot || p.team ? `Fire ${p.foreman.badge}` : `Fire Foreman ${p.foreman.badge}`, danger: true, onPick: () => setModal("fire") });
     }
     items.push("gap", close);
@@ -1405,7 +1426,13 @@ export default function App() {
             }}
             onAddMachine={() => openSettings("machines")}
             onSettings={() => openSettings("general")}
-            hall={settings.bots ? { bots, onOpen: () => setModal("hall") } : undefined}
+            bots={{
+              roster: bots,
+              onChat: chatWithBot,
+              onHall: () => openHall(),
+              onBuild: () => openHall(blankBot(newId("bot"))),
+              onMenu: (botId, at) => setBotMenu({ botId, at }),
+            }}
           />
           <main
             className="main"
@@ -1461,7 +1488,7 @@ export default function App() {
                     onNoProject={() => patch(selected.id, { noProject: true, root: "", machine: undefined, ...(selected.renamed ? {} : { name: "scratch chat" }), isRepo: false, branches: [], currentBranch: undefined })}
                     onAgent={(provider: Provider, model: string) => switchAgent(selected.id, provider, model)}
                     onBranch={(plan: BranchPlan) => patch(selected.id, { branch: plan })}
-                    crew={settings.bots && !selected.bot ? { label: selected.team ? `Bot team · ${selected.foreman?.badge ?? "PM"}` : "Standard crew", onOpen: () => setModal("crew") } : undefined}
+                    crew={!selected.bot ? { label: selected.team ? `Bot team · ${selected.foreman?.badge ?? "PM"}` : "Standard crew", onOpen: () => setModal("crew") } : undefined}
                     onToast={showToast}
                     sendKey={settings.keys.send}
                     shutUpKey={settings.keys.shutUp}
@@ -1555,6 +1582,9 @@ export default function App() {
           items={menuItems(latest(menu.projectId)!, menu.where, menu.copy)}
         />
       )}
+      {botMenu && bots.some((b) => b.id === botMenu.botId) && (
+        <ContextMenu at={botMenu.at} label="Bot actions" onClose={() => setBotMenu(undefined)} items={botMenuItems(bots.find((b) => b.id === botMenu.botId)!)} />
+      )}
       {closing && latest(closing) && (
         <Confirm
           title={`Close ${projectLabel(latest(closing)!)}?`}
@@ -1588,7 +1618,7 @@ export default function App() {
         <CrewDialog bots={bots} current={selected.team} started={!selected.fresh} onApply={(team) => setCrew(selected.id, team)} onClose={() => setModal(undefined)} />
       )}
       {modal === "hall" && (
-        <HiringHall bots={bots} onSave={saveBot} onChat={chatWithBot} onStatus={setBotStatus} onForget={forgetBot} onClose={() => setModal(undefined)} />
+        <HiringHall bots={bots} editing={hallBot} onSave={saveBot} onChat={chatWithBot} onStatus={setBotStatus} onForget={forgetBot} onClose={() => setModal(undefined)} />
       )}
       {modal === "tokens" && (
         <TokensDialog

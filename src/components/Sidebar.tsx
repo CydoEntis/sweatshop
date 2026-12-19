@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { errorText, machineCheck } from "../lib/api";
 import { currentShift, elapsed, projectTokens, STATUS_COLOR, STATUS_WORD } from "../lib/crew";
-import { lastOrder, sessionTitle, sideBucket, type SideBucket } from "../lib/floor";
+import { lastOrder, runningReply, sessionTitle, sideBucket, type SideBucket } from "../lib/floor";
 import { compactNumber, folderName, homePath, minSec, shortAgo } from "../lib/format";
 import { levelForHeat } from "../lib/heat";
 import { isMac, matches, showCombo } from "../lib/keys";
@@ -10,7 +10,7 @@ import { helperTag } from "../lib/names";
 import { LEVELS } from "../lib/rage";
 import type { Helper, Machine, Project, Reply } from "../lib/types";
 import type { MenuAt } from "./ContextMenu";
-import type { Bot } from "../lib/bots";
+import { STATUS_WORD as BOT_STATUS, TAG_COLOR, type Bot } from "../lib/bots";
 import { BotPortrait } from "./BotPortrait";
 import { AngryFlame, Flame, FolderMark, HelperAvatar, ICON, PROVIDERS, StatusIcon, Stroke } from "./Icons";
 
@@ -55,7 +55,6 @@ function branchOf(p: Project): string | undefined {
   return p.branch.mode === "stay" ? p.currentBranch : p.branch.branch || "new branch";
 }
 const inWorktree = (p: Project) => p.branch.worktree && p.branch.mode !== "stay" && !p.noProject;
-const HALL_FACES = 3;
 const projectFolder = (p: Project) => (p.bot ? `Chat with ${p.name}` : p.noProject ? "No project" : folderName(p.root) || "No folder yet");
 
 export function Sidebar({
@@ -76,7 +75,7 @@ export function Sidebar({
   access,
   onAddMachine,
   onSettings,
-  hall,
+  bots,
 }: {
   projects: Project[];
   selectedId?: string;
@@ -99,9 +98,21 @@ export function Sidebar({
   access: Access;
   onAddMachine: () => void;
   onSettings: () => void;
-  /** The Hiring Hall's door, when bots are on. */
-  hall?: { bots: Bot[]; onOpen: () => void };
+  /** The Bots tab: the roster, each bot's chat, and the doors to the Hiring Hall. */
+  bots: {
+    roster: Bot[];
+    onChat: (botId: string) => void;
+    onHall: () => void;
+    onBuild: () => void;
+    onMenu: (botId: string, at: MenuAt) => void;
+  };
 }) {
+  const selected = projects.find((p) => p.id === selectedId);
+  const [tab, setTab] = useState<"projects" | "bots">(selected?.bot ? "bots" : "projects");
+  // Opening a bot's chat from anywhere shows the Bots tab; opening a project shows Projects.
+  useEffect(() => {
+    if (selected) setTab(selected.bot ? "bots" : "projects");
+  }, [selected?.id, selected?.bot]); // the whole project changes on every event; only a new selection should switch tabs
   const [query, setQuery] = useState<string>();
   const [filter, setFilter] = useState<MachineFilter>("all");
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -129,7 +140,8 @@ export function Sidebar({
   const shownFilter = filter === "all" || filter === THIS_PC || machines.some((m) => m.id === filter) ? filter : "all";
 
   const q = query?.trim().toLowerCase() ?? "";
-  const visible = projects.filter((p) => {
+  const work = projects.filter((p) => !p.bot);
+  const visible = work.filter((p) => {
     if (shownFilter !== "all" && machineOf(p) !== shownFilter) return false;
     if (!q) return true;
     return [sessionTitle(p), projectFolder(p), branchOf(p) ?? "", p.machine?.name ?? ""].some((text) => text.toLowerCase().includes(q));
@@ -154,7 +166,20 @@ export function Sidebar({
   const hovered = hover && !renaming && projects.find((p) => p.id === hover.id);
 
   return (
-    <aside className="side" aria-label="Projects">
+    <aside className="side" aria-label="Sidebar">
+      <div className="side-tabs" role="tablist" aria-label="Sidebar">
+        <button type="button" role="tab" aria-selected={tab === "projects"} className={tab === "projects" ? "on" : ""} onClick={() => setTab("projects")}>
+          Projects
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "bots"} className={tab === "bots" ? "on" : ""} onClick={() => setTab("bots")}>
+          Bots
+          <BusyCount n={busyBots(projects, bots.roster).size} />
+        </button>
+      </div>
+      {tab === "bots" ? (
+        <BotsTab projects={projects} selectedId={selectedId} {...bots} onHoverOut={hoverOut} />
+      ) : (
+        <>
       <div className="side-top">
         {query === undefined ? (
           <>
@@ -191,8 +216,8 @@ export function Sidebar({
       </div>
 
       <div className="scrolly side-scroll" onScroll={hoverOut}>
-        {projects.length === 0 && <p className="side-empty">No projects yet.</p>}
-        {projects.length > 0 && visible.length === 0 && <p className="side-empty">No projects match.</p>}
+        {work.length === 0 && <p className="side-empty">No projects yet.</p>}
+        {work.length > 0 && visible.length === 0 && <p className="side-empty">No projects match.</p>}
         {GROUPS.map((g) => {
           const items = visible.filter((p) => sideBucket(p) === g.id);
           if (!items.length) return null;
@@ -233,8 +258,9 @@ export function Sidebar({
         })}
       </div>
 
-      {hall && <HallDoor bots={hall.bots} onOpen={hall.onOpen} />}
-      <SideFoot projects={projects} machines={machines} filter={shownFilter} onFilter={setFilter} onAddMachine={onAddMachine} onSettings={onSettings} />
+        </>
+      )}
+      <SideFoot projects={work} machines={machines} filter={shownFilter} onFilter={setFilter} onAddMachine={onAddMachine} onSettings={onSettings} />
 
       {hovered && hover && <HoverCard project={hovered} heat={heats[hovered.id] ?? 0} now={now} access={access} top={hover.top} left={hover.left} />}
     </aside>
@@ -544,27 +570,112 @@ function SideFoot({
 }
 
 /** The way into the Hiring Hall: a few faces from the bench and a count. */
-function HallDoor({ bots, onOpen }: { bots: Bot[]; onOpen: () => void }) {
-  const working = bots.filter((b) => b.status !== "fired");
-  const bench = working.filter((b) => b.status === "bench");
-  const faces = (bench.length ? bench : working).slice(0, HALL_FACES);
+/** Bots busy right now: in their own chat, as a team's PM, or on a task for one. */
+function busyBots(projects: Project[], roster: Bot[]): Set<string> {
+  const busy = new Set<string>();
+  const byName = new Map(roster.map((b) => [b.name, b.id]));
+  for (const p of projects) {
+    const running = runningReply(p);
+    if (!running) continue;
+    if (p.bot) busy.add(p.bot);
+    if (p.team) busy.add(p.team.pm);
+    for (const h of running.crew) {
+      const id = h.look && h.status === "working" ? byName.get(h.badge) : undefined;
+      if (id) busy.add(id);
+    }
+  }
+  return busy;
+}
+
+function BusyCount({ n }: { n: number }) {
+  return n ? <span className="side-tab-count">{n}</span> : null;
+}
+
+const BOT_GROUPS: { id: Bot["status"]; label: string }[] = [
+  { id: "bench", label: "Bench" },
+  { id: "hire", label: "For hire" },
+  { id: "fired", label: "Fired" },
+];
+
+function BotsTab({
+  projects,
+  selectedId,
+  roster,
+  onChat,
+  onHall,
+  onBuild,
+  onMenu,
+  onHoverOut,
+}: {
+  projects: Project[];
+  selectedId?: string;
+  roster: Bot[];
+  onChat: (botId: string) => void;
+  onHall: () => void;
+  onBuild: () => void;
+  onMenu: (botId: string, at: MenuAt) => void;
+  onHoverOut: () => void;
+}) {
+  const busy = busyBots(projects, roster);
+  const selectedBot = projects.find((p) => p.id === selectedId)?.bot;
   return (
-    <div className="side-hall-wrap">
-      <button type="button" className="side-hall" onClick={onOpen}>
-        <span className="side-hall-faces" aria-hidden>
-          {faces.map((b) => (
-            <BotPortrait key={b.id} look={b.look} size={24} />
-          ))}
-        </span>
-        <span className="col gap2 grow minw0">
-          <span className="disp it">Hiring Hall</span>
-          <span className="tiny dim2">
-            {bench.length} on the bench · {working.length} bots
-          </span>
-        </span>
-        <Stroke d={ICON.chevron} size={10} width={2.6} />
-      </button>
-    </div>
+    <>
+      <div className="side-top">
+        <button type="button" className="side-new" onClick={onBuild}>
+          <Stroke d={PLUS} size={14} width={2.2} />
+          Build a bot
+        </button>
+        <button type="button" className="side-icon" aria-label="Open the Hiring Hall" title="Hiring Hall" onClick={onHall}>
+          <Stroke d={ICON.floor} size={14} width={2.2} />
+        </button>
+      </div>
+      <div className="scrolly side-scroll" onScroll={onHoverOut}>
+        {roster.length === 0 && <p className="side-empty">No bots. Build one.</p>}
+        {BOT_GROUPS.map((g) => {
+          const items = roster.filter((b) => b.status === g.id);
+          if (!items.length) return null;
+          return (
+            <section key={g.id} className="side-group" aria-label={g.label}>
+              <h2 className="side-group-head">
+                {g.label}
+                <span className="mono">{items.length}</span>
+              </h2>
+              {items.map((b) => {
+                const chat = projects.find((p) => p.bot === b.id);
+                const said = chat && lastReply(chat)?.text.trim().split("\n")[0];
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    className={`bot-row${selectedBot === b.id ? " on" : ""}${b.status === "fired" ? " fired" : ""}`}
+                    title={b.status === "fired" ? `${b.name} is fired. Rehire them to chat.` : `Chat with ${b.name}`}
+                    onClick={() => onChat(b.id)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      onMenu(b.id, { x: e.clientX, y: e.clientY });
+                    }}
+                  >
+                    <span className="bot-row-face">
+                      <BotPortrait look={b.look} size={30} round />
+                      {busy.has(b.id) && <span className="bot-row-dot" aria-label="Busy" />}
+                    </span>
+                    <span className="col gap2 grow minw0">
+                      <span className="row gap6 minw0">
+                        <span className="strong ellipsis">{b.name}</span>
+                        <span className="tiny" style={{ color: TAG_COLOR[b.tag] }}>
+                          {b.tag}
+                        </span>
+                      </span>
+                      <span className="tiny dim2 ellipsis">{busy.has(b.id) ? "Working…" : said || (b.status === "fired" ? BOT_STATUS.fired : b.line)}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </section>
+          );
+        })}
+      </div>
+    </>
   );
 }
 

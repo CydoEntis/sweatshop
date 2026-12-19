@@ -4435,38 +4435,83 @@ button.trow:hover {
 }
 
 /* The Hiring Hall's door at the foot of the sidebar. */
-.side-hall {
+/* ——— Sidebar tabs and the Bots tab ——— */
+.side-tabs {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  margin: 8px 8px 0;
+  padding: 3px;
+  border-radius: 10px;
+  background: #0e0c0a;
+  border: 1px solid var(--line);
+}
+.side-tabs button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 0;
+  border-radius: 7px;
+  color: var(--dim);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.side-tabs button:hover {
+  color: var(--text);
+}
+.side-tabs button.on {
+  color: var(--ink);
+  background: #1f1a15;
+}
+.side-tab-count {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--orange);
+  color: #0a0908;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 16px;
+}
+.bot-row {
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 6px 8px;
   border-radius: 10px;
-  background: #15110e;
-  border: 1px solid var(--line);
   text-align: left;
+  font-size: 13px;
 }
-.side-hall:hover {
-  border-color: var(--line2);
-  background: #1a1511;
+.bot-row:hover {
+  background: #17130f;
 }
-.side-hall-faces {
+.bot-row.on {
+  background: #1f1a15;
+}
+.bot-row.fired {
+  opacity: 0.55;
+}
+.bot-row.fired svg {
+  filter: grayscale(1);
+}
+.bot-row-face {
+  position: relative;
+  flex: none;
   display: flex;
 }
-.side-hall-faces svg {
-  border-radius: 6px;
-  border: 1.5px solid #15110e;
-}
-.side-hall-faces svg + svg {
-  margin-left: -8px;
-}
-.side-hall-wrap {
-  padding: 8px 10px 0;
-  border-top: 1px solid var(--line);
-}
-.side-hall .disp {
-  font-size: 13.5px;
-  color: var(--ink);
+.bot-row-dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--orange);
+  border: 2px solid #0c0a09;
+  animation: pulse 1.2s ease-in-out infinite;
 }
 
 /* ——— Crew: standard crew or a bot team ——— */

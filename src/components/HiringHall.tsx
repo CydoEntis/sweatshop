@@ -22,8 +22,11 @@ export function HiringHall({
   onStatus,
   onForget,
   onClose,
+  editing: openOn,
 }: {
   bots: Bot[];
+  /** Opens straight in the builder on this bot (a new one, or one to edit). */
+  editing?: Bot;
   onSave: (bot: Bot) => void;
   onChat: (botId: string) => void;
   onStatus: (botId: string, status: BotStatus) => void;
@@ -31,7 +34,7 @@ export function HiringHall({
   onClose: () => void;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
-  const [editing, setEditing] = useState<Bot>();
+  const [editing, setEditing] = useState<Bot | undefined>(openOn);
   if (editing)
     return (
       <Modal label="Build a bot" width={980} onClose={onClose}>

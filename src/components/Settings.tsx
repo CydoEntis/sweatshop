@@ -94,13 +94,6 @@ function General({ settings, onChange, onReset, onClose }: Props) {
         <input type="checkbox" checked={settings.copyOnSelect} onChange={() => onChange({ ...settings, copyOnSelect: !settings.copyOnSelect })} />
         Copy text as soon as you select it (outside the message box)
       </label>
-      <label className="check">
-        <input type="checkbox" checked={settings.bots} onChange={() => onChange({ ...settings, bots: !settings.bots })} />
-        <span className="col gap2">
-          Bots
-          <span className="small dim2">Adds the Hiring Hall: characters with their own personality, notes and record that you can chat with. The standard crew stays as it is.</span>
-        </span>
-      </label>
       <div className="row-between">
         <button type="button" className="link warn-link" onClick={() => (armed ? (onReset(), onClose()) : setArmed(true))}>
           {armed ? "Click again: forget every project, score and setting" : "Reset to first launch"}

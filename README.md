@@ -67,11 +67,13 @@ Codex is driven through `codex app-server`, the only Codex interface that report
 helpers a foreman starts; it is marked experimental by OpenAI and may change between Codex
 releases.
 
-## Bots (optional)
+## Bots
 
-Turn on **Bots** in Settings to add the Hiring Hall at the foot of the sidebar. A bot is a saved
-character: a look, a personality, which agent it runs on, and a record (orders, tokens burned,
-times fired). Eight starter bots come with it, and **Build a bot** makes your own.
+The sidebar's **Bots** tab lists your bots (bench, for hire, fired), with a dot on the ones working
+right now; right-click one to edit, bench, fire or rehire it. A bot is a saved character: a look, a
+personality, which agent it runs on, and a record (orders, tokens burned, times fired). Eight
+starter bots come with it, **Build a bot** makes your own, and the hard-hat button opens the Hiring
+Hall. Projects stay on the standard crew unless you pick a bot team.
 
 **Chat** opens a conversation with the bot. It runs in the bot's own folder in Sweatshop's data
 folder, so a chat can't touch your projects. The first message of each session tells the agent who
@@ -80,7 +82,7 @@ adds to them, so it remembers you between chats. The personality changes how a b
 quality or safety of its work.
 
 **Fire** sends a bot to the Fired pile; it can't chat until you **Rehire** it, and **Fire for good**
-removes it (its old chats stay readable). The standard crew is unchanged with bots on or off.
+removes it (its old chats stay readable).
 
 **Bot teams.** The **Crew** choice on a project (above the box on a new one, under it once started,
 or in the right-click menu) puts a bot team on it instead of the standard crew: a PM bot and up to 4
