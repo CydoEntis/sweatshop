@@ -198,8 +198,14 @@ function Place({ project }: { project: Project }) {
   const branch = project.isRepo ? (project.branch.mode === "stay" ? project.currentBranch : project.branch.branch || "new branch") : undefined;
   return (
     <span className="place tiny dim">
+      {project.machine && (
+        <span className="row gap4 nowrap machine-name" title={`On ${project.machine.host}, over ssh`}>
+          <Stroke d={ICON.server} size={10} />
+          {project.machine.name}
+        </span>
+      )}
       <span className="mono ellipsis" title={project.root}>
-        {homePath(project.root)}
+        {project.machine ? project.root : homePath(project.root)}
       </span>
       {branch && (
         <span className="row gap4 mono nowrap">

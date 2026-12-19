@@ -1,12 +1,13 @@
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
-import { errorText, imagePreview } from "../lib/api";
+import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from "react";
+import { errorText, imagePreview, savePaste } from "../lib/api";
 import { folderName, homePath } from "../lib/format";
 import { showCombo } from "../lib/keys";
 import { keyAnger } from "../lib/heat";
 import { LEVELS, MAX_SWARM, MIN_SWARM } from "../lib/rage";
 import { parseCommand, suggest, type Skill, type SkillId } from "../lib/skills";
-import { NO_MODS, type BranchPlan, type Keys, type Mods, type Project, type Provider, type RageLevel, type Reply } from "../lib/types";
+import { NO_MODS, type BranchPlan, type Keys, type Machine, type Mods, type Project, type Provider, type RageLevel, type Reply } from "../lib/types";
 import { Dock } from "./Dock";
 import { ICON, PROVIDERS, Stroke } from "./Icons";
 import { modelLabel, ModelMenu, Pickers } from "./Pickers";
@@ -14,6 +15,9 @@ import { modelLabel, ModelMenu, Pickers } from "./Pickers";
 const KEY_WINDOW_MS = 3000;
 const MAX_KEYS_KEPT = 12;
 const DEFAULT_SWARM = 8;
+const MAX_IMAGES = 6;
+/** Pictures go with the order itself; any other dropped file is copied into the project. */
+const PICTURE = /\.(png|jpe?g|gif|webp)$/i;
 
 export type Outgoing = { words: string; keys: number[]; mods: Mods; images: string[] };
 
@@ -53,13 +57,17 @@ export function Composer(props: {
   onOpenHelper: (id: string) => void;
   onSlipFinished: () => void;
   onPatch: (patch: Partial<Project>) => void;
-  onFolder: (path: string) => void;
+  onFolder: (path: string, machine?: Machine) => void;
   onBrowse: () => void;
   /** What is being cloned for this project, while it is. */
   cloning?: string;
   cloneInto: string;
-  onClone: (source: string) => void;
+  onClone: (source: string, machine?: Machine, into?: string) => void;
   onCloneInto: () => void;
+  machines: Machine[];
+  onAddMachine: () => void;
+  /** Copies dropped files into the project; resolves to a line for the foreman, or nothing. */
+  onDropFiles: (paths: string[]) => Promise<string | undefined>;
   onNoProject: () => void;
   onProvider: (provider: Provider) => void;
   onBranch: (plan: BranchPlan) => void;
@@ -74,6 +82,7 @@ export function Composer(props: {
   const [highlight, setHighlight] = useState(0);
   /** One menu open at a time: the folder and branch pickers, or the agent and model menu. */
   const [menu, setMenu] = useState<MenuId>();
+  const [dragging, setDragging] = useState(false);
   const keys = useRef<number[]>([]);
   const lastKey = useRef(0);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -217,25 +226,91 @@ export function Composer(props: {
     props.onAngryKey(points, at);
   }
 
+  const onToast = useRef(props.onToast);
+  onToast.current = props.onToast;
+  const onDropFiles = useRef(props.onDropFiles);
+  onDropFiles.current = props.onDropFiles;
+
+  const imagesNow = useRef(images);
+  imagesNow.current = images;
+
+  function attach(paths: string[]) {
+    const now = imagesNow.current;
+    const added = paths.filter((p) => !now.some((i) => i.path === p)).slice(0, MAX_IMAGES - now.length);
+    if (added.length < paths.length) onToast.current(`An order takes at most ${MAX_IMAGES} pictures.`);
+    if (!added.length) return;
+    imagesNow.current = [...now, ...added.map((path) => ({ path }))];
+    setImages(imagesNow.current);
+    for (const path of added) {
+      imagePreview(path).then(
+        (url) => setImages((list) => list.map((i) => (i.path === path ? { ...i, url } : i))),
+        (e: unknown) => {
+          setImages((list) => list.filter((i) => i.path !== path));
+          onToast.current(errorText(e));
+        },
+      );
+    }
+  }
+
   async function pickImages() {
     try {
       const picked = await openDialog({ multiple: true, title: "Pictures for the foreman", filters: [{ name: "Pictures", extensions: ["png", "jpg", "jpeg", "gif", "webp"] }] });
-      const paths = (Array.isArray(picked) ? picked : picked ? [picked] : []).filter((p): p is string => typeof p === "string");
-      const added = paths.filter((p) => !images.some((i) => i.path === p)).map((path) => ({ path }));
-      setImages((now) => [...now, ...added].slice(0, 6));
-      for (const img of added) {
-        imagePreview(img.path).then(
-          (url) => setImages((now) => now.map((i) => (i.path === img.path ? { ...i, url } : i))),
-          (e: unknown) => {
-            setImages((now) => now.filter((i) => i.path !== img.path));
-            props.onToast(errorText(e));
-          },
-        );
-      }
+      attach((Array.isArray(picked) ? picked : picked ? [picked] : []).filter((p): p is string => typeof p === "string"));
     } catch (e) {
       props.onToast(errorText(e));
     }
   }
+
+  /** A screenshot pasted with Ctrl+V goes with the order like an attached picture. */
+  function onPaste(e: ClipboardEvent<HTMLTextAreaElement>) {
+    const files = [...e.clipboardData.items].filter((i) => i.kind === "file" && i.type.startsWith("image/")).map((i) => i.getAsFile());
+    if (!files.length) return;
+    e.preventDefault();
+    for (const file of files) {
+      if (!file) continue;
+      file
+        .arrayBuffer()
+        .then((buf) => savePaste(new Uint8Array(buf)))
+        .then(
+          (path) => attach([path]),
+          (err: unknown) => props.onToast(`Couldn't paste that picture: ${errorText(err)}`),
+        );
+    }
+  }
+
+  // Files dragged in from the desktop: pictures ride with the order, the rest go into the project.
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let live = true;
+    try {
+      getCurrentWebview()
+        .onDragDropEvent((event) => {
+          const drag = event.payload;
+          if (drag.type === "enter" || drag.type === "over") setDragging(true);
+          else if (drag.type === "leave") setDragging(false);
+          else {
+            setDragging(false);
+            const pictures = drag.paths.filter((p) => PICTURE.test(p));
+            const others = drag.paths.filter((p) => !PICTURE.test(p));
+            if (pictures.length) attach(pictures);
+            if (others.length)
+              void onDropFiles.current(others).then((line) => {
+                if (line) setDraft((d) => (d.trim() ? `${d.trimEnd()}\n${line}` : line));
+              });
+          }
+        })
+        .then(
+          (unlisten) => (live ? (stop = unlisten) : unlisten()),
+          () => undefined,
+        );
+    } catch {
+      // Outside the desktop app (tests, the browser) there is nothing to drop from.
+    }
+    return () => {
+      live = false;
+      stop?.();
+    };
+  }, []);
 
   const tokens = [
     mods.max ? { id: "maxswarm" as const, t: "/maxswarm ×16" } : mods.swarm ? { id: "swarm" as const, t: `/swarm ×${mods.swarm}` } : undefined,
@@ -259,7 +334,12 @@ export function Composer(props: {
             <div className="dim">Pick a project and branch above the box, or choose No project and just chat.</div>
           </div>
         )}
-        <div ref={props.boxRef} className={`box ${props.boxClass}`} style={{ borderColor: ["#463D33", "#FF9F1CB3", "#FF5A1F", "#FF1F3D"][level], boxShadow: GLOW[level] }}>
+        <div ref={props.boxRef} className={`box ${props.boxClass}${dragging ? " dropping" : ""}`} style={{ borderColor: ["#463D33", "#FF9F1CB3", "#FF5A1F", "#FF1F3D"][level], boxShadow: GLOW[level] }}>
+          {dragging && (
+            <div className="drop-hint" aria-hidden>
+              <strong>Drop it.</strong> Pictures go with your order; other files are copied into {project.root ? (project.machine ? `the folder on ${project.machine.name}` : "the project folder") : "the project once you pick one"}.
+            </div>
+          )}
           {list.length > 0 && (
             <div className="pop-menu skills-menu" role="listbox" aria-label="Skills">
               {list.map((s, i) => (
@@ -310,6 +390,8 @@ export function Composer(props: {
               cloneInto={props.cloneInto}
               onClone={props.onClone}
               onCloneInto={props.onCloneInto}
+              machines={props.machines}
+              onAddMachine={props.onAddMachine}
               onNoProject={props.onNoProject}
               onBranch={props.onBranch}
             />
@@ -341,6 +423,7 @@ export function Composer(props: {
               setHighlight(0);
             }}
             onKeyDown={onKeyDown}
+            onPaste={onPaste}
             onBlur={keepDraft}
           />
           <div className="box-foot">
@@ -436,7 +519,7 @@ const GLOW = [
 
 /** Under the box once the foreman clocked in: which agent, where, and on what branch. These are fixed for the project. */
 function WorkingOn({ project, swarm }: { project: Project; swarm: number }) {
-  const where = project.noProject ? "No project" : homePath(project.root);
+  const where = project.noProject ? "No project" : project.machine ? project.root : homePath(project.root);
   const branch = project.noProject || !project.isRepo ? undefined : project.branch.mode === "stay" ? project.currentBranch : project.branch.branch;
   return (
     <span className="working-on ellipsis">
@@ -444,6 +527,15 @@ function WorkingOn({ project, swarm }: { project: Project; swarm: number }) {
         <Stroke d={ICON.hat} size={12} width={2.2} />
         {PROVIDERS[project.provider].label}
       </span>
+      {project.machine && (
+        <>
+          <span className="sep">·</span>
+          <span className="row gap4 machine-name" title={`On ${project.machine.host}, over ssh`}>
+            <Stroke d={ICON.server} size={11} />
+            {project.machine.name}
+          </span>
+        </>
+      )}
       <span className="sep">·</span>
       <span className="mono">{where}</span>
       {branch && (

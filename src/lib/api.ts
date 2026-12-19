@@ -1,5 +1,9 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import type { Effort, PermissionMode, Provider, WorkEvent } from "./types";
+import type { Effort, Machine, PermissionMode, Provider, WorkEvent } from "./types";
+
+/** How the backend reaches another computer: ssh to this host. Undefined means this computer. */
+export type Remote = { host: string; port?: number };
+export const remoteOf = (machine?: Machine): Remote | undefined => (machine ? { host: machine.host, port: machine.port } : undefined);
 
 export type Run = {
   jobId: string;
@@ -11,6 +15,7 @@ export type Run = {
   effort?: Effort;
   permissionMode: PermissionMode;
   images: string[];
+  machine?: Remote;
 };
 
 function channel(onEvent: (event: WorkEvent) => void) {
@@ -32,15 +37,19 @@ export type CodexModel = { id: string; name: string; isDefault: boolean; efforts
 export const codexModels = () => invoke<CodexModel[]>("codex_models");
 
 export type GitInfo = { isRepo: boolean; branch: string | null; branches: string[] };
-export const gitInfo = (folder: string) => invoke<GitInfo>("git_info", { folder });
+export const gitInfo = (folder: string, machine?: Remote) => invoke<GitInfo>("git_info", { folder, machine });
 
-export type Prepare = { folder: string; mode: "new" | "existing"; branch: string; pull: boolean; worktree: boolean };
+export type Prepare = { folder: string; mode: "new" | "existing"; branch: string; pull: boolean; worktree: boolean; machine?: Remote };
 export const gitPrepare = (prepare: Prepare) => invoke<{ folder: string; note: string }>("git_prepare", { prepare });
 
-export const gitCheckpoint = (folder: string) => invoke<string | null>("git_checkpoint", { folder });
+export const gitCheckpoint = (folder: string, machine?: Remote) => invoke<string | null>("git_checkpoint", { folder, machine });
 
 export type Scrapped = { restored: number; removed: number; backup: string };
-export const gitScrap = (folder: string, tree: string) => invoke<Scrapped>("git_scrap", { folder, tree });
+export const gitScrap = (folder: string, tree: string, machine?: Remote) => invoke<Scrapped>("git_scrap", { folder, tree, machine });
+
+export type Changed = { top: string; files: { path: string; gone: boolean }[]; more: boolean };
+/** The files an order changed, from the checkpoint taken before it. */
+export const gitChanged = (folder: string, tree: string, machine?: Remote) => invoke<Changed>("git_changed", { folder, tree, machine });
 
 export type GhRepo = { fullName: string; description: string | null; private: boolean; pushedAt: string | null };
 export type GhRepos = { state: "ok"; repos: GhRepo[] } | { state: "missing" } | { state: "signedOut"; detail: string };
@@ -48,16 +57,33 @@ export const githubRepos = () => invoke<GhRepos>("github_repos");
 
 export type Cloned = { path: string; already: boolean };
 /** `source` is owner/name on GitHub or an https or ssh address; the clone goes in a new folder inside `parent`. */
-export const gitClone = (source: string, parent: string) => invoke<Cloned>("git_clone", { source, parent });
+export const gitClone = (source: string, parent: string, machine?: Remote) => invoke<Cloned>("git_clone", { source, parent, machine });
 
 export type Account = { installed: boolean; version: string | null; signedIn: boolean | null; who: string | null; detail: string | null };
 export type Accounts = { claude: Account; codex: Account; github: Account };
 export const accounts = () => invoke<Accounts>("accounts");
 
-export type MachineStatus = { reachable: boolean; detail: string | null; claude: string | null; codex: string | null };
+export type MachineStatus = { reachable: boolean; detail: string | null; claude: string | null; codex: string | null; git: string | null };
 export const machineCheck = (host: string, port?: number) => invoke<MachineStatus>("machine_check", { check: { host, port } });
 
-export const scratchDir = () => invoke<string>("scratch_dir");
+export type SshHost = { alias: string; hostName: string | null; user: string | null };
+/** The named hosts in the boss's ~/.ssh/config. */
+export const sshHosts = () => invoke<SshHost[]>("ssh_hosts");
+
+export type RemoteDir = { path: string; home: string; isRepo: boolean; dirs: string[] };
+/** A folder on another machine and the folders in it; its home folder without a path. */
+export const remoteDirs = (machine: Remote, path?: string) => invoke<RemoteDir>("remote_dirs", { machine, path });
+
+export const scratchDir = (machine?: Remote) => invoke<string>("scratch_dir", { machine });
+
+export type Sent = { name: string; path: string };
+/** Copies files from this computer into the project folder, wherever it lives. */
+export const sendFiles = (paths: string[], folder: string, machine?: Remote) => invoke<Sent[]>("send_files", { paths, folder, machine });
+
+/** Keeps a pasted picture as a file, so it can go with an order. */
+export const savePaste = (bytes: Uint8Array) => invoke<string>("save_paste", bytes);
+
+export const downloadFile = (top: string, path: string, to: string, machine?: Remote) => invoke<void>("download_file", { top, path, to, machine });
 
 export const imagePreview = (path: string) => invoke<string>("image_preview", { path });
 

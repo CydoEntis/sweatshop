@@ -15,6 +15,8 @@ use crate::events::{
     shorten,
 };
 use crate::jobs::Jobs;
+use crate::place::Place;
+use crate::remote::{self, Machine};
 use crate::{images, programs, validate};
 
 const STDERR_TAIL_CHARS: usize = 600;
@@ -44,6 +46,9 @@ pub struct ClaudeRun {
     /// Pictures to send with the order.
     #[serde(default)]
     images: Vec<String>,
+    /// Another computer to run on, over ssh; None runs here.
+    #[serde(default)]
+    machine: Option<Machine>,
 }
 
 pub fn check_folder(folder: &str) -> Result<PathBuf, String> {
@@ -56,7 +61,7 @@ pub fn check_folder(folder: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-fn check(run: &ClaudeRun) -> Result<PathBuf, String> {
+fn check(run: &ClaudeRun) -> Result<Place, String> {
     validate::job_id(&run.job_id)?;
     validate::prompt(&run.prompt)?;
     if let Some(id) = &run.session_id {
@@ -65,7 +70,7 @@ fn check(run: &ClaudeRun) -> Result<PathBuf, String> {
     if let Some(model) = &run.model {
         validate::model(model)?;
     }
-    check_folder(&run.folder)
+    Place::open(&run.folder, run.machine.clone())
 }
 
 #[tauri::command]
@@ -81,42 +86,62 @@ pub async fn claude_run(
     finish(&on_event, outcome)
 }
 
+fn args(run: &ClaudeRun, with_pictures: bool) -> Vec<String> {
+    let mut args: Vec<String> = [
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--include-partial-messages",
+        // Without it a helper's words between tool calls never reach the window.
+        "--forward-subagent-text",
+        "--permission-mode",
+        mode_flag(run.permission_mode),
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    if let Some(id) = &run.session_id {
+        args.extend(["--resume".to_owned(), id.clone()]);
+    }
+    if let Some(model) = &run.model {
+        args.extend(["--model".to_owned(), model.clone()]);
+    }
+    if let Some(effort) = run.effort {
+        args.extend(["--effort".to_owned(), effort.flag().to_owned()]);
+    }
+    // Pictures only travel inside a JSON message; a plain order stays plain text. Either way
+    // they go over stdin, so they reach another machine too.
+    if with_pictures {
+        args.extend(["--input-format".to_owned(), "stream-json".to_owned()]);
+    }
+    args
+}
+
 async fn drive(
-    folder: &Path,
+    folder: &Place,
     run: &ClaudeRun,
     on_event: &Channel<WorkEvent>,
     cancel: &mut tokio::sync::oneshot::Receiver<()>,
 ) -> Result<Finish, String> {
-    let program =
-        programs::find("claude").ok_or_else(|| programs::not_found("claude", INSTALL_HINT))?;
-    let mut cmd = programs::command(&program);
-    cmd.current_dir(folder)
-        .args([
-            "-p",
-            "--output-format",
-            "stream-json",
-            "--verbose",
-            "--include-partial-messages",
-            // Without it a helper's words between tool calls never reach the window.
-            "--forward-subagent-text",
-        ])
-        .args(["--permission-mode", mode_flag(run.permission_mode)]);
-    if let Some(id) = &run.session_id {
-        cmd.args(["--resume", id]);
-    }
-    if let Some(model) = &run.model {
-        cmd.args(["--model", model]);
-    }
-    if let Some(effort) = run.effort {
-        cmd.args(["--effort", effort.flag()]);
-    }
     let pictures = images::check(&run.images)?;
-    // Pictures only travel inside a JSON message; a plain order stays plain text.
+    let args = args(run, !pictures.is_empty());
     let input = if pictures.is_empty() {
         run.prompt.clone()
     } else {
-        cmd.args(["--input-format", "stream-json"]);
         order_with_images(&run.prompt, &pictures)?
+    };
+    let (mut cmd, shown) = match folder {
+        Place::Here(dir) => {
+            let program = programs::find("claude")
+                .ok_or_else(|| programs::not_found("claude", INSTALL_HINT))?;
+            let mut cmd = programs::command(&program);
+            cmd.current_dir(dir).args(&args);
+            (cmd, program.display().to_string())
+        }
+        Place::There(machine, dir) => (
+            remote::agent(machine, dir, &run.job_id, "claude", &args)?,
+            format!("ssh {}", machine.host),
+        ),
     };
     // The prompt goes in on stdin so a prompt that starts with "-" is never read as a flag.
     cmd.stdin(Stdio::piped())
@@ -126,7 +151,7 @@ async fn drive(
 
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("couldn't start Claude Code ({}): {e}", program.display()))?;
+        .map_err(|e| format!("couldn't start Claude Code ({shown}): {e}"))?;
 
     let mut stdin = child.stdin.take().ok_or("claude has no stdin")?;
     stdin
@@ -150,6 +175,9 @@ async fn drive(
         tokio::select! {
             _ = &mut *cancel => {
                 child.kill().await.map_err(|e| format!("couldn't stop claude: {e}"))?;
+                if let Some(machine) = folder.machine() {
+                    remote::stop_agent(machine, &run.job_id).await;
+                }
                 return Ok(Finish::Cancelled);
             }
             line = lines.next_line() => {
@@ -169,6 +197,11 @@ async fn drive(
         .map_err(|e| format!("claude didn't exit cleanly: {e}"))?;
     let stderr_text = stderr_task.await.unwrap_or_default();
     if !status.success() && !reported_error {
+        if let Some(machine) = folder.machine()
+            && status.code() == Some(remote::SSH_FAILED)
+        {
+            return Err(remote::explain(stderr_text.trim(), &machine.host));
+        }
         return Err(format!(
             "claude exited with {status}: {}",
             programs::tail(stderr_text.trim(), STDERR_TAIL_CHARS)

@@ -10,12 +10,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::programs;
+use crate::remote::{self, Machine};
 
 /// A program that never answers must not leave Settings spinning.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(15);
-/// ssh gives up on a dead host after this; the whole check after `CHECK_TIMEOUT`.
-const SSH_CONNECT_SECS: &str = "8";
-const MAX_HOST: usize = 255;
 
 struct Ran {
     ok: bool,
@@ -195,26 +193,10 @@ pub struct MachineStatus {
     detail: Option<String>,
     claude: Option<String>,
     codex: Option<String>,
+    git: Option<String>,
 }
 
-/// An ssh destination: a name from the user's ssh config, a host, or user@host. It goes on
-/// ssh's command line, so anything that could read as an option is refused.
-fn check_host(host: &str) -> Result<(), String> {
-    let ok = !host.is_empty()
-        && host.len() <= MAX_HOST
-        && !host.starts_with('-')
-        && host.matches('@').count() <= 1
-        && host
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '@'));
-    if ok {
-        Ok(())
-    } else {
-        Err(format!(
-            "{host:?} isn't an ssh host: use a name from your ssh config, a host, or user@host"
-        ))
-    }
-}
+const CHECK_LIMIT: Duration = Duration::from_secs(30);
 
 /// Splits the remote output at the marker and keeps a part only when it reads like a version.
 fn remote_version(part: &str) -> Option<String> {
@@ -232,26 +214,29 @@ const MARKER: &str = "--sweatshop--";
 /// agents it has.
 #[tauri::command]
 pub async fn machine_check(check: MachineCheck) -> Result<MachineStatus, String> {
-    check_host(&check.host)?;
-    let ssh = programs::find("ssh").ok_or("ssh isn't installed or isn't on PATH")?;
-    let port = check.port.map(|p| p.to_string());
-    let timeout = format!("ConnectTimeout={SSH_CONNECT_SECS}");
-    let mut args: Vec<&str> = vec!["-o", "BatchMode=yes", "-o", &timeout];
-    if let Some(port) = &port {
-        args.extend(["-p", port]);
-    }
-    // A fixed command: nothing the user typed reaches the remote shell.
-    let remote = format!("claude --version; echo {MARKER}; codex --version");
-    args.extend(["--", &check.host, &remote]);
-    let ran = capture(&ssh, &args).await?;
-    let (claude_part, codex_part) = ran.out.split_once(MARKER).unwrap_or((&ran.out, ""));
-    // ssh exits 255 for its own failures; any other exit means the commands ran.
-    let reached = ran.out.contains(MARKER);
+    let machine = Machine {
+        host: check.host,
+        port: check.port,
+    };
+    // A fixed script: nothing the user typed reaches the remote shell.
+    let script = format!(
+        "claude --version 2>&1; echo {MARKER}; codex --version 2>&1; echo {MARKER}; git --version 2>&1"
+    );
+    let ran = remote::run(&machine, &script, None, CHECK_LIMIT).await?;
+    let out = ran.text();
+    let mut parts = out.split(MARKER);
+    let (claude_part, codex_part, git_part) = (
+        parts.next().unwrap_or(""),
+        parts.next().unwrap_or(""),
+        parts.next().unwrap_or(""),
+    );
+    let reached = out.contains(MARKER);
     Ok(MachineStatus {
         reachable: reached,
-        detail: (!reached).then(|| programs::tail(&ran.err, 300)),
+        detail: (!reached).then(|| remote::explain(&ran.err, &machine.host)),
         claude: remote_version(claude_part),
         codex: remote_version(codex_part),
+        git: remote_version(git_part),
     })
 }
 
@@ -275,24 +260,6 @@ mod tests {
     fn gh_status_names_the_account() {
         let text = "github.com\n  ✓ Logged in to github.com account cody (keyring)\n";
         assert_eq!(gh_account(text), Some("cody".into()));
-    }
-
-    #[test]
-    fn hosts_that_could_be_options_are_refused() {
-        assert!(check_host("pi").is_ok());
-        assert!(check_host("cody@192.168.1.50").is_ok());
-        assert!(check_host("build-box.local").is_ok());
-        for bad in [
-            "",
-            "-oProxyCommand=x",
-            "a b",
-            "a;b",
-            "a@b@c",
-            "host:22",
-            "$(x)",
-        ] {
-            assert!(check_host(bad).is_err(), "{bad} should be refused");
-        }
     }
 
     #[test]

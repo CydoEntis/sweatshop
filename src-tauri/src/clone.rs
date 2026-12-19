@@ -9,6 +9,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::claude::check_folder;
 use crate::programs;
+use crate::remote::{self, Machine, quote};
+
+/// A clone on another machine can take a while on a slow link.
+const REMOTE_CLONE_LIMIT: std::time::Duration = std::time::Duration::from_secs(900);
 
 /// GitHub's largest page. The list is sorted by last push, so these are the repos in use.
 const REPOS_LISTED: &str = "100";
@@ -196,9 +200,16 @@ pub struct Cloned {
 
 /// Clones `source` into a new folder inside `parent` and returns its path.
 #[tauri::command]
-pub async fn git_clone(source: String, parent: String) -> Result<Cloned, String> {
+pub async fn git_clone(
+    source: String,
+    parent: String,
+    machine: Option<Machine>,
+) -> Result<Cloned, String> {
     let source = parse_source(&source)?;
     let name = folder_name(&source)?;
+    if let Some(machine) = machine {
+        return clone_there(&machine, &source, &name, &parent).await;
+    }
     check_folder(&parent)?;
     // Built from what the user picked rather than the canonical path, which on Windows reads \\?\C:\…
     let dest: PathBuf = Path::new(&parent).join(&name);
@@ -232,6 +243,38 @@ pub async fn git_clone(source: String, parent: String) -> Result<Cloned, String>
     Ok(Cloned {
         path: shown,
         already: false,
+    })
+}
+
+/// The same clone, run on another machine with its own git (and gh, when it has it).
+async fn clone_there(
+    machine: &Machine,
+    source: &Source,
+    name: &str,
+    parent: &str,
+) -> Result<Cloned, String> {
+    remote::check_path(parent)?;
+    let dest = remote::join(parent, name);
+    // `./name` keeps a folder name from ever being read as an option.
+    let into = quote(&format!("./{name}"));
+    let clone = match source {
+        Source::GitHub(repo) => format!(
+            "if command -v gh >/dev/null 2>&1; then gh repo clone {r} {into}; else git clone -- {url} {into}; fi",
+            r = quote(repo),
+            url = quote(&format!("https://github.com/{repo}.git")),
+        ),
+        Source::Url(url) => format!("git clone -- {} {into}", quote(url)),
+    };
+    let script = format!(
+        "mkdir -p {p} && cd {p} || exit 3; if [ -e {into} ]; then [ -d {into}/.git ] && {{ echo already; exit 0; }}; echo \"That folder already exists there and isn't a git repository\" >&2; exit 4; fi; export GIT_TERMINAL_PROMPT=0 GH_PROMPT_DISABLED=1; [ -n \"$GIT_SSH_COMMAND\" ] || export GIT_SSH_COMMAND='ssh -o BatchMode=yes'; {clone} >&2 && echo cloned",
+        p = quote(parent),
+    );
+    let ran = remote::run_ok(machine, &script, None, REMOTE_CLONE_LIMIT)
+        .await
+        .map_err(|e| format!("couldn't clone on {}: {e}", machine.host))?;
+    Ok(Cloned {
+        path: dest,
+        already: ran.text().trim() == "already",
     })
 }
 

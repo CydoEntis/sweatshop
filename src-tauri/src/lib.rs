@@ -3,10 +3,13 @@ mod claude;
 mod clone;
 mod codex;
 mod events;
+mod files;
 mod git;
 mod images;
 mod jobs;
+mod place;
 mod programs;
+mod remote;
 mod validate;
 
 pub fn run() {
@@ -26,7 +29,13 @@ pub fn run() {
             git::git_prepare,
             git::git_checkpoint,
             git::git_scrap,
+            git::git_changed,
             git::scratch_dir,
+            remote::ssh_hosts,
+            remote::remote_dirs,
+            files::send_files,
+            files::save_paste,
+            files::download_file,
             images::image_preview
         ])
         .run(tauri::generate_context!())

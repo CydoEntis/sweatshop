@@ -1,4 +1,4 @@
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { homeDir } from "@tauri-apps/api/path";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Chat } from "./components/Chat";
@@ -13,7 +13,7 @@ import { BannerWord, BonusPops, EmptyFloor, POP_STAGGER_MS, ShoutWord, type Bann
 import { EFFORTS, modelLabel, modelName } from "./components/Pickers";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
-import { errorText, gitCheckpoint, gitClone, gitInfo, gitPrepare, gitScrap, runForeman, scratchDir, stopJob } from "./lib/api";
+import { downloadFile, errorText, gitChanged, gitCheckpoint, gitClone, gitInfo, gitPrepare, gitScrap, remoteOf, runForeman, scratchDir, sendFiles, stopJob } from "./lib/api";
 import { burnRate, canSlip, currentShift, findHelper, projectTokens } from "./lib/crew";
 import { foremanName, helperTag } from "./lib/names";
 import { card, floorReducer, freshProject, isBlankDraft, isBusy, lastOrder, newId, projectLabel, restore, runningReply, shiftCount, sys } from "./lib/floor";
@@ -25,8 +25,8 @@ import { addedLines, buildPrompt, HANDOVER_PROMPT, LEVELS, MAX_SWARM, withHandov
 import { multiplier, nextStreak, orderBonuses, POINTS, STREAK_FROM, STREAK_WINDOW_MS, type Bonus } from "./lib/score";
 import { SKILLS, type SkillId } from "./lib/skills";
 import { play, type Sound } from "./lib/sound";
-import { loadFloor, loadCloneInto, loadRecent, loadSettings, loadStats, rememberFolder, saveCloneInto, saveFloor, saveSettings, saveStats, type Stats } from "./lib/storage";
-import type { BranchPlan, Order, Project, Provider, RageLevel, Reply, Settings, WorkEvent } from "./lib/types";
+import { loadFloor, loadCloneInto, loadRecent, loadSettings, loadStats, rememberFolder, rememberFolderOn, saveCloneInto, saveFloor, saveSettings, saveStats, type Stats } from "./lib/storage";
+import type { BranchPlan, Machine, Order, Project, Provider, RageLevel, Reply, Settings, WorkEvent } from "./lib/types";
 
 /** Streaming updates arrive many times a second; saving waits for a quiet moment. */
 const SAVE_DELAY_MS = 600;
@@ -434,12 +434,13 @@ export default function App() {
   }, []);
 
   const pickFolder = useCallback(
-    async (projectId: string, path: string) => {
+    async (projectId: string, path: string, machine?: Machine) => {
       try {
-        const info = await gitInfo(path);
+        const info = await gitInfo(path, remoteOf(machine));
         patch(projectId, {
           root: path,
           folder: path,
+          machine,
           ...(latest(projectId)?.renamed ? {} : { name: folderName(path) }),
           noProject: false,
           isRepo: info.isRepo,
@@ -447,8 +448,11 @@ export default function App() {
           branches: info.branches,
           branch: { mode: "stay", branch: "", pull: false, worktree: false },
         });
-        rememberFolder(path);
-        setRecent(loadRecent());
+        if (machine) rememberFolderOn(machine.id, path);
+        else {
+          rememberFolder(path);
+          setRecent(loadRecent());
+        }
       } catch (e) {
         showToast(errorText(e));
       }
@@ -485,13 +489,14 @@ export default function App() {
   }, [cloneInto, showToast]);
 
   const cloneRepo = useCallback(
-    async (projectId: string, source: string) => {
-      if (!cloneInto) return showToast("Pick where clones go first.");
+    async (projectId: string, source: string, machine?: Machine, into?: string) => {
+      const parent = machine ? into : cloneInto;
+      if (!parent) return showToast("Pick where clones go first.");
       setCloning((c) => ({ ...c, [projectId]: source }));
       try {
-        const cloned = await gitClone(source, cloneInto);
+        const cloned = await gitClone(source, parent, remoteOf(machine));
         if (cloned.already) showToast(`${cloned.path} was already cloned, so it opened as it is.`);
-        if (latest(projectId)) await pickFolder(projectId, cloned.path);
+        if (latest(projectId)) await pickFolder(projectId, cloned.path, machine);
       } catch (e) {
         showToast(errorText(e));
       } finally {
@@ -504,6 +509,21 @@ export default function App() {
   // ——— Orders ———
 
   const fireRef = useRef<(projectId: string, opts?: FireOptions) => Promise<void>>(async () => undefined);
+
+  /** Lists what a finished order changed, so the boss can see it and copy files home. */
+  const listChanged = useCallback(
+    async (projectId: string, replyId: string, folder: string, checkpoint: string) => {
+      const p = latest(projectId);
+      if (!p) return;
+      try {
+        const changed = await gitChanged(folder, checkpoint, remoteOf(p.machine));
+        if (changed.files.length) dispatch({ type: "changed", projectId, replyId, changed });
+      } catch {
+        // Only a convenience: the chat already shows what the crew did.
+      }
+    },
+    [latest],
+  );
 
   /** Runs one order to the end and returns what the foreman said. */
   const runOrder = useCallback(
@@ -527,6 +547,7 @@ export default function App() {
           effort: p.effort,
           permissionMode: settingsRef.current.permissionMode,
           images,
+          machine: remoteOf(p.machine),
         },
         onEvent,
       ).catch((error: unknown) => {
@@ -563,13 +584,13 @@ export default function App() {
       let folder = p.root;
       let note: string | undefined;
       try {
-        if (p.noProject) folder = await scratchDir();
+        if (p.noProject) folder = await scratchDir(remoteOf(p.machine));
         else if (p.isRepo && p.branch.mode !== "stay") {
           if (!p.branch.branch.trim()) {
             showToast("Give the branch a name first.");
             return undefined;
           }
-          const ready = await gitPrepare({ folder: p.root, mode: p.branch.mode, branch: p.branch.branch.trim(), pull: p.branch.pull, worktree: p.branch.worktree });
+          const ready = await gitPrepare({ folder: p.root, mode: p.branch.mode, branch: p.branch.branch.trim(), pull: p.branch.pull, worktree: p.branch.worktree, machine: remoteOf(p.machine) });
           folder = ready.folder;
           note = ready.note;
         }
@@ -580,7 +601,8 @@ export default function App() {
       const where = p.noProject ? "no project, just chat" : note ?? (p.isRepo ? `on ${p.currentBranch ?? "the current branch"}` : "not a git repository");
       patch(p.id, { fresh: false, folder, draft: undefined, ...(p.renamed ? {} : { name: p.noProject ? "scratch chat" : folderName(p.root) }) });
       const effort = EFFORTS.find((e) => e.id === p.effort)?.name.toLowerCase();
-      dispatch({ type: "say", projectId: p.id, message: sys(`${p.noProject ? "Scratch chat" : p.root} · ${where} · ${clock()}`) });
+      const on = p.machine ? ` on ${p.machine.name}` : "";
+      dispatch({ type: "say", projectId: p.id, message: sys(`${p.noProject ? "Scratch chat" : p.root}${on} · ${where} · ${clock()}`) });
       dispatch({
         type: "say",
         projectId: p.id,
@@ -623,7 +645,7 @@ export default function App() {
         dispatch({ type: "foreman", projectId: p.id, foreman: { ...foreman, handoverPending: false } });
       }
       // A snapshot of the folder before the order, so /scrap can put it back.
-      const checkpoint = p.isRepo && !p.noProject ? await gitCheckpoint(folder).catch(() => null) : null;
+      const checkpoint = p.isRepo && !p.noProject ? await gitCheckpoint(folder, remoteOf(p.machine)).catch(() => null) : null;
 
       const order: Order = {
         kind: "order",
@@ -659,10 +681,51 @@ export default function App() {
       award(bonuses, mult, true);
       if (heatNow >= MAX_HEAT) boil(p.id);
       else setHeat(p.id, heatNow);
-      void runOrder(p.id, reply, folder, prompt, out.images);
+      void runOrder(p.id, reply, folder, prompt, out.images).then(() => {
+        if (checkpoint) void listChanged(p.id, reply.id, folder, checkpoint);
+      });
       return true;
     },
-    [award, boil, busyFiring, clockIn, latest, quakeBox, runOrder, setHeat, shoutWord, showToast],
+    [award, boil, busyFiring, clockIn, latest, listChanged, quakeBox, runOrder, setHeat, shoutWord, showToast],
+  );
+
+  // ——— Files in and out ———
+
+  /** Puts files from this computer in the project folder and returns a line telling the foreman. */
+  const dropFiles = useCallback(
+    async (projectId: string, paths: string[]): Promise<string | undefined> => {
+      const p = latest(projectId);
+      if (!p || p.noProject || !p.root) {
+        showToast("Pick a project first, then drop files into it.");
+        return undefined;
+      }
+      try {
+        const sent = await sendFiles(paths, p.folder || p.root, remoteOf(p.machine));
+        const where = p.machine ? `the project folder on ${p.machine.name}` : "the project folder";
+        showToast(`Copied ${sent.length} file${sent.length === 1 ? "" : "s"} into ${where}.`);
+        return `I put ${sent.length === 1 ? "this file" : "these files"} in the project folder: ${sent.map((f) => f.name).join(", ")}.`;
+      } catch (e) {
+        showToast(errorText(e));
+        return undefined;
+      }
+    },
+    [latest, showToast],
+  );
+
+  const download = useCallback(
+    async (projectId: string, top: string, path: string) => {
+      const p = latest(projectId);
+      if (!p) return;
+      try {
+        const to = await saveDialog({ title: `Save ${folderName(path)} on this computer`, defaultPath: folderName(path) });
+        if (!to) return;
+        await downloadFile(top, path, to, remoteOf(p.machine));
+        showToast(`Saved ${folderName(path)} to ${to}`);
+      } catch (e) {
+        showToast(`Couldn't download ${folderName(path)}: ${errorText(e)}`);
+      }
+    },
+    [latest, showToast],
   );
 
   // ——— Management ———
@@ -820,7 +883,7 @@ export default function App() {
       const order = p && lastOrder(p);
       if (!p || !order?.checkpoint) return;
       try {
-        const done = await gitScrap(p.folder, order.checkpoint);
+        const done = await gitScrap(p.folder, order.checkpoint, remoteOf(p.machine));
         dispatch({ type: "scrap", projectId, orderId: order.id });
         const text = `You undid every change since your last order: ${done.restored} file${done.restored === 1 ? "" : "s"} put back, ${done.removed} new file${done.removed === 1 ? "" : "s"} removed. How things were just before is kept as git tree ${done.backup.slice(0, 10)}, in case you change your mind.`;
         dispatch({ type: "say", projectId, message: card("/scrap", text, "#FF6B57") });
@@ -989,10 +1052,11 @@ export default function App() {
     return items;
   };
   return (
-    <div ref={rootRef} className={`app${quaking && !reduced ? " boil" : ""}`} style={{ borderTop: `${TOP_BAR[stage]} solid ${accent}` }} onKeyDown={onRootKey}>
+    <div ref={rootRef} className={`app${quaking && !reduced ? " boil" : ""}${reduced ? " still" : ""}`} style={{ borderTop: `${TOP_BAR[stage]} solid ${accent}` }} onKeyDown={onRootKey}>
       <div className="vignette" aria-hidden style={{ boxShadow: VIGNETTE[stage] }} />
       <TopBar
         project={selected}
+        level={level}
         accent={accent}
         headBg={HEAD_BG[stage]}
         mood={mood}
@@ -1046,7 +1110,7 @@ export default function App() {
               <div className="main-row">
                 <div className="chat-col">
                   {!selected.fresh && (
-                    <Chat project={selected} accent={accent} shakeClass="" bottomPad={composerHeight + CHAT_GAP} onOpenHelper={(id) => openHelper(selected.id, id)} />
+                    <Chat project={selected} accent={accent} shakeClass="" bottomPad={composerHeight + CHAT_GAP} onOpenHelper={(id) => openHelper(selected.id, id)} onDownload={(top, path) => void download(selected.id, top, path)} />
                   )}
                   <Composer
                     key={selected.id}
@@ -1074,13 +1138,16 @@ export default function App() {
                     onOpenHelper={(id) => openHelper(selected.id, id)}
                     onSlipFinished={() => slipFinished(selected.id)}
                     onPatch={(change) => patch(selected.id, change)}
-                    onFolder={(path) => void pickFolder(selected.id, path)}
+                    onFolder={(path, machine) => void pickFolder(selected.id, path, machine)}
                     onBrowse={() => void browse(selected.id)}
                     cloning={cloning[selected.id]}
                     cloneInto={cloneInto}
-                    onClone={(source) => void cloneRepo(selected.id, source)}
+                    onClone={(source, machine, into) => void cloneRepo(selected.id, source, machine, into)}
+                    machines={settings.machines}
+                    onAddMachine={() => openSettings("machines")}
+                    onDropFiles={(paths) => dropFiles(selected.id, paths)}
                     onCloneInto={() => void pickCloneInto()}
-                    onNoProject={() => patch(selected.id, { noProject: true, root: "", ...(selected.renamed ? {} : { name: "scratch chat" }), isRepo: false, branches: [], currentBranch: undefined })}
+                    onNoProject={() => patch(selected.id, { noProject: true, root: "", machine: undefined, ...(selected.renamed ? {} : { name: "scratch chat" }), isRepo: false, branches: [], currentBranch: undefined })}
                     onProvider={(provider: Provider) => patch(selected.id, { provider, model: "", effort: undefined })}
                     onBranch={(plan: BranchPlan) => patch(selected.id, { branch: plan })}
                     onToast={showToast}

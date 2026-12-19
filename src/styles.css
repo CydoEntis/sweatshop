@@ -2490,13 +2490,27 @@ button.trow:hover {
   text-align: center;
 }
 .empty-mark {
-  position: relative;
-  margin-bottom: 6px;
+  width: 132px;
+  height: 132px;
+  margin-bottom: 4px;
+  filter: drop-shadow(0 10px 30px #ff3d1f2e);
+  animation: mascot-fume 3.2s ease-in-out infinite;
+  user-select: none;
 }
-.empty-flame {
-  position: absolute;
-  top: -12px;
-  right: -1px;
+/* The factory seethes quietly while it waits for an order. */
+@keyframes mascot-fume {
+  0%,
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(-1.5deg) scale(1.025);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .empty-mark {
+    animation: none;
+  }
 }
 .empty h1 {
   margin: 0;
@@ -3200,4 +3214,142 @@ button.trow:hover {
 }
 .top .where {
   margin-left: 6px;
+}
+
+/* ——— Which computer the project lives on ——— */
+.pick-where {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+  background: #0d0b0a;
+  flex: none;
+  overflow-x: auto;
+}
+.pick-where button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--dim);
+  white-space: nowrap;
+  max-width: 170px;
+  min-width: 0;
+}
+.pick-where button.on {
+  background: #2a241e;
+  color: var(--ink);
+  font-weight: 650;
+}
+.pick-where .pick-add {
+  margin-left: auto;
+  color: var(--orange);
+}
+.far-here {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px 5px 4px;
+  margin: 2px 0;
+  border-radius: 8px;
+  background: #ffffff08;
+  flex: none;
+}
+.far-up {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  color: var(--ink2);
+  flex: none;
+}
+.far-up:hover:not(:disabled) {
+  background: #ffffff12;
+}
+.far-up:disabled {
+  opacity: 0.35;
+}
+.machine-name {
+  color: #9fc5ff;
+}
+.ssh-host {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #ffffff06;
+}
+.changed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0 2px 22px;
+}
+.changed-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--ink2);
+}
+.changed-row .gone {
+  text-decoration: line-through;
+  color: var(--dim);
+}
+.box.dropping {
+  border-style: dashed;
+}
+.drop-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 24px;
+  text-align: center;
+  border-radius: inherit;
+  background: #0b0a09e6;
+  color: var(--ink2);
+  font-size: 13px;
+  pointer-events: none;
+}
+.drop-hint strong {
+  color: var(--orange);
+}
+
+/* The mascot in the top bar, one face per rage level. */
+.brand-face {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  flex: none;
+  user-select: none;
+  box-shadow: 0 0 0 1px #ffffff14;
+  transition: box-shadow 0.3s;
+}
+.brand-face.lv2 {
+  box-shadow: 0 0 0 1px #ff5a1f88, 0 0 14px #ff5a1f55;
+}
+.brand-face.lv3 {
+  box-shadow: 0 0 0 1px #ff1f3daa, 0 0 18px #ff1f3d77;
+  animation: brand-seethe 0.35s steps(2) infinite;
+}
+@keyframes brand-seethe {
+  0% {
+    transform: translate(0.5px, 0) rotate(-2deg);
+  }
+  100% {
+    transform: translate(-0.5px, 0.5px) rotate(2deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-face.lv3 {
+    animation: none;
+  }
+}
+/* Effects turned off in Settings stop the mascots too. */
+.still .brand-face,
+.still .empty-mark {
+  animation: none;
 }

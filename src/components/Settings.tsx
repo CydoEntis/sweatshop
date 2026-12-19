@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { accounts as checkAccounts, errorText, machineCheck, type Account, type Accounts, type MachineStatus } from "../lib/api";
+import { accounts as checkAccounts, errorText, machineCheck, sshHosts, type Account, type Accounts, type MachineStatus, type SshHost } from "../lib/api";
 import { newId } from "../lib/floor";
 import { comboOf, isMac, showCombo, usable } from "../lib/keys";
 import { DEFAULT_KEYS } from "../lib/storage";
@@ -273,6 +273,16 @@ function Machines({ machines, onMachines }: { machines: Machine[]; onMachines: (
   const [host, setHost] = useState("");
   const [port, setPort] = useState("");
   const [status, setStatus] = useState<Record<string, MachineStatus | "checking" | string>>({});
+  const [hosts, setHosts] = useState<SshHost[]>([]);
+
+  useEffect(() => {
+    let live = true;
+    // No ssh config is normal; the form below still works.
+    sshHosts().then((h) => live && setHosts(h), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const test = (m: Machine) => {
     setStatus((s) => ({ ...s, [m.id]: "checking" }));
@@ -284,22 +294,25 @@ function Machines({ machines, onMachines }: { machines: Machine[]; onMachines: (
 
   const portNumber = port.trim() ? Number(port) : undefined;
   const portOk = portNumber === undefined || (Number.isInteger(portNumber) && portNumber > 0 && portNumber <= MAX_PORT);
+  const addMachine = (m: Machine) => {
+    onMachines([...machines, m]);
+    test(m);
+  };
   const add = () => {
     const h = host.trim();
     if (!h || !portOk) return;
-    const m: Machine = { id: newId("m"), name: name.trim() || h, host: h, port: portNumber };
-    onMachines([...machines, m]);
+    addMachine({ id: newId("m"), name: name.trim() || h, host: h, port: portNumber });
     setName("");
     setHost("");
     setPort("");
-    test(m);
   };
+  const fromConfig = hosts.filter((h) => !machines.some((m) => m.host === h.alias));
 
   return (
     <div className="col gap14">
       <p className="dim small">
-        Add the computers you reach with ssh. Sweatshop signs in with your own ssh keys and never asks for or keeps a password. The test checks that it connects and finds Claude Code or Codex there. Running a
-        project on a machine comes in a later update.
+        Add the computers you reach with ssh. If <span className="mono">ssh name</span> works in a terminal, it works here: Sweatshop uses your own ssh config and keys, and never asks for or keeps a
+        password. Then pick the machine in the project menu, and the foreman works there.
       </p>
       {machines.length === 0 && <p className="small dim">No machines yet.</p>}
       {machines.map((m) => {
@@ -326,7 +339,9 @@ function Machines({ machines, onMachines }: { machines: Machine[]; onMachines: (
               <span className="small">
                 {st.reachable ? (
                   <>
-                    <span style={{ color: "#6FD6A8" }}>Connected.</span> Claude Code: {st.claude ?? <span className="dim">not found</span>} · Codex: {st.codex ?? <span className="dim">not found</span>}
+                    <span style={{ color: "#6FD6A8" }}>Connected.</span> Claude Code: {st.claude ?? <span className="dim">not found</span>} · Codex: {st.codex ?? <span className="dim">not found</span>} · git:{" "}
+                    {st.git ?? <span className="err">not found</span>}
+                    {!st.claude && !st.codex && <span className="dim"> Install Claude Code or Codex there and log in once, or the foreman can't start.</span>}
                   </>
                 ) : (
                   <span className="err">Couldn't connect: {st.detail || "no answer"}</span>
@@ -350,6 +365,27 @@ function Machines({ machines, onMachines }: { machines: Machine[]; onMachines: (
           Add
         </button>
       </form>
+      {fromConfig.length > 0 && (
+        <div className="col gap6">
+          <span className="menu-label">From your ssh config</span>
+          {fromConfig.map((h) => (
+            <div key={h.alias} className="row gap10 ssh-host">
+              <span className="col gap2 grow minw0">
+                <span className="mono small">{h.alias}</span>
+                {(h.hostName || h.user) && (
+                  <span className="mono tiny dim ellipsis">
+                    {h.user ? `${h.user}@` : ""}
+                    {h.hostName ?? h.alias}
+                  </span>
+                )}
+              </span>
+              <button type="button" className="btn-quiet small-btn" onClick={() => addMachine({ id: newId("m"), name: h.alias, host: h.alias })}>
+                Add
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

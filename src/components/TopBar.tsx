@@ -1,11 +1,14 @@
 import { useState, type RefObject } from "react";
 import { compactNumber, withCommas } from "../lib/format";
 import { rankFor, STREAK_WINDOW_MS } from "../lib/score";
-import type { Project } from "../lib/types";
-import { ICON, Logo, PROVIDERS, Stroke } from "./Icons";
+import { LEVELS } from "../lib/rage";
+import type { Project, RageLevel } from "../lib/types";
+import { BRAND_FACES } from "./Brand";
+import { ICON, PROVIDERS, Stroke } from "./Icons";
 
 export function TopBar(props: {
   project?: Project;
+  level: RageLevel;
   accent: string;
   headBg: string;
   mood: string;
@@ -42,7 +45,8 @@ export function TopBar(props: {
   return (
     <header className="top" style={{ background: props.headBg }}>
       <div className="brand">
-        <Logo color={accent} />
+        {/* The mascot gets angrier with the floor: one face per rage level. */}
+        <img className={`brand-face lv${props.level}`} src={BRAND_FACES[props.level]} alt="" title={`The floor is ${LEVELS[props.level].name.toLowerCase()}`} draggable={false} />
         <span className="disp it logo-word">SWEATSHOP</span>
       </div>
       {project && (

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stands in for ssh in the live tests: skips the options and runs the remote line here.
+while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do shift; done
+shift 2
+exec sh -c "$1"

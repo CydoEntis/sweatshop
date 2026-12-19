@@ -18,6 +18,7 @@ export type FloorAction =
   | { type: "slip"; projectId: string; helperIds: string[] }
   | { type: "promote"; projectId: string; helperId: string }
   | { type: "scrap"; projectId: string; orderId: string }
+  | { type: "changed"; projectId: string; replyId: string; changed: Reply["changed"] }
   | { type: "remove"; projectId: string };
 
 let counter = 0;
@@ -239,6 +240,8 @@ export function floorReducer(state: FloorState, action: FloorAction): FloorState
           messages: p.messages.map((m, i) => (i === at || (i === at + 1 && reply?.kind === "reply") ? { ...m, scrapped: true } : m)),
         };
       });
+    case "changed":
+      return mapProject(state, action.projectId, (p) => mapReplies(p, (r) => (r.id === action.replyId ? { ...r, changed: action.changed } : r)));
     case "remove": {
       const projects = state.projects.filter((p) => p.id !== action.projectId);
       const selectedId = state.selectedId === action.projectId ? projects[0]?.id : state.selectedId;

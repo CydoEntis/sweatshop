@@ -1,5 +1,5 @@
 import { withCommas } from "../lib/format";
-import { Flame, Logo } from "./Icons";
+import { MASCOT } from "./Brand";
 import type { Bonus } from "../lib/score";
 
 export type Shout = { n: number; text: string; color: string; boxed: boolean; size?: number };
@@ -62,12 +62,7 @@ export function EmptyFloor({ onNew, onChat }: { onNew: () => void; onChat: () =>
   const mac = navigator.platform.toLowerCase().includes("mac");
   return (
     <div className="empty">
-      <span className="empty-mark">
-        <Logo color="#2A241E" base="#332C25" smoke="#3A322A" size={52} />
-        <span className="empty-flame">
-          <Flame color="#FF3D1F" size={18} />
-        </span>
-      </span>
+      <img className="empty-mark" src={MASCOT} alt="" draggable={false} />
       <h1 className="disp it">
         How do you want to <span className="rage-word">rage</span> today?
       </h1>

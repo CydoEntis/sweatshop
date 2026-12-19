@@ -114,6 +114,8 @@ export type Reply = {
   scrapped?: boolean;
   /** The order behind this reply was Sweatshop asking a fired foreman for a handover note. */
   handover?: boolean;
+  /** The files the shift changed, from the repository's top folder. */
+  changed?: { top: string; files: { path: string; gone: boolean }[]; more: boolean };
 };
 
 export type SysLine = { kind: "sys"; id: string; text: string };
@@ -176,6 +178,8 @@ export type Project = {
   draft?: string;
   /** The boss named it themselves, so picking a folder doesn't rename it. */
   renamed?: boolean;
+  /** The computer the project lives on, over ssh; none means this one. */
+  machine?: Machine;
 };
 
 /** How much of the fire, shaking and stamping to show. "off" is the same as reduced motion. */

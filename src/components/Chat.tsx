@@ -127,7 +127,48 @@ function OrderBubble({ m }: { m: Order }) {
   );
 }
 
-function ReplyBlock({ m, project, accent, onOpenHelper }: { m: Reply; project: Project; accent: string; onOpenHelper: (id: string) => void }) {
+/** Files a shift changed. On another machine each one can be copied to this computer. */
+function ChangedFiles({ changed, project, onDownload }: { changed: NonNullable<Reply["changed"]>; project: Project; onDownload: (top: string, path: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const n = changed.files.length;
+  return (
+    <div className="sub-block">
+      <button type="button" className="sub-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className={`chev${open ? " open-r" : ""}`}>
+          <Stroke d={ICON.chevron} size={11} width={3} />
+        </span>
+        <span className="dim">
+          {n}
+          {changed.more ? "+" : ""} file{n === 1 ? "" : "s"} changed
+          {project.machine ? ` on ${project.machine.name}` : ""}
+        </span>
+      </button>
+      {open && (
+        <div className="changed-list">
+          {changed.files.map((f) => (
+            <div key={f.path} className="changed-row">
+              <span className={`mono small ellipsis grow${f.gone ? " gone" : ""}`} title={f.path}>
+                {f.path}
+              </span>
+              {f.gone ? (
+                <span className="tiny dim">deleted</span>
+              ) : (
+                project.machine && (
+                  <button type="button" className="link-btn small" title={`Copy ${f.path} to this computer`} onClick={() => onDownload(changed.top, f.path)}>
+                    Download
+                  </button>
+                )
+              )}
+            </div>
+          ))}
+          {changed.more && <span className="tiny dim">Only the first {n} are listed.</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ReplyBlock({ m, project, accent, onOpenHelper, onDownload }: { m: Reply; project: Project; accent: string; onOpenHelper: (id: string) => void; onDownload: (top: string, path: string) => void }) {
   const [crewOpen, setCrewOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const live = !m.done;
@@ -223,6 +264,7 @@ function ReplyBlock({ m, project, accent, onOpenHelper }: { m: Reply; project: P
             )}
           </div>
         )}
+        {m.changed && m.changed.files.length > 0 && !m.scrapped && <ChangedFiles changed={m.changed} project={project} onDownload={onDownload} />}
       </div>
     </div>
   );
@@ -244,12 +286,14 @@ export const Chat = memo(function Chat({
   shakeClass,
   bottomPad,
   onOpenHelper,
+  onDownload,
 }: {
   project: Project;
   accent: string;
   shakeClass: string;
   bottomPad: number;
   onOpenHelper: (id: string) => void;
+  onDownload: (top: string, path: string) => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -317,7 +361,7 @@ export const Chat = memo(function Chat({
               </div>
             )}
             {m.kind === "order" && <OrderBubble m={m} />}
-            {m.kind === "reply" && <ReplyBlock m={m} project={project} accent={accent} onOpenHelper={onOpenHelper} />}
+            {m.kind === "reply" && <ReplyBlock m={m} project={project} accent={accent} onOpenHelper={onOpenHelper} onDownload={onDownload} />}
           </div>
         ))}
         {project.messages.length === 0 && !project.fresh && <div className="dim centre">Give the foreman an order. They'll hire helpers, split the job, and work in parallel.</div>}

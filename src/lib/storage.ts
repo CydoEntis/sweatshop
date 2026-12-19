@@ -78,6 +78,15 @@ export function rememberFolder(folder: string) {
   write(RECENT_KEY, [folder, ...loadRecent().filter((f) => f !== folder)].slice(0, MAX_RECENT));
 }
 
+const RECENT_FAR_KEY = "sweatshop.recentFar.v1";
+/** Recent folders on each machine, by the machine's id. */
+const loadRecentFar = (): Record<string, string[]> => read<Record<string, string[]>>(RECENT_FAR_KEY) ?? {};
+export const loadRecentOn = (machineId: string): string[] => loadRecentFar()[machineId] ?? [];
+export function rememberFolderOn(machineId: string, folder: string) {
+  const all = loadRecentFar();
+  write(RECENT_FAR_KEY, { ...all, [machineId]: [folder, ...(all[machineId] ?? []).filter((f) => f !== folder)].slice(0, MAX_RECENT) });
+}
+
 /** The folder new clones go in, once the boss has picked one. */
 export const loadCloneInto = (): string | undefined => read<string>(CLONE_INTO_KEY);
 export const saveCloneInto = (folder: string) => write(CLONE_INTO_KEY, folder);

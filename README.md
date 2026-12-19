@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" alt="Sweatshop" width="420"></p>
+
 # Sweatshop
 
 A desktop app for rage prompting. Open a project, yell at its foreman, watch the crew sweat.
@@ -58,6 +60,18 @@ Codex is driven through `codex app-server`, the only Codex interface that report
 helpers a foreman starts; it is marked experimental by OpenAI and may change between Codex
 releases.
 
+## Other machines
+
+Settings → Machines adds a computer you reach with ssh, or one listed in your `~/.ssh/config`.
+If `ssh name` works in a terminal, it works here: Sweatshop uses your own ssh config, keys and
+agent, never asks for or keeps a password, and trusts a new host key the first time (a changed
+key is still refused). The machine needs `sh`, git, and Claude Code or Codex logged in there.
+
+Pick the machine in the project menu to browse its folders or clone a repo onto it. The foreman,
+branches, worktrees and `/scrap` then all run there. Dropped files are copied into the project
+folder (pictures go with the order instead), Ctrl+V pastes a screenshot, and the files an order
+changed can be downloaded from the reply.
+
 ## Run it
 
 Needs Node 24+, pnpm 10, Rust 1.90+, the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
@@ -71,9 +85,18 @@ pnpm desktop:dev      # run from source
 pnpm desktop:build    # installers in src-tauri/target/release/bundle/
 ```
 
+## Icons
+
+The app icon comes from `app-icon.png` (1024×1024). After changing it, run
+`pnpm tauri icon app-icon.png` and delete the `android` and `ios` folders it adds to
+`src-tauri/icons`. The rage faces in the top bar and the start screen's mascot are in
+`src/assets/brand`.
+
 ## Checks
 
 ```sh
 pnpm test && pnpm build
 (cd src-tauri && cargo test && cargo clippy --all-targets -- -D warnings)
+# The ssh scripts, run through a stand-in ssh that runs them here:
+(cd src-tauri && PATH="$PWD/../scripts/fake-ssh-dir:$PATH" cargo test live -- --ignored --skip a_real)
 ```

@@ -2,7 +2,6 @@
 //! which (unlike `codex exec`) reports every helper agent the foreman hires and what each does.
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -13,12 +12,13 @@ use tauri::ipc::Channel;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{ChildStdin, ChildStdout};
 
-use crate::claude::check_folder;
 use crate::events::{
     CrewOutcome, Effort, Finish, MAX_BLOCK_LINES, PermissionMode, WorkEvent, finish, output_tail,
     send, shorten,
 };
 use crate::jobs::Jobs;
+use crate::place::Place;
+use crate::remote::{self, Machine};
 use crate::{images, programs, validate};
 
 const STDERR_TAIL_CHARS: usize = 600;
@@ -49,6 +49,9 @@ pub struct CodexRun {
     /// Pictures to send with the order.
     #[serde(default)]
     images: Vec<String>,
+    /// Another computer to run on, over ssh; None runs here.
+    #[serde(default)]
+    machine: Option<Machine>,
 }
 
 #[tauri::command]
@@ -65,7 +68,7 @@ pub async fn codex_run(
     if let Some(model) = &run.model {
         validate::model(model)?;
     }
-    let folder = check_folder(&run.folder)?;
+    let folder = Place::open(&run.folder, run.machine.clone())?;
     images::check(&run.images)?;
     let mut cancel = jobs.register(&run.job_id)?;
     let outcome = drive(&folder, &run, &on_event, &mut cancel).await;
@@ -245,23 +248,51 @@ fn parse_models(list: &Value) -> Vec<CodexModel> {
         .collect()
 }
 
+/// Where Codex reads each picture: the file here, or a copy sent to the other machine.
+async fn picture_paths(folder: &Place, paths: &[String]) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    for picture in images::check(paths)? {
+        out.push(match folder.machine() {
+            None => picture.path.to_string_lossy().into_owned(),
+            Some(machine) => remote::upload_picture(machine, &picture.path).await?,
+        });
+    }
+    Ok(out)
+}
+
 async fn drive(
-    folder: &Path,
+    folder: &Place,
     run: &CodexRun,
     on_event: &Channel<WorkEvent>,
     cancel: &mut tokio::sync::oneshot::Receiver<()>,
 ) -> Result<Finish, String> {
-    let program =
-        programs::find("codex").ok_or_else(|| programs::not_found("codex", INSTALL_HINT))?;
-    let mut child = programs::command(&program)
-        .current_dir(folder)
-        .arg("app-server")
+    let pictures = picture_paths(folder, &run.images).await?;
+    let (mut cmd, shown) = match folder {
+        Place::Here(dir) => {
+            let program = programs::find("codex")
+                .ok_or_else(|| programs::not_found("codex", INSTALL_HINT))?;
+            let mut cmd = programs::command(&program);
+            cmd.current_dir(dir).arg("app-server");
+            (cmd, program.display().to_string())
+        }
+        Place::There(machine, dir) => (
+            remote::agent(
+                machine,
+                dir,
+                &run.job_id,
+                "codex",
+                &["app-server".to_owned()],
+            )?,
+            format!("ssh {}", machine.host),
+        ),
+    };
+    let mut child = cmd
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
-        .map_err(|e| format!("couldn't start Codex ({}): {e}", program.display()))?;
+        .map_err(|e| format!("couldn't start Codex ({shown}): {e}"))?;
 
     let mut stderr = child.stderr.take().ok_or("codex has no stderr")?;
     let stderr_task = tokio::spawn(async move {
@@ -287,7 +318,7 @@ async fn drive(
         rpc.write(json!({ "jsonrpc": "2.0", "method": "initialized" })).await?;
 
         let mut settings = json!({
-            "cwd": folder.to_string_lossy(),
+            "cwd": folder.shown(),
             "approvalPolicy": "never",
             "sandbox": sandbox(run.permission_mode),
         });
@@ -306,8 +337,8 @@ async fn drive(
         listener.crew.main = Some(thread.clone());
 
         let mut input = vec![json!({ "type": "text", "text": run.prompt, "text_elements": [] })];
-        for picture in images::check(&run.images)? {
-            input.push(json!({ "type": "localImage", "path": picture.path.to_string_lossy() }));
+        for path in &pictures {
+            input.push(json!({ "type": "localImage", "path": path }));
         }
         let mut order = json!({ "threadId": thread, "input": input });
         if let Some(effort) = run.effort {
@@ -347,6 +378,11 @@ async fn drive(
 
     // The app server keeps running after a turn; this run is over, so it goes.
     let _ = child.kill().await;
+    // Closing ssh ends the far side's app server once it reads the end of its input; a
+    // stopped crew may be mid-command, so it is stopped there too.
+    if let (Some(machine), Ok(Finish::Cancelled)) = (folder.machine(), &outcome) {
+        remote::stop_agent(machine, &run.job_id).await;
+    }
     let stderr_text = stderr_task.await.unwrap_or_default();
     outcome.map_err(|e| {
         let tail = programs::tail(stderr_text.trim(), STDERR_TAIL_CHARS);
