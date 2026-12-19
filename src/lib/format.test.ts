@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compactNumber, folderName, homePath, parentFolder, shortPaths } from "./format";
+import { compactNumber, FOLDER_COLORS, folderColor, folderName, homePath, minSec, NO_FOLDER_COLOR, parentFolder, shortAgo, shortPaths } from "./format";
 
 it("shortens big token counts", () => {
   expect(compactNumber(950)).toBe("950");
@@ -35,5 +35,22 @@ describe("parentFolder", () => {
     expect(parentFolder("C:\\dev\\")).toBe("C:\\");
     expect(parentFolder("/home/me/app")).toBe("/home/me");
     expect(parentFolder("/app")).toBe("/");
+  });
+});
+
+describe("folderColor", () => {
+  it("gives a name the same colour every time, and a folderless chat its own", () => {
+    expect(folderColor("autobattler")).toBe(folderColor("autobattler"));
+    expect(FOLDER_COLORS).toContain(folderColor("autobattler"));
+    expect(folderColor("")).toBe(NO_FOLDER_COLOR);
+  });
+});
+
+describe("short times", () => {
+  it("reads like a sidebar", () => {
+    expect(shortAgo(30_000)).toBe("now");
+    expect(shortAgo(5 * 60_000)).toBe("5m");
+    expect(shortAgo(3 * 3_600_000)).toBe("3h");
+    expect(minSec(187_000)).toBe("3:07");
   });
 });

@@ -1,4 +1,5 @@
 import { STATUS_COLOR } from "../lib/crew";
+import { folderColor } from "../lib/format";
 import type { HelperStatus, Provider } from "../lib/types";
 
 export const PROVIDERS: Record<Provider, { label: string; color: string; tint: string; detail: string }> = {
@@ -103,17 +104,14 @@ export const ICON = {
   repo: "M5 4.5A2.5 2.5 0 0 1 7.5 2H19v16H7.5A2.5 2.5 0 0 0 5 20.5zM5 20.5A2.5 2.5 0 0 0 7.5 23H19v-5",
   lock: "M6 11h12v10H6zM8 11V8a4 4 0 0 1 8 0v3",
   download: "M12 3v12M7 10l5 5 5-5M4 20h16",
+  worktree: "M6 7.5v2a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-2M12 11.5v5M12 21.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM18 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
 };
 
-/** Reasoning effort as 1 to 4 flames. */
-export function Flames({ count, color = "#FF9F1C" }: { count: number; color?: string }) {
+/** A filled folder in the project's own colour; an empty name is the grey of a chat with no folder. */
+export function FolderMark({ name, size = 12 }: { name: string; size?: number }) {
   return (
-    <span className="flames" aria-hidden>
-      {Array.from({ length: count }, (_, i) => (
-        <svg key={i} width="9" height="11" viewBox="0 0 24 24">
-          <path d={FLAME} fill={color} />
-        </svg>
-      ))}
-    </span>
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className="flex-none">
+      <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" fill={folderColor(name)} />
+    </svg>
   );
 }

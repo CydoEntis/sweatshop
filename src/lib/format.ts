@@ -12,8 +12,6 @@ export function folderName(path: string | undefined): string {
   return parts.at(-1) ?? path;
 }
 
-
-/** A folder path for a label: the home folder becomes ~, so the part that names the project stays visible. */
 /** The folder a path sits in, on any OS: "C:\\dev\\app" → "C:\\dev". */
 export function parentFolder(path: string): string {
   const trimmed = path.replace(/[\\/]+$/, "");
@@ -24,8 +22,35 @@ export function parentFolder(path: string): string {
   return /^[A-Za-z]:$/.test(trimmed.slice(0, cut)) ? trimmed.slice(0, cut + 1) : trimmed.slice(0, cut);
 }
 
+/** A folder path for a label: the home folder becomes ~, so the part that names the project stays visible. */
 export function homePath(path: string): string {
   return path.replace(/^\/(?:home|Users)\/[^/]+(?=\/|$)/, "~").replace(/^[A-Za-z]:\\Users\\[^\\]+(?=\\|$)/i, "~");
+}
+
+/** Project colours: warm and cool enough apart that two neighbours rarely look alike. */
+export const FOLDER_COLORS = ["#F5A030", "#7FB0FF", "#6FD6A8", "#B9A3F5", "#FF7AA8", "#F5C542", "#5FD3E0"] as const;
+export const NO_FOLDER_COLOR = "#6F665B";
+
+/** A project's colour, the same every time for the same name, so its folder is spotted at a glance. */
+export function folderColor(name: string): string {
+  if (!name) return NO_FOLDER_COLOR;
+  let hash = 7;
+  for (const ch of name) hash = (Math.imul(hash, 31) + (ch.codePointAt(0) ?? 0)) >>> 0;
+  return FOLDER_COLORS[hash % FOLDER_COLORS.length] ?? NO_FOLDER_COLOR;
+}
+
+/** "now", "4m", "2h", "3d": how long ago, as short as a sidebar needs. */
+export function shortAgo(ms: number): string {
+  if (ms < 60_000) return "now";
+  if (ms < 3_600_000) return `${Math.floor(ms / 60_000)}m`;
+  if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)}h`;
+  return `${Math.floor(ms / 86_400_000)}d`;
+}
+
+/** "3:07": minutes and seconds, for how long a shift has run. */
+export function minSec(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
 export const withCommas = (n: number) => Math.round(n).toLocaleString("en-US");

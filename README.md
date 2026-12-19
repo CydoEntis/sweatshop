@@ -14,8 +14,14 @@ A desktop app for rage prompting. Open a project, yell at its foreman, watch the
   a grade once they finish. Click one to read its whole session: what it said, every tool
   call, diffs and command output. Nobody can force a foreman to hire; `/swarm` asks, and the
   app says so when the foreman did it alone.
-- **Model and reasoning** are picked per floor from the chip in the message box. Pictures can
-  be attached to an order.
+- **Agent, model and reasoning** are picked per floor from the chip in the message box: agents
+  down the left, their models in the middle (search, star favourites, Ctrl+1–9), reasoning on
+  the right. Picking the other agent's model switches the foreman over; the chat stays and the
+  new agent gets a recap of it with your next order. Pictures can be attached to an order.
+- **The sidebar** files each session under *Needs you*, *Working* or *Idle*, headed by what you
+  last asked for, with its folder (in the project's own colour), branch or worktree, machine
+  and helpers. Rest the pointer on one for everything about it; Ctrl+K searches. Machines sit
+  at the bottom: click one to show only its projects.
 
 ## Rage
 
@@ -87,10 +93,9 @@ pnpm desktop:build    # installers in src-tauri/target/release/bundle/
 
 ## Icons
 
-The app icon comes from `app-icon.png` (1024×1024). After changing it, run
-`pnpm tauri icon app-icon.png` and delete the `android` and `ios` folders it adds to
-`src-tauri/icons`. The rage faces in the top bar and the start screen's mascot are in
-`src/assets/brand`.
+The angry factory in `app-icon-art.png` is the one drawing used everywhere. To rebuild the
+icons after changing it, run `python3 scripts/make-icons.py app-icon-art.png` (needs Pillow):
+big sizes show the whole factory on its tile, 44 px and smaller close in on its face.
 
 ## Checks
 

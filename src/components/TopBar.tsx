@@ -3,8 +3,8 @@ import { compactNumber, withCommas } from "../lib/format";
 import { rankFor, STREAK_WINDOW_MS } from "../lib/score";
 import { LEVELS } from "../lib/rage";
 import type { Project, RageLevel } from "../lib/types";
-import { BRAND_FACES } from "./Brand";
-import { ICON, PROVIDERS, Stroke } from "./Icons";
+import { MARK } from "./Brand";
+import { ICON, Stroke } from "./Icons";
 
 export function TopBar(props: {
   project?: Project;
@@ -35,18 +35,12 @@ export function TopBar(props: {
   const rank = rankFor(props.score);
   const left = props.streak > 0 && props.streakSince ? Math.max(0, STREAK_WINDOW_MS - (props.now - props.streakSince)) / 1000 : 0;
   const live = props.streak >= 2 && left > 0;
-  const branch =
-    project && !project.noProject && project.isRepo
-      ? project.branch.mode === "stay"
-        ? project.currentBranch
-        : project.branch.branch
-      : undefined;
 
   return (
     <header className="top" style={{ background: props.headBg }}>
       <div className="brand">
-        {/* The mascot gets angrier with the floor: one face per rage level. */}
-        <img className={`brand-face lv${props.level}`} src={BRAND_FACES[props.level]} alt="" title={`The floor is ${LEVELS[props.level].name.toLowerCase()}`} draggable={false} />
+        {/* The same factory as the app icon; it glows and shakes as the floor heats up. */}
+        <img className={`brand-face lv${props.level}`} src={MARK} alt="" title={`The floor is ${LEVELS[props.level].name.toLowerCase()}`} draggable={false} />
         <span className="disp it logo-word">SWEATSHOP</span>
       </div>
       {project && (
@@ -55,14 +49,8 @@ export function TopBar(props: {
             <span className="disp it name ellipsis">{project.name}</span>
             <span className="sub">
               <span className="ellipsis">
-                {project.foreman ? `Foreman ${project.foreman.badge}` : "No foreman"} · {PROVIDERS[project.provider].label}
-                {branch && (
-                  <>
-                    {" · "}
-                    <span className="mono branch">⑂ {branch}</span>
-                  </>
-                )}
-                {project.branch.worktree && !project.fresh && <span className="wt">worktree</span>}
+                {/* The agent, folder and branch sit under the message box; up here it's who and how they feel. */}
+                {project.foreman ? `Foreman ${project.foreman.badge}` : "No foreman"}
                 {project.foreman && (
                   <>
                     {" · "}

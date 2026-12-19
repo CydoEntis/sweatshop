@@ -1,30 +1,59 @@
-import { useRef, useState } from "react";
-import { currentShift, elapsed, STATUS_COLOR, STATUS_WORD } from "../lib/crew";
-import { isBusy, projectLabel } from "../lib/floor";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { errorText, machineCheck } from "../lib/api";
+import { currentShift, elapsed, projectTokens, STATUS_COLOR, STATUS_WORD } from "../lib/crew";
+import { lastOrder, sessionTitle, sideBucket, type SideBucket } from "../lib/floor";
+import { compactNumber, folderName, homePath, minSec, shortAgo } from "../lib/format";
 import { levelForHeat } from "../lib/heat";
-import { homePath, shortPaths } from "../lib/format";
-import { LEVELS } from "../lib/rage";
-import type { Project } from "../lib/types";
-import type { MenuAt } from "./ContextMenu";
-import { AngryFlame, Flame, GreyFlame, Hat, ICON, PROVIDERS, StatusIcon, Stroke } from "./Icons";
+import { isMac, matches, showCombo } from "../lib/keys";
+import { EFFORTS, modelName } from "../lib/models";
 import { helperTag } from "../lib/names";
+import { LEVELS } from "../lib/rage";
+import type { Helper, Machine, Project, Reply } from "../lib/types";
+import type { MenuAt } from "./ContextMenu";
+import { AngryFlame, Flame, FolderMark, ICON, PROVIDERS, StatusIcon, Stroke } from "./Icons";
 
-const ROWS_SHOWN = 5;
-const SOS_AFTER = 10;
 const MAX_NAME = 60;
+/** A card shows this many helper dots; the words beside them count the rest. */
+const DOTS_SHOWN = 5;
+/** An opened card lists this many helpers before "+N more". */
+const ROWS_SHOWN = 5;
+/** The hover card waits this long, and much less when it's already up and the pointer moves to the next card. */
+const HOVER_DELAY_MS = 380;
+const HOVER_MOVE_MS = 60;
+/** The hover card's rough height, so it never runs off the bottom of the window. */
+const HOVER_HEIGHT = 340;
+/** A machine's online check is reused for this long before the sidebar asks again. */
+const CHECK_TTL_MS = 120_000;
 
-type FloorStatus = { word: string; color: string; icon: "flame" | "grey" | "angry" | "done" };
+const SEARCH_KEY = "Mod+K";
+const GROUPS: { id: SideBucket; label: string }[] = [
+  { id: "needs", label: "Needs you" },
+  { id: "working", label: "Working" },
+  { id: "idle", label: "Idle" },
+];
+const MONITOR = "M3 4h18v12H3zM8 20h8M12 16v4";
+const PLUS = "M12 5v14M5 12h14";
+const THIS_PC = "here";
+const OS_NAME = isMac ? "macOS" : typeof navigator !== "undefined" && /Win/.test(navigator.platform) ? "Windows" : "Linux";
+const ONLINE = "#6FD6A8";
 
-function floorStatus(project: Project, heat: number): FloorStatus {
-  if (project.fresh) return { word: "draft", color: "#857B6F", icon: "grey" };
-  const shift = currentShift(project);
-  const rage = LEVELS[levelForHeat(heat)].color;
-  if (isBusy(project)) return { word: "working", color: rage, icon: "flame" };
-  if (shift?.crew.some((h) => h.outcome === "failed" && h.status !== "slipped") || shift?.error)
-    return { word: "needs you", color: "#FF6B57", icon: "angry" };
-  if (shift?.crew.some((h) => h.outcome === "done")) return { word: "done", color: "#6FD6A8", icon: "done" };
-  return { word: "idle", color: "#857B6F", icon: "grey" };
+/** Which machines the sidebar shows: all of them, this one, or one machine's id. */
+type MachineFilter = string;
+type Check = { state: "checking" | "online" | "offline"; detail?: string };
+type Access = { name: string; danger: boolean };
+
+const machineOf = (p: Project) => p.machine?.id ?? THIS_PC;
+const lastReply = (p: Project) => p.messages.findLast((m): m is Reply => m.kind === "reply" && !m.handover);
+const liveCrew = (p: Project) => (currentShift(p)?.crew ?? []).filter((h) => h.status !== "slipped");
+const crewColor = (h: Helper, rage: string) => (h.status === "working" ? rage : STATUS_COLOR[h.status]);
+const crewWord = (h: Helper, now: number) => (h.status === "working" ? elapsed(h, now) : STATUS_WORD[h.status].toLowerCase());
+
+function branchOf(p: Project): string | undefined {
+  if (p.noProject || !p.isRepo) return undefined;
+  return p.branch.mode === "stay" ? p.currentBranch : p.branch.branch || "new branch";
 }
+const inWorktree = (p: Project) => p.branch.worktree && p.branch.mode !== "stay" && !p.noProject;
+const projectFolder = (p: Project) => (p.noProject ? "No project" : folderName(p.root) || "No folder yet");
 
 export function Sidebar({
   projects,
@@ -34,14 +63,17 @@ export function Sidebar({
   justIn,
   onSelect,
   onNew,
+  newKey,
   onOpenHelper,
   renaming,
   onStartRename,
   onRename,
   onMenu,
   machines,
-  onMachines,
+  access,
+  onAddMachine,
   onSettings,
+  onHow,
 }: {
   projects: Project[];
   selectedId?: string;
@@ -50,6 +82,8 @@ export function Sidebar({
   justIn?: string;
   onSelect: (id: string) => void;
   onNew: () => void;
+  /** The new-project shortcut, for the button's tooltip. */
+  newKey: string;
   onOpenHelper: (projectId: string, helperId: string) => void;
   /** The project whose name is being edited in place. */
   renaming?: string;
@@ -57,111 +91,520 @@ export function Sidebar({
   /** Called with "" when the edit is dropped. */
   onRename: (projectId: string, name: string) => void;
   onMenu: (projectId: string, at: MenuAt) => void;
-  machines: number;
-  onMachines: () => void;
+  machines: Machine[];
+  /** What the foreman may do without asking (Settings), for the hover card. */
+  access: Access;
+  onAddMachine: () => void;
   onSettings: () => void;
+  onHow: () => void;
 }) {
-  const [more, setMore] = useState<Record<string, boolean>>({});
+  const [query, setQuery] = useState<string>();
+  const [filter, setFilter] = useState<MachineFilter>("all");
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [allRows, setAllRows] = useState<Record<string, boolean>>({});
+  const [hover, setHover] = useState<{ id: string; top: number; left: number }>();
+  const hoverTimer = useRef<number>(undefined);
+  const searchField = useRef<HTMLInputElement>(null);
+
+  const openSearch = () => {
+    setQuery((q) => q ?? "");
+    requestAnimationFrame(() => searchField.current?.focus());
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!matches(e, SEARCH_KEY)) return;
+      e.preventDefault();
+      setQuery((q) => q ?? "");
+      requestAnimationFrame(() => searchField.current?.focus());
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
+  // A filter for a machine that has since been removed would hide everything.
+  const shownFilter = filter === "all" || filter === THIS_PC || machines.some((m) => m.id === filter) ? filter : "all";
+
+  const q = query?.trim().toLowerCase() ?? "";
+  const visible = projects.filter((p) => {
+    if (shownFilter !== "all" && machineOf(p) !== shownFilter) return false;
+    if (!q) return true;
+    return [sessionTitle(p), projectFolder(p), branchOf(p) ?? "", p.machine?.name ?? ""].some((text) => text.toLowerCase().includes(q));
+  });
+
+  const hoverIn = (id: string, el: HTMLElement) => {
+    window.clearTimeout(hoverTimer.current);
+    hoverTimer.current = window.setTimeout(
+      () => {
+        if (!el.isConnected) return;
+        const r = el.getBoundingClientRect();
+        const side = el.closest(".side")?.getBoundingClientRect();
+        setHover({ id, top: Math.max(56, Math.min(r.top - 4, window.innerHeight - HOVER_HEIGHT)), left: (side?.right ?? r.right) + 8 });
+      },
+      hover ? HOVER_MOVE_MS : HOVER_DELAY_MS,
+    );
+  };
+  const hoverOut = () => {
+    window.clearTimeout(hoverTimer.current);
+    setHover(undefined);
+  };
+  const hovered = hover && !renaming && projects.find((p) => p.id === hover.id);
+
   return (
     <aside className="side" aria-label="Projects">
-      <div className="scrolly side-scroll">
-        <div className="side-head">
-          <h2>Projects</h2>
-          <button type="button" className="plus" aria-label="New project" title="New project" onClick={onNew}>
-            +
-          </button>
-        </div>
-        {projects.length === 0 && <p className="dim small pad">No projects yet.</p>}
-        {projects.map((p) => {
-          const heat = heats[p.id] ?? 0;
-          const rage = LEVELS[levelForHeat(heat)].color;
-          const on = p.id === selectedId;
-          const status = floorStatus(p, heat);
-          const crew = (currentShift(p)?.crew ?? []).filter((h) => h.status !== "slipped");
-          const shown = more[p.id] ? crew : crew.slice(0, ROWS_SHOWN);
-          const sos = (p.foreman?.shouts ?? 0) >= SOS_AFTER;
-          return (
-            <div
-              key={p.id}
-              className={`floor-item${on ? " on" : ""}${p.id === justIn ? " slidein" : ""}${p.fresh ? " draft" : ""}`}
-              style={{ borderLeftColor: on ? rage : "transparent", background: on ? `linear-gradient(90deg, ${rage}14, #0C0A0900 85%)` : undefined }}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                onMenu(p.id, { x: e.clientX, y: e.clientY });
+      <div className="side-top">
+        {query === undefined ? (
+          <>
+            <button type="button" className="side-new" title={`New project (${showCombo(newKey)})`} onClick={onNew}>
+              <Stroke d={PLUS} size={14} width={2.2} />
+              New project
+            </button>
+            <button type="button" className="side-icon" aria-label="Search projects" title={`Search (${showCombo(SEARCH_KEY)})`} onClick={openSearch}>
+              <Stroke d={ICON.search} size={14} width={2.2} />
+            </button>
+          </>
+        ) : (
+          <div className="side-search">
+            <Stroke d={ICON.search} size={13} width={2.2} />
+            <input
+              ref={searchField}
+              aria-label="Search projects"
+              placeholder="Search sessions"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onBlur={() => !query && setQuery(undefined)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.stopPropagation();
+                  setQuery(undefined);
+                }
               }}
-            >
-              {renaming === p.id ? (
-                <RenameField
-                  initial={p.fresh && !p.root && !p.noProject && !p.renamed ? "" : p.name}
-                  onDone={(name) => onRename(p.id, name && name !== p.name ? name : "")}
+            />
+            <button type="button" className="side-icon small" aria-label="Close search" onClick={() => setQuery(undefined)}>
+              <Stroke d="M6 6l12 12M18 6L6 18" size={11} width={2.4} />
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="scrolly side-scroll" onScroll={hoverOut}>
+        {projects.length === 0 && <p className="side-empty">No projects yet.</p>}
+        {projects.length > 0 && visible.length === 0 && <p className="side-empty">No projects match.</p>}
+        {GROUPS.map((g) => {
+          const items = visible.filter((p) => sideBucket(p) === g.id);
+          if (!items.length) return null;
+          return (
+            <section key={g.id} className="side-group" aria-label={g.label}>
+              <h2 className="side-group-head">
+                {g.label}
+                <span className="mono">{items.length}</span>
+              </h2>
+              {items.map((p) => (
+                <ProjectCard
+                  key={p.id}
+                  project={p}
+                  bucket={g.id}
+                  on={p.id === selectedId}
+                  heat={heats[p.id] ?? 0}
+                  now={now}
+                  justIn={p.id === justIn}
+                  open={Boolean(open[p.id])}
+                  allRows={Boolean(allRows[p.id])}
+                  renaming={renaming === p.id}
+                  onSelect={() => onSelect(p.id)}
+                  onToggle={() => setOpen((o) => ({ ...o, [p.id]: !o[p.id] }))}
+                  onAllRows={() => setAllRows((o) => ({ ...o, [p.id]: !o[p.id] }))}
+                  onOpenHelper={(helperId) => onOpenHelper(p.id, helperId)}
+                  onStartRename={() => onStartRename(p.id)}
+                  onRename={(name) => onRename(p.id, name)}
+                  onMenu={(at) => {
+                    hoverOut();
+                    onMenu(p.id, at);
+                  }}
+                  onHoverIn={(el) => hoverIn(p.id, el)}
+                  onHoverOut={hoverOut}
                 />
-              ) : (
-              <button type="button" className="floor-name" aria-current={on} onClick={() => onSelect(p.id)} onDoubleClick={() => onStartRename(p.id)}>
-                <span className="disp it name ellipsis">{projectLabel(p)}</span>
-                <span className="status" title={`Status: ${status.word}`}>
-                  <span style={{ color: status.color }}>{status.word}</span>
-                  {status.icon === "flame" && <Flame color={rage} size={18} />}
-                  {status.icon === "grey" && <GreyFlame size={18} />}
-                  {status.icon === "angry" && <AngryFlame size={18} />}
-                  {status.icon === "done" && <StatusIcon status="done" rage={rage} size={16} />}
-                </span>
-              </button>
-              )}
-              <div className="floor-body">
-                <button type="button" className="card-meta" onClick={() => onSelect(p.id)}>
-                  <span className="foreman-row">
-                    <Hat provider={p.provider} size={18} eyes={false} />
-                    <span className={`strong small nowrap${sos ? " sos" : ""}`} title={sos ? "Tapping on the desk: ...---..." : undefined}>
-                      {p.foreman ? `Foreman ${p.foreman.badge}` : "No foreman"}
-                    </span>
-                    <span className="tiny dim nowrap">{PROVIDERS[p.provider].label}</span>
-                  </span>
-                  <Place project={p} />
-                </button>
-                {p.fresh && <span className="tree small dim draft-line ellipsis">{p.draft?.trim() ? `“${p.draft.trim().split("\n")[0]}”` : "Not sent yet"}</span>}
-                {crew.length > 0 && (
-                  <div className="tree">
-                    {shown.map((h) => (
-                      <button key={h.id} type="button" className="tree-row" title={h.result ?? (h.action ? shortPaths(h.action, p.folder) : h.task)} aria-label={`Helper ${h.badge}: ${h.task}, ${STATUS_WORD[h.status]}`} onClick={() => onOpenHelper(p.id, h.id)}>
-                        <span className="ico14">
-                          <StatusIcon status={h.status} rage={rage} size={14} />
-                        </span>
-                        <span className="tiny dim nowrap">{helperTag(h.badge)}</span>
-                        <span className="ellipsis grow">{h.task}</span>
-                        <span className="mono tiny" style={{ color: STATUS_COLOR[h.status] }}>
-                          {h.status === "working" ? elapsed(h, now) : STATUS_WORD[h.status]}
-                        </span>
-                      </button>
-                    ))}
-                    {crew.length > ROWS_SHOWN && (
-                      <button type="button" className="link small" onClick={() => setMore({ ...more, [p.id]: !more[p.id] })}>
-                        {more[p.id] ? "Show fewer" : `+${crew.length - ROWS_SHOWN} more`}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
+              ))}
+            </section>
           );
         })}
       </div>
-      <div className="side-foot">
-        <button type="button" className="side-btn grow" title="Machines you reach with ssh" onClick={onMachines}>
-          <Stroke d={ICON.server} size={15} />
-          <span>Machines</span>
-          {machines > 0 ? <span className="tiny dim">{machines}</span> : <span className="tiny dim">add one</span>}
-        </button>
-        <button type="button" className="side-btn icon" aria-label="Settings" title="Settings" onClick={onSettings}>
-          <Stroke d={ICON.gear} size={16} />
-        </button>
-      </div>
+
+      <SideFoot projects={projects} machines={machines} filter={shownFilter} onFilter={setFilter} onAddMachine={onAddMachine} onSettings={onSettings} onHow={onHow} />
+
+      {hovered && hover && <HoverCard project={hovered} heat={heats[hovered.id] ?? 0} now={now} access={access} top={hover.top} left={hover.left} />}
     </aside>
   );
 }
 
-/** Edits a project's name in place: Enter or leaving the field keeps it, Escape drops it. */
-function RenameField({ initial, onDone }: { initial: string; onDone: (name: string) => void }) {
+function ProjectCard({
+  project: p,
+  bucket,
+  on,
+  heat,
+  now,
+  justIn,
+  open,
+  allRows,
+  renaming,
+  onSelect,
+  onToggle,
+  onAllRows,
+  onOpenHelper,
+  onStartRename,
+  onRename,
+  onMenu,
+  onHoverIn,
+  onHoverOut,
+}: {
+  project: Project;
+  bucket: SideBucket;
+  on: boolean;
+  heat: number;
+  now: number;
+  justIn: boolean;
+  open: boolean;
+  allRows: boolean;
+  renaming: boolean;
+  onSelect: () => void;
+  onToggle: () => void;
+  onAllRows: () => void;
+  onOpenHelper: (helperId: string) => void;
+  onStartRename: () => void;
+  onRename: (name: string) => void;
+  onMenu: (at: MenuAt) => void;
+  onHoverIn: (el: HTMLElement) => void;
+  onHoverOut: () => void;
+}) {
+  const rage = LEVELS[levelForHeat(heat)].color;
+  const crew = liveCrew(p);
+  const working = crew.filter((h) => h.status === "working").length;
+  const failed = crew.filter((h) => h.status === "failed").length;
+  const branch = branchOf(p);
+  const wt = inWorktree(p);
+  const expanded = open && crew.length > 0;
+  const rows = allRows ? crew : crew.slice(0, ROWS_SHOWN);
+
+  return (
+    <div
+      className={`side-card${on ? " on" : ""}${bucket === "idle" && !on ? " idle" : ""}${justIn ? " slidein" : ""}`}
+      onMouseEnter={(e) => onHoverIn(e.currentTarget)}
+      onMouseLeave={onHoverOut}
+      // Clicking means the boss is busy with the card itself; the hover card waits until they point at it again.
+      onMouseDown={onHoverOut}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onMenu({ x: e.clientX, y: e.clientY });
+      }}
+    >
+      {renaming ? (
+        <RenameField initial={p.renamed ? p.name : ""} placeholder={sessionTitle(p)} onDone={(name) => onRename(name && name !== p.name ? name : "")} />
+      ) : (
+        <button type="button" className="sc-head" aria-current={on} onClick={onSelect} onDoubleClick={onStartRename}>
+          <span className={`sc-title${p.fresh ? " draft" : ""}`}>{sessionTitle(p)}</span>
+          <CardStatus project={p} bucket={bucket} rage={rage} now={now} />
+        </button>
+      )}
+      <button type="button" className="sc-meta" aria-expanded={crew.length ? expanded : undefined} title={crew.length ? (expanded ? "Hide the helpers" : "Show the helpers") : undefined} onClick={crew.length ? onToggle : onSelect}>
+        <span className="sc-where">
+          <FolderMark name={p.noProject ? "" : folderName(p.root)} />
+          <span className="sc-folder">{projectFolder(p)}</span>
+          {branch && (
+            <span className={`sc-branch${wt ? " wt" : ""}`} title={wt ? `Worktree on ${branch}` : `Branch ${branch}`}>
+              <Stroke d={wt ? ICON.worktree : ICON.branch} size={11} width={2.2} />
+              <span className="ellipsis mono">{branch}</span>
+            </span>
+          )}
+          {p.machine && <span className="sc-machine">@{p.machine.name}</span>}
+        </span>
+        {crew.length > 0 && (
+          <span className="sc-crew">
+            <span className="sc-dots" aria-hidden>
+              {crew.slice(0, DOTS_SHOWN).map((h) => (
+                <span key={h.id} className={h.status === "working" ? "live" : ""} style={{ background: crewColor(h, rage), color: crewColor(h, rage) }} />
+              ))}
+            </span>
+            <span className={!working && failed ? "bad" : ""}>{working ? `${working} working` : failed ? `${failed} failed` : `${crew.length} done`}</span>
+          </span>
+        )}
+      </button>
+      {expanded && (
+        <div className="sc-rows msgin">
+          {rows.map((h) => (
+            <button
+              key={h.id}
+              type="button"
+              className="sc-row"
+              title={`${helperTag(h.badge)}: ${h.action ?? h.task}`}
+              aria-label={`Helper ${h.badge}: ${h.task}, ${STATUS_WORD[h.status]}. Open their session`}
+              onClick={() => onOpenHelper(h.id)}
+            >
+              <StatusIcon status={h.status} rage={rage} size={13} />
+              <span className="ellipsis grow">{h.task}</span>
+              <span className="mono" style={{ color: crewColor(h, rage) }}>
+                {crewWord(h, now)}
+              </span>
+            </button>
+          ))}
+          {crew.length > ROWS_SHOWN && (
+            <button type="button" className="sc-more" onClick={onAllRows}>
+              {allRows ? "Show less" : `+${crew.length - ROWS_SHOWN} more`}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CardStatus({ project: p, bucket, rage, now }: { project: Project; bucket: SideBucket; rage: string; now: number }) {
+  if (p.fresh) return <span className="sc-status quiet">draft</span>;
+  const reply = lastReply(p);
+  if (bucket === "working") {
+    return (
+      <span className="sc-status" style={{ color: rage }}>
+        <Flame color={rage} size={12} />
+        {reply?.startedAt !== undefined && <span className="mono">{minSec(now - reply.startedAt)}</span>}
+      </span>
+    );
+  }
+  if (bucket === "needs") {
+    return (
+      <span className="sc-status needs">
+        <AngryFlame size={12} />
+        Needs you
+      </span>
+    );
+  }
+  if (!reply?.done) return null;
+  return (
+    <span className="sc-status quiet">
+      <StatusIcon status="done" rage={rage} size={12} />
+      {reply.endedAt !== undefined && <span className="mono">{shortAgo(now - reply.endedAt)}</span>}
+    </span>
+  );
+}
+
+/** Everything about a project at a glance, while the pointer rests on its card. */
+function HoverCard({ project: p, heat, now, access, top, left }: { project: Project; heat: number; now: number; access: Access; top: number; left: number }) {
+  const rage = LEVELS[levelForHeat(heat)].color;
+  const bucket = sideBucket(p);
+  const crew = liveCrew(p);
+  const working = crew.filter((h) => h.status === "working").length;
+  const failed = crew.filter((h) => h.status === "failed").length;
+  const reply = lastReply(p);
+  const orders = p.messages.filter((m) => m.kind === "order").length;
+  const last = lastOrder(p)?.words.trim().split("\n")[0];
+  const branch = branchOf(p);
+  const effort = EFFORTS.find((e) => e.id === p.effort)?.name ?? "default reasoning";
+  const status = p.fresh
+    ? { text: "Draft", color: "#857B6F" }
+    : bucket === "working"
+      ? { text: working ? `${working} helper${working === 1 ? "" : "s"} working` : "Foreman thinking", color: rage }
+      : bucket === "needs"
+        ? { text: failed ? `Needs you · ${failed} failed` : "Needs you · it hit an error", color: "#FF3D3D" }
+        : reply?.done
+          ? { text: "Done", color: ONLINE }
+          : { text: "Idle", color: "#5A4F43" };
+  const when =
+    bucket === "working" && reply?.startedAt !== undefined
+      ? `running ${minSec(now - reply.startedAt)}`
+      : reply?.endedAt !== undefined
+        ? now - reply.endedAt < 60_000
+          ? "just now"
+          : `${shortAgo(now - reply.endedAt)} ago`
+        : "";
+  const rows: { key: string; value: ReactNode; mono?: boolean }[] = [
+    { key: "Project", value: projectFolder(p) },
+    { key: "Folder", value: p.noProject ? "—" : p.root ? (p.machine ? p.root : homePath(p.root)) : "not picked yet", mono: true },
+    { key: "Branch", value: branch ? `${branch} · ${inWorktree(p) ? "worktree" : "checkout"}` : "—", mono: true },
+    { key: "Machine", value: p.machine ? `${p.machine.name} (${p.machine.host})` : "This PC" },
+    {
+      key: "Foreman",
+      value: <span style={{ color: PROVIDERS[p.provider].color }}>{[p.foreman?.badge, PROVIDERS[p.provider].label, modelName(p), effort].filter(Boolean).join(" · ")}</span>,
+    },
+    { key: "Access", value: <span className={access.danger ? "err" : ""}>{access.name}</span> },
+    { key: "Orders", value: orders ? `${orders}${last ? ` · last “${last}”` : ""}` : "none yet" },
+    { key: "Tokens", value: compactNumber(projectTokens(p).total), mono: true },
+  ];
+  return (
+    <div className="hover-card pop" role="tooltip" style={{ top, left }}>
+      <div className="hc-head">
+        <div className="hc-line">
+          <span className="hc-dot" style={{ background: status.color, boxShadow: `0 0 6px ${status.color}` }} />
+          <span className="hc-status" style={{ color: status.color }}>
+            {status.text}
+          </span>
+          <span className="grow" />
+          <span className="mono hc-when">{when}</span>
+        </div>
+        <div className="hc-title">{sessionTitle(p)}</div>
+      </div>
+      <div className="hc-rows">
+        {rows.map((r) => (
+          <div key={r.key} className="hc-row">
+            <span className="hc-key">{r.key}</span>
+            <span className={r.mono ? "mono" : ""}>{r.value}</span>
+          </div>
+        ))}
+      </div>
+      {crew.length > 0 && (
+        <div className="hc-crew">
+          <span className="hc-crew-head">Helpers · {crew.length}</span>
+          {crew.slice(0, ROWS_SHOWN).map((h) => (
+            <div key={h.id} className="hc-helper">
+              <span className="hc-dot small" style={{ background: crewColor(h, rage) }} />
+              <span className="ellipsis grow">{h.task}</span>
+              <span className="mono" style={{ color: crewColor(h, rage) }}>
+                {crewWord(h, now)}
+              </span>
+            </div>
+          ))}
+          {crew.length > ROWS_SHOWN && <span className="hc-when">+{crew.length - ROWS_SHOWN} more</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Machines (this PC and the ssh ones, each a filter for the list above), then Settings and How it works. */
+function SideFoot({
+  projects,
+  machines,
+  filter,
+  onFilter,
+  onAddMachine,
+  onSettings,
+  onHow,
+}: {
+  projects: Project[];
+  machines: Machine[];
+  filter: MachineFilter;
+  onFilter: (f: MachineFilter) => void;
+  onAddMachine: () => void;
+  onSettings: () => void;
+  onHow: () => void;
+}) {
+  const [open, setOpen] = useState(true);
+  const checks = useMachineChecks(open ? machines : []);
+  const count = (id: string) => projects.filter((p) => machineOf(p) === id).length;
+  const projectsText = (n: number) => `${n} project${n === 1 ? "" : "s"}`;
+  const pick = (id: string) => onFilter(filter === id ? "all" : id);
+  const showing = filter === "all" ? "" : filter === THIS_PC ? "This PC" : machines.find((m) => m.id === filter)?.name;
+
+  return (
+    <div className="side-foot">
+      <div className="side-mach-bar">
+        <button type="button" className="side-mach-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <span className="chev" style={{ transform: open ? "rotate(90deg)" : "none" }}>
+            <Stroke d={ICON.chevron} size={9} width={3.2} />
+          </span>
+          Machines
+          {showing && <span className="side-filter">Showing {showing}</span>}
+        </button>
+        <button type="button" className="side-icon" aria-label="Add a machine" title="Add a machine you reach with ssh" onClick={onAddMachine}>
+          <Stroke d={PLUS} size={13} width={2.2} />
+        </button>
+      </div>
+      {open && (
+        <div className="side-machines msgin">
+          <MachineRow name="This PC" detail={`${OS_NAME} · ${projectsText(count(THIS_PC))}`} kind="Local" icon={MONITOR} dot={ONLINE} on={filter === THIS_PC} onClick={() => pick(THIS_PC)} />
+          {machines.map((m) => {
+            const c = checks[m.id];
+            const dot = c?.state === "online" ? ONLINE : c?.state === "offline" ? "#FF6B57" : c?.state === "checking" ? "#F5C542" : "#5A4F43";
+            const state = c?.state === "offline" ? "Offline" : c?.state === "checking" ? "Checking…" : m.host;
+            return (
+              <MachineRow
+                key={m.id}
+                name={m.name}
+                detail={`${state} · ${projectsText(count(m.id))}`}
+                tip={c?.state === "offline" && c.detail ? `${m.host}: ${c.detail}` : undefined}
+                kind="SSH"
+                icon={ICON.server}
+                dot={dot}
+                faded={c?.state === "offline"}
+                on={filter === m.id}
+                onClick={() => pick(m.id)}
+              />
+            );
+          })}
+        </div>
+      )}
+      <div className="side-bottom">
+        <button type="button" className="side-settings" onClick={onSettings}>
+          <Stroke d={ICON.gear} size={15} />
+          Settings
+        </button>
+        <button type="button" className="side-icon how" aria-label="How it works" title="How it works" onClick={onHow}>
+          ?
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function MachineRow({
+  name,
+  detail,
+  tip,
+  kind,
+  icon,
+  dot,
+  faded,
+  on,
+  onClick,
+}: {
+  name: string;
+  detail: string;
+  tip?: string;
+  kind: string;
+  icon: string;
+  dot: string;
+  faded?: boolean;
+  on: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" className={`side-machine${on ? " on" : ""}${faded ? " faded" : ""}`} aria-pressed={on} title={tip ?? (on ? "Show every machine's projects" : `Show only projects on ${name}`)} onClick={onClick}>
+      <span className="sm-icon">
+        <Stroke d={icon} size={14} />
+        <span className="sm-dot" style={{ background: dot, boxShadow: dot === ONLINE ? `0 0 6px ${dot}` : "none" }} />
+      </span>
+      <span className="sm-text">
+        <span className="sm-name">{name}</span>
+        <span className="sm-detail">{detail}</span>
+      </span>
+      <span className="mono sm-kind">{kind}</span>
+    </button>
+  );
+}
+
+/** Asks each ssh machine whether it answers when the list opens, and again once the answer is a couple of minutes old. */
+function useMachineChecks(machines: Machine[]): Record<string, Check> {
+  const [checks, setChecks] = useState<Record<string, Check>>({});
+  const asked = useRef<Record<string, number>>({});
+  const list = useRef(machines);
+  list.current = machines;
+  // The machines' addresses, not the array's identity, decide when to ask.
+  const addresses = machines.map((m) => `${m.id}@${m.host}:${m.port ?? ""}`).join(",");
+  useEffect(() => {
+    const now = Date.now();
+    for (const m of list.current) {
+      const key = `${m.id}@${m.host}:${m.port ?? ""}`;
+      if (now - (asked.current[key] ?? 0) < CHECK_TTL_MS) continue;
+      asked.current[key] = now;
+      setChecks((c) => ({ ...c, [m.id]: { state: "checking" } }));
+      machineCheck(m.host, m.port).then(
+        (s) => setChecks((c) => ({ ...c, [m.id]: { state: s.reachable ? "online" : "offline", detail: s.detail ?? undefined } })),
+        (e: unknown) => setChecks((c) => ({ ...c, [m.id]: { state: "offline", detail: errorText(e) } })),
+      );
+    }
+  }, [addresses]);
+  return checks;
+}
+
+/** Edits a session's name in place: Enter or leaving the field keeps it, Escape drops it. */
+function RenameField({ initial, placeholder, onDone }: { initial: string; placeholder: string; onDone: (name: string) => void }) {
   const [name, setName] = useState(initial);
   const done = useRef(false);
   const finish = (value: string) => {
@@ -171,9 +614,9 @@ function RenameField({ initial, onDone }: { initial: string; onDone: (name: stri
   };
   return (
     <input
-      className="rename-field disp it"
-      aria-label="Project name"
-      placeholder="Name this project"
+      className="rename-field"
+      aria-label="Session name"
+      placeholder={placeholder}
       autoFocus
       value={name}
       maxLength={MAX_NAME}
@@ -188,32 +631,5 @@ function RenameField({ initial, onDone }: { initial: string; onDone: (name: stri
         }
       }}
     />
-  );
-}
-
-/** Where the project runs: its folder (or no folder), branch, and whether it is a worktree. */
-function Place({ project }: { project: Project }) {
-  if (project.noProject) return <span className="place tiny dim">No project · just chat</span>;
-  if (!project.root) return <span className="place tiny dim">No folder picked yet</span>;
-  const branch = project.isRepo ? (project.branch.mode === "stay" ? project.currentBranch : project.branch.branch || "new branch") : undefined;
-  return (
-    <span className="place tiny dim">
-      {project.machine && (
-        <span className="row gap4 nowrap machine-name" title={`On ${project.machine.host}, over ssh`}>
-          <Stroke d={ICON.server} size={10} />
-          {project.machine.name}
-        </span>
-      )}
-      <span className="mono ellipsis" title={project.root}>
-        {project.machine ? project.root : homePath(project.root)}
-      </span>
-      {branch && (
-        <span className="row gap4 mono nowrap">
-          <Stroke d={ICON.branch} size={10} />
-          <span className="ellipsis">{branch}</span>
-          {project.branch.worktree && project.branch.mode !== "stay" && <span className="tag">worktree</span>}
-        </span>
-      )}
-    </span>
   );
 }

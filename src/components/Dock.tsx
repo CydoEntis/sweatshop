@@ -89,7 +89,10 @@ export function Dock({
   onOpen: (id: string) => void;
   onSlipFinished: () => void;
 }) {
-  const [open, setOpen] = useState(true);
+  // Open while the crew works; once the shift is over it folds to one line unless the boss opens it.
+  const [choice, setChoice] = useState<boolean>();
+  const open = choice ?? !shift.done;
+  const setOpen = (next: boolean) => setChoice(next);
   const crew = shift.crew.filter((h) => h.status !== "slipped");
   const count = (s: Helper["status"]) => crew.filter((h) => h.status === s).length;
   const summary = [
@@ -112,9 +115,10 @@ export function Dock({
   return (
     <div className="dock" role="region" aria-label="Helpers">
       <button type="button" className="dock-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span className="disp it">Foreman {foreman}'s helpers</span>
-        <span className="dim ellipsis">{summary}</span>
-        {shift.asked && <span className="tag">asked for {shift.asked}</span>}
+        <span className="strong">Helpers</span>
+        <span className="dim ellipsis" title={`Foreman ${foreman}'s crew`}>
+          {summary}
+        </span>
         {warned && <span className="tag warn">LAST WARNING</span>}
         <span className="grow" />
         <svg width="80" height="20" viewBox="0 0 80 20" aria-hidden>
@@ -130,7 +134,7 @@ export function Dock({
       <div className="dock-bar">
         <span style={{ width: `${doneShare * 100}%`, background: `linear-gradient(90deg, #F5C542, ${rage})`, boxShadow: `0 0 8px ${rage}` }} />
       </div>
-      <div className="dock-list" style={{ maxHeight: open ? 230 : 0 }}>
+      <div className="dock-list" style={{ maxHeight: open ? 176 : 0 }}>
         <div className="scrolly dock-scroll">
           {crew.map((h) => (
             <HelperRow key={h.id} h={h} folder={folder} rage={rage} now={now} depts={depts} reporting={reporting} onOpen={onOpen} />

@@ -70,6 +70,10 @@ export function buildPrompt(words: string, added: readonly string[]): string {
 export const HANDOVER_PROMPT =
   "You're being replaced. Before you clear your desk, write a short handover note for the next foreman: what the job is, what's done, what's left, and anything that will bite them. Bullet points. Don't hire anyone for this.";
 
+/** Goes ahead of the first order to an agent that took over the chat from another kind of agent. */
+export const withRecap = (recap: string, order: string) =>
+  `You're taking over this chat from another coding agent. Here's the conversation so far, oldest first:\n\n${recap}\n\n---\n\n${order}`;
+
 /** Goes ahead of a new foreman's first order. */
 export const withHandover = (note: string, order: string) =>
   `Handover note from the foreman you replaced:\n\n${note}\n\n---\n\n${order}`;

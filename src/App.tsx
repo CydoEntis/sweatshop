@@ -5,23 +5,23 @@ import { Chat } from "./components/Chat";
 import { Composer, type Outgoing } from "./components/Composer";
 import { ContextMenu, type MenuAt, type MenuEntry } from "./components/ContextMenu";
 import { Confirm, HowDialog, TokensDialog } from "./components/Dialogs";
-import { SettingsDialog, type SettingsTab } from "./components/Settings";
+import { PERMISSIONS, SettingsDialog, type SettingsTab } from "./components/Settings";
 import { FloorDrawer } from "./components/FloorDrawer";
 import { HelperSession } from "./components/HelperSession";
 import { PROVIDERS } from "./components/Icons";
 import { BannerWord, BonusPops, EmptyFloor, POP_STAGGER_MS, ShoutWord, type Banner, type Pops, type Shout } from "./components/Overlays";
-import { EFFORTS, modelLabel, modelName } from "./components/Pickers";
+import { EFFORTS, modelLabel, modelName } from "./lib/models";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
 import { downloadFile, errorText, gitChanged, gitCheckpoint, gitClone, gitInfo, gitPrepare, gitScrap, remoteOf, runForeman, scratchDir, sendFiles, stopJob } from "./lib/api";
 import { burnRate, canSlip, currentShift, findHelper, projectTokens } from "./lib/crew";
 import { foremanName, helperTag } from "./lib/names";
-import { card, floorReducer, freshProject, isBlankDraft, isBusy, lastOrder, newId, projectLabel, restore, runningReply, shiftCount, sys } from "./lib/floor";
+import { card, floorReducer, freshProject, isBlankDraft, isBusy, lastOrder, newId, projectLabel, recapOf, restore, runningReply, shiftCount, sys } from "./lib/floor";
 import { clock, folderName, parentFolder } from "./lib/format";
 import { Fx, LOW_EFFECTS, prefersReducedMotion, RUSH_PER_KEY, rushNow } from "./lib/fx";
 import { matches } from "./lib/keys";
 import { cool, FIRE_HEAT, heatAfterOrder, keyHeat, levelForHeat, MAX_HEAT, messageLevel, messagePoints, readMessage, sendHeat, TICK_MS, VENT_AFTER_MS, VENT_TO } from "./lib/heat";
-import { addedLines, buildPrompt, HANDOVER_PROMPT, LEVELS, MAX_SWARM, withHandover } from "./lib/rage";
+import { addedLines, buildPrompt, HANDOVER_PROMPT, LEVELS, MAX_SWARM, withHandover, withRecap } from "./lib/rage";
 import { multiplier, nextStreak, orderBonuses, POINTS, STREAK_FROM, STREAK_WINDOW_MS, type Bonus } from "./lib/score";
 import { SKILLS, type SkillId } from "./lib/skills";
 import { play, type Sound } from "./lib/sound";
@@ -398,6 +398,29 @@ export default function App() {
     [patch],
   );
 
+  /**
+   * A model from the foreman's own agent just changes the model. One from the other agent switches
+   * the foreman over: the chat stays, and since the new agent can't see the old one's memory, it
+   * gets Sweatshop's recap of the chat with the next order.
+   */
+  const switchAgent = useCallback(
+    (projectId: string, provider: Provider, model: string) => {
+      const p = latest(projectId);
+      if (!p) return;
+      if (provider === p.provider || p.fresh || !p.foreman) return patch(projectId, { provider, model });
+      if (isBusy(p)) return;
+      const recap = recapOf(p.messages);
+      patch(projectId, { provider, model });
+      dispatch({ type: "foreman", projectId, foreman: { ...p.foreman, sessionId: undefined, handover: recap || undefined, handoverPending: Boolean(recap), recap: true } });
+      const name = modelName({ ...p, provider, model });
+      dispatch({
+        type: "say",
+        projectId,
+        message: sys(`Foreman ${p.foreman.badge} switched to ${PROVIDERS[provider].label} · ${name}.${recap ? " They get a recap of this chat with your next order." : ""}`),
+      });
+    },
+    [patch, latest],
+  );
 
   const closeProject = useCallback(
     async (projectId: string) => {
@@ -641,7 +664,7 @@ export default function App() {
       const sent = buildPrompt(words, added);
       let prompt = sent;
       if (foreman.handoverPending && foreman.handover) {
-        prompt = withHandover(foreman.handover, sent);
+        prompt = foreman.recap ? withRecap(foreman.handover, sent) : withHandover(foreman.handover, sent);
         dispatch({ type: "foreman", projectId: p.id, foreman: { ...foreman, handoverPending: false } });
       }
       // A snapshot of the folder before the order, so /scrap can put it back.
@@ -672,6 +695,7 @@ export default function App() {
         asked: mods.swarm >= 2 ? mods.swarm : undefined,
         shift: shiftCount(p) + 1,
         title: words.slice(0, 40),
+        startedAt: Date.now(),
       };
       dispatch({ type: "order", projectId: p.id, order, reply });
       setStats((x) => ({ ...x, streak, bestStreak: Math.max(x.bestStreak, streak), lastReplyAt: 0 }));
@@ -1087,14 +1111,20 @@ export default function App() {
             justIn={justIn}
             onSelect={(projectId) => dispatch({ type: "select", projectId })}
             onNew={newProject}
+            newKey={settings.keys.newProject}
             onOpenHelper={openHelper}
             renaming={renaming}
             onStartRename={setRenaming}
             onRename={rename}
             onMenu={(projectId, at) => setMenu({ projectId, at, where: "side" })}
-            machines={settings.machines.length}
-            onMachines={() => openSettings("machines")}
+            machines={settings.machines}
+            access={{
+              name: PERMISSIONS.find((o) => o.id === settings.permissionMode)?.name ?? settings.permissionMode,
+              danger: settings.permissionMode === "bypassPermissions",
+            }}
+            onAddMachine={() => openSettings("machines")}
             onSettings={() => openSettings("general")}
+            onHow={() => setModal("how")}
           />
           <main
             className="main"
@@ -1148,7 +1178,7 @@ export default function App() {
                     onDropFiles={(paths) => dropFiles(selected.id, paths)}
                     onCloneInto={() => void pickCloneInto()}
                     onNoProject={() => patch(selected.id, { noProject: true, root: "", machine: undefined, ...(selected.renamed ? {} : { name: "scratch chat" }), isRepo: false, branches: [], currentBranch: undefined })}
-                    onProvider={(provider: Provider) => patch(selected.id, { provider, model: "", effort: undefined })}
+                    onAgent={(provider: Provider, model: string) => switchAgent(selected.id, provider, model)}
                     onBranch={(plan: BranchPlan) => patch(selected.id, { branch: plan })}
                     onToast={showToast}
                     sendKey={settings.keys.send}

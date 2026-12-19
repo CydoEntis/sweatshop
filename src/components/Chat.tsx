@@ -5,7 +5,7 @@ import { folderName, shortPaths, withCommas } from "../lib/format";
 import { LEVELS } from "../lib/rage";
 import { department } from "../lib/skills";
 import type { Order, Project, Reply } from "../lib/types";
-import { Hat, ICON, StatusIcon, Stroke } from "./Icons";
+import { PROVIDERS, StatusIcon } from "./Icons";
 import { helperTag } from "../lib/names";
 
 /** A piece of a reply: plain text, inline code, bold, or a fenced code block. */
@@ -83,16 +83,17 @@ function OrderBubble({ m }: { m: Order }) {
   const [open, setOpen] = useState(false);
   const L = LEVELS[m.level];
   const swarm = m.mods.max ? 16 : m.mods.swarm;
-  const meta = [
-    `${L.name} order`,
+  // The full story stays a hover away; the line itself is just the heat and the points.
+  const detail = [
     m.model,
-    `+${withCommas(m.points)} pts`,
     m.mult > 1 && `×${m.mult} streak`,
     m.mods.mega && "mega cook",
     swarm >= 2 && `asked for ${swarm} helpers`,
     m.mods.cook && "unsupervised",
     m.mods.overtime && "overtime",
-  ].filter(Boolean);
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <div className="order">
       <div className="bubble-me" style={{ opacity: m.scrapped ? 0.55 : 1 }}>
@@ -106,13 +107,13 @@ function OrderBubble({ m }: { m: Order }) {
         {m.words}
         {m.scrapped && <span className="scrapped">Changes scrapped</span>}
       </div>
-      <div className="order-meta">
+      <div className="order-meta" title={detail || undefined}>
         <span style={{ color: L.color }} className="strong">
-          {meta.join(" · ")}
+          {L.name} · +{withCommas(m.points)}
         </span>
         {m.added.length > 0 && (
-          <button type="button" className="link" onClick={() => setOpen(!open)}>
-            {open ? "Hide" : "Show"} the {m.added.length} line{m.added.length === 1 ? "" : "s"} Sweatshop added
+          <button type="button" className="link" title="What Sweatshop added to your order" onClick={() => setOpen(!open)}>
+            {open ? "hide" : `+${m.added.length} line${m.added.length === 1 ? "" : "s"}`}
           </button>
         )}
       </div>
@@ -129,48 +130,34 @@ function OrderBubble({ m }: { m: Order }) {
 
 /** Files a shift changed. On another machine each one can be copied to this computer. */
 function ChangedFiles({ changed, project, onDownload }: { changed: NonNullable<Reply["changed"]>; project: Project; onDownload: (top: string, path: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const n = changed.files.length;
   return (
-    <div className="sub-block">
-      <button type="button" className="sub-head" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className={`chev${open ? " open-r" : ""}`}>
-          <Stroke d={ICON.chevron} size={11} width={3} />
-        </span>
-        <span className="dim">
-          {n}
-          {changed.more ? "+" : ""} file{n === 1 ? "" : "s"} changed
-          {project.machine ? ` on ${project.machine.name}` : ""}
-        </span>
-      </button>
-      {open && (
-        <div className="changed-list">
-          {changed.files.map((f) => (
-            <div key={f.path} className="changed-row">
-              <span className={`mono small ellipsis grow${f.gone ? " gone" : ""}`} title={f.path}>
-                {f.path}
-              </span>
-              {f.gone ? (
-                <span className="tiny dim">deleted</span>
-              ) : (
-                project.machine && (
-                  <button type="button" className="link-btn small" title={`Copy ${f.path} to this computer`} onClick={() => onDownload(changed.top, f.path)}>
-                    Download
-                  </button>
-                )
-              )}
-            </div>
-          ))}
-          {changed.more && <span className="tiny dim">Only the first {n} are listed.</span>}
+    <div className="reply-more changed-list">
+      {changed.files.map((f) => (
+        <div key={f.path} className="changed-row">
+          <span className={`mono small ellipsis grow${f.gone ? " gone" : ""}`} title={f.path}>
+            {f.path}
+          </span>
+          {f.gone ? (
+            <span className="tiny dim">deleted</span>
+          ) : (
+            project.machine && (
+              <button type="button" className="link-btn small" title={`Copy ${f.path} to this computer`} onClick={() => onDownload(changed.top, f.path)}>
+                Download
+              </button>
+            )
+          )}
         </div>
-      )}
+      ))}
+      {changed.more && <span className="tiny dim">Only the first {changed.files.length} are listed.</span>}
     </div>
   );
 }
 
+type Section = "tools" | "crew" | "files";
+
+/** The foreman's answer: the words first, then one quiet line that opens the details. */
 function ReplyBlock({ m, project, accent, onOpenHelper, onDownload }: { m: Reply; project: Project; accent: string; onOpenHelper: (id: string) => void; onDownload: (top: string, path: string) => void }) {
-  const [crewOpen, setCrewOpen] = useState(false);
-  const [toolsOpen, setToolsOpen] = useState(false);
+  const [open, setOpen] = useState<Section>();
   const live = !m.done;
   if (m.handover) {
     if (live) return <Working accent={accent} text={`Foreman ${m.who} is writing a handover note for the next foreman…`} />;
@@ -178,94 +165,79 @@ function ReplyBlock({ m, project, accent, onOpenHelper, onDownload }: { m: Reply
   }
   const crew = m.crew;
   const count = (s: string) => crew.filter((h) => h.status === s).length;
-  const sum = [
-    count("working") && `${count("working")} working`,
-    count("done") + count("promoted") && `${count("done") + count("promoted")} done`,
-    count("failed") && `${count("failed")} failed`,
-    count("home") && `${count("home")} sent home`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const failed = count("failed");
+  const working = count("working");
+  const files = m.changed && !m.scrapped ? m.changed.files.length : 0;
   const alone = m.done && crew.length === 0 && m.asked;
   if (live && !m.text && !crew.length && !m.tools.length) return <Working accent={accent} text={`Foreman ${m.who} is reading your order…`} />;
+  const toggle = (s: Section) => setOpen(open === s ? undefined : s);
+  const crewWord = `${crew.length} helper${crew.length === 1 ? "" : "s"}${working ? ` · ${working} working` : failed ? ` · ${failed} failed` : ""}`;
   return (
     <div className="reply">
-      <Hat provider={project.provider} />
-      <div className="reply-body">
-        <div className="reply-head">
-          <span className="strong small">Foreman {m.who}</span>
-          {m.cut && <span className="pill warn">Cut off</span>}
-          {m.scrapped && <span className="pill bad">Scrapped</span>}
-          {live && <Dots color={accent} />}
-        </div>
-        {m.text && (
-          <div className="reply-text">
-            <Rich text={m.text.trim()} />
-          </div>
-        )}
-        {m.error && <div className="reply-error mono">{m.error}</div>}
-        {alone && (
-          <div className="alone">
-            Asked for {m.asked} helpers. Foreman {m.who} hired nobody and did it alone.
-          </div>
-        )}
-        {m.tools.length > 0 && (
-          <div className="sub-block">
-            <button type="button" className="sub-head" aria-expanded={toolsOpen} onClick={() => setToolsOpen(!toolsOpen)}>
-              <span className={`chev${toolsOpen ? " open-r" : ""}`}>
-                <Stroke d={ICON.chevron} size={11} width={3} />
-              </span>
-              <span className="dim">
-                Foreman's own work · {m.tools.length} tool call{m.tools.length === 1 ? "" : "s"}
-              </span>
-            </button>
-            {toolsOpen && (
-              <div className="mono tools-list">
-                {m.tools.map((t, i) => (
-                  <span key={i} className="ellipsis">
-                    {shortPaths(t.detail, project.folder)}
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-        {crew.length > 0 && (
-          <div className="sub-block crew-block">
-            <button type="button" className="sub-head" aria-expanded={crewOpen} onClick={() => setCrewOpen(!crewOpen)}>
-              <span className={`chev${crewOpen ? " open-r" : ""}`}>
-                <Stroke d={ICON.chevron} size={11} width={3} />
-              </span>
-              <span className="strong">
-                {crew.length} helper{crew.length === 1 ? "" : "s"} hired
-              </span>
-              <span className="dim">{sum}</span>
-              {m.asked && m.asked !== crew.length && <span className="dim">· asked for {m.asked}</span>}
-              {live && <span className="live-note">live above the message box</span>}
-            </button>
-            {crewOpen && (
-              <div className="crew-rows">
-                {crew.map((h) => (
-                  <button key={h.id} type="button" className="crew-row" onClick={() => onOpenHelper(h.id)} aria-label={`Helper ${h.badge}: ${h.task}, ${STATUS_WORD[h.status]}`} style={{ opacity: h.status === "slipped" ? 0.45 : 1 }}>
-                    <span className="ico">
-                      <StatusIcon status={h.status} rage={accent} />
-                    </span>
-                    <span className="dim ellipsis">{helperTag(h.badge)}</span>
-                    <span className="ellipsis" style={{ textDecoration: h.status === "slipped" ? "line-through" : undefined }}>
-                      {h.task}
-                      {project.depts && <span className="dept">{department(h.task)}</span>}
-                      {h.status === "promoted" && <span className="crown">Employee of the month</span>}
-                    </span>
-                    <span className="mono dim ellipsis">{h.result?.split("\n")[0] ?? (h.action ? shortPaths(h.action, project.folder) : "")}</span>
-                    <span className={`mono when st-${h.status}`}>{STATUS_WORD[h.status]}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-        {m.changed && m.changed.files.length > 0 && !m.scrapped && <ChangedFiles changed={m.changed} project={project} onDownload={onDownload} />}
+      <div className="reply-head">
+        <span className="reply-who" style={{ color: PROVIDERS[project.provider].color }}>
+          Foreman {m.who}
+        </span>
+        {m.cut && <span className="pill warn">Cut off</span>}
+        {m.scrapped && <span className="pill bad">Scrapped</span>}
+        {live && <Dots color={accent} />}
       </div>
+      {m.text && (
+        <div className="reply-text">
+          <Rich text={m.text.trim()} />
+        </div>
+      )}
+      {m.error && <div className="reply-error mono">{m.error}</div>}
+      {alone && <div className="alone">Asked for {m.asked} helpers. Hired nobody and did it alone.</div>}
+      {(m.tools.length > 0 || crew.length > 0 || files > 0) && (
+        <div className="reply-foot">
+          {crew.length > 0 && (
+            <button type="button" className={open === "crew" ? "on" : ""} aria-expanded={open === "crew"} onClick={() => toggle("crew")} style={failed && !working ? { color: "#FF6B57" } : undefined}>
+              {crewWord}
+            </button>
+          )}
+          {files > 0 && (
+            <button type="button" className={open === "files" ? "on" : ""} aria-expanded={open === "files"} onClick={() => toggle("files")}>
+              {files}
+              {m.changed?.more ? "+" : ""} file{files === 1 ? "" : "s"} changed
+            </button>
+          )}
+          {m.tools.length > 0 && (
+            <button type="button" className={open === "tools" ? "on" : ""} aria-expanded={open === "tools"} onClick={() => toggle("tools")}>
+              {m.tools.length} tool call{m.tools.length === 1 ? "" : "s"}
+            </button>
+          )}
+        </div>
+      )}
+      {open === "tools" && (
+        <div className="reply-more mono tools-list">
+          {m.tools.map((t, i) => (
+            <span key={i} className="ellipsis">
+              {shortPaths(t.detail, project.folder)}
+            </span>
+          ))}
+        </div>
+      )}
+      {open === "crew" && (
+        <div className="reply-more crew-rows">
+          {crew.map((h) => (
+            <button key={h.id} type="button" className="crew-row" onClick={() => onOpenHelper(h.id)} aria-label={`Helper ${h.badge}: ${h.task}, ${STATUS_WORD[h.status]}`} style={{ opacity: h.status === "slipped" ? 0.45 : 1 }}>
+              <span className="ico">
+                <StatusIcon status={h.status} rage={accent} />
+              </span>
+              <span className="dim ellipsis">{helperTag(h.badge)}</span>
+              <span className="ellipsis" style={{ textDecoration: h.status === "slipped" ? "line-through" : undefined }}>
+                {h.task}
+                {project.depts && <span className="dept">{department(h.task)}</span>}
+                {h.status === "promoted" && <span className="crown">Employee of the month</span>}
+              </span>
+              <span className="mono dim ellipsis">{h.result?.split("\n")[0] ?? (h.action ? shortPaths(h.action, project.folder) : "")}</span>
+              <span className={`mono when st-${h.status}`}>{STATUS_WORD[h.status]}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {open === "files" && m.changed && <ChangedFiles changed={m.changed} project={project} onDownload={onDownload} />}
     </div>
   );
 }

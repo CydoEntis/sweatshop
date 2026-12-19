@@ -90,3 +90,8 @@ export function rememberFolderOn(machineId: string, folder: string) {
 /** The folder new clones go in, once the boss has picked one. */
 export const loadCloneInto = (): string | undefined => read<string>(CLONE_INTO_KEY);
 export const saveCloneInto = (folder: string) => write(CLONE_INTO_KEY, folder);
+
+const FAV_MODELS_KEY = "sweatshop.favModels.v1";
+/** Starred models, as "provider:model". */
+export const loadFavModels = (): string[] => read<string[]>(FAV_MODELS_KEY) ?? [];
+export const saveFavModels = (keys: string[]) => write(FAV_MODELS_KEY, keys);

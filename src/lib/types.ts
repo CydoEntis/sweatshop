@@ -114,6 +114,9 @@ export type Reply = {
   scrapped?: boolean;
   /** The order behind this reply was Sweatshop asking a fired foreman for a handover note. */
   handover?: boolean;
+  /** When the order went in and when the foreman finished, for the sidebar's clock. Older saves have neither. */
+  startedAt?: number;
+  endedAt?: number;
   /** The files the shift changed, from the repository's top folder. */
   changed?: { top: string; files: { path: string; gone: boolean }[]; more: boolean };
 };
@@ -133,6 +136,8 @@ export type Foreman = {
   /** Written by the foreman this one replaced; goes ahead of the first order. */
   handover?: string;
   handoverPending?: boolean;
+  /** The note is Sweatshop's recap of the chat, because the boss switched the foreman to another agent. */
+  recap?: boolean;
   /** Orders at Livid or worse: past ten, the foreman starts tapping SOS. */
   shouts: number;
 };

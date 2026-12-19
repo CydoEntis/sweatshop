@@ -9,8 +9,10 @@ import { LEVELS, MAX_SWARM, MIN_SWARM } from "../lib/rage";
 import { parseCommand, suggest, type Skill, type SkillId } from "../lib/skills";
 import { NO_MODS, type BranchPlan, type Keys, type Machine, type Mods, type Project, type Provider, type RageLevel, type Reply } from "../lib/types";
 import { Dock } from "./Dock";
-import { ICON, PROVIDERS, Stroke } from "./Icons";
-import { modelLabel, ModelMenu, Pickers } from "./Pickers";
+import { FolderMark, ICON, PROVIDERS, Stroke } from "./Icons";
+import { modelLabel } from "../lib/models";
+import { ModelPicker } from "./ModelPicker";
+import { Pickers } from "./Pickers";
 
 const KEY_WINDOW_MS = 3000;
 const MAX_KEYS_KEPT = 12;
@@ -69,7 +71,8 @@ export function Composer(props: {
   /** Copies dropped files into the project; resolves to a line for the foreman, or nothing. */
   onDropFiles: (paths: string[]) => Promise<string | undefined>;
   onNoProject: () => void;
-  onProvider: (provider: Provider) => void;
+  /** Picks a model, switching the foreman to another agent when it is another agent's. */
+  onAgent: (provider: Provider, model: string) => void;
   onBranch: (plan: BranchPlan) => void;
   onToast: (text: string) => void;
   sendKey: Keys["send"];
@@ -362,7 +365,18 @@ export function Composer(props: {
               <span className="hint">↑↓ choose · Tab completes · Enter uses · Esc closes</span>
             </div>
           )}
-          {menu === "model" && <ModelMenu project={project} onPatch={props.onPatch} onProvider={fresh ? props.onProvider : undefined} />}
+          {menu === "model" && (
+            <ModelPicker
+              project={project}
+              busy={busy}
+              onPick={props.onAgent}
+              onEffort={(effort) => props.onPatch({ effort })}
+              onClose={() => {
+                setMenu(undefined);
+                area.current?.focus();
+              }}
+            />
+          )}
           {showDock && shift && project.foreman && (
             <Dock
               shift={shift}
@@ -435,7 +449,7 @@ export function Composer(props: {
               className="model-chip"
               data-menu
               aria-expanded={menu === "model"}
-              title={fresh ? "Agent, model and reasoning" : "Model and reasoning"}
+              title="Agent, model and reasoning"
               onClick={() => setMenu(menu === "model" ? undefined : "model")}
             >
               <span style={{ color: PROVIDERS[project.provider].color }}>
@@ -521,6 +535,7 @@ const GLOW = [
 function WorkingOn({ project, swarm }: { project: Project; swarm: number }) {
   const where = project.noProject ? "No project" : project.machine ? project.root : homePath(project.root);
   const branch = project.noProject || !project.isRepo ? undefined : project.branch.mode === "stay" ? project.currentBranch : project.branch.branch;
+  const worktree = project.branch.worktree && project.branch.mode !== "stay";
   return (
     <span className="working-on ellipsis">
       <span className="row gap4" style={{ color: PROVIDERS[project.provider].color }}>
@@ -537,17 +552,20 @@ function WorkingOn({ project, swarm }: { project: Project; swarm: number }) {
         </>
       )}
       <span className="sep">·</span>
-      <span className="mono">{where}</span>
+      <span className="row gap4 minw0">
+        <FolderMark name={project.noProject ? "" : folderName(project.root)} />
+        <span className="mono ellipsis">{where}</span>
+      </span>
       {branch && (
         <>
           <span className="sep">·</span>
-          <span className="row gap4 mono">
-            <Stroke d={ICON.branch} size={11} />
+          <span className={`row gap4 mono${worktree ? " wt-branch" : ""}`} title={worktree ? `Worktree on ${branch}` : `Branch ${branch}`}>
+            <Stroke d={worktree ? ICON.worktree : ICON.branch} size={11} />
             {branch}
           </span>
         </>
       )}
-      {project.branch.worktree && project.branch.mode !== "stay" && <span className="wt">worktree</span>}
+      {worktree && <span className="wt">worktree</span>}
       {swarm > 0 && <span className="swarm-note">· asking for {swarm} helpers</span>}
     </span>
   );

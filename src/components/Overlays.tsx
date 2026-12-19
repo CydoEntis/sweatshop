@@ -44,13 +44,7 @@ export function BannerWord({ banner, color }: { banner: Banner; color: string })
 export function BonusPops({ pops, color }: { pops: Pops; color: string }) {
   return (
     <div key={pops.n} className="pops" aria-hidden>
-      {pops.items.map((b, i) => (
-        <div key={i} className="pi disp pop-line" style={{ animationDelay: `${i * POP_STAGGER_MS}ms` }}>
-          <span>{b.label}</span>
-          <span className="gold">+{withCommas(b.points)}</span>
-        </div>
-      ))}
-      <div className="big disp pop-total" style={{ animationDelay: `${pops.items.length * POP_STAGGER_MS + 120}ms`, color, textShadow: `0 2px 0 #0A0908, 0 0 16px ${color}` }}>
+      <div className="big disp pop-total" style={{ color, textShadow: `0 2px 0 #0A0908, 0 0 16px ${color}` }}>
         {pops.mult > 1 && <span className="small">×{pops.mult}</span>}+{withCommas(pops.total)}
       </div>
     </div>

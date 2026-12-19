@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { canSlip, currentShift, grade, projectTokens, wasted } from "./crew";
-import { applyEvent, floorReducer, freshProject, isBlankDraft, isBusy, lastOrder, projectLabel, restore, type FloorState } from "./floor";
+import { applyEvent, floorReducer, freshProject, isBlankDraft, isBusy, lastOrder, projectLabel, recapOf, RECAP_CHARS, restore, sessionTitle, sideBucket, type FloorState } from "./floor";
 import { NO_MODS, type Order, type Reply, type WorkEvent } from "./types";
 
 const reply = (): Reply => ({ kind: "reply", id: "r1", who: "4120", text: "", tools: [], crew: [], done: false, shift: 1, title: "t" });
@@ -123,5 +123,34 @@ describe("the floor", () => {
     expect(isBlankDraft(typed)).toBe(false);
     expect(projectLabel(typed)).toBe("New project");
     expect(projectLabel(named)).toBe("roads");
+  });
+});
+
+describe("the sidebar", () => {
+  const said = (words: string, id: string): Order => ({ ...order(), id, words });
+  const answered = (text: string, extra: Partial<Reply> = {}): Reply => ({ ...reply(), text, done: true, ...extra });
+
+  it("heads a project with the boss's name for it, else their latest order", () => {
+    const p = { ...freshProject(), fresh: false, messages: [said("make it fast\nplease", "o1"), answered("ok")] };
+    expect(sessionTitle(p)).toBe("make it fast");
+    expect(sessionTitle({ ...p, renamed: true, name: "Speed run" })).toBe("Speed run");
+    expect(sessionTitle({ ...p, messages: [] })).toBe("No orders yet");
+  });
+
+  it("files a project with an error or a failed helper under needs you", () => {
+    const p = { ...freshProject(), fresh: false, messages: [said("go", "o1"), answered("", { error: "boom" })] };
+    expect(sideBucket(p)).toBe("needs");
+    expect(sideBucket({ ...p, messages: [said("go", "o1"), answered("fine")] })).toBe("idle");
+    expect(sideBucket({ ...p, messages: [said("go", "o1"), reply()] })).toBe("working");
+  });
+
+  it("recaps the chat oldest first, keeping the newest when it runs long", () => {
+    const recap = recapOf([said("first", "o1"), answered("one"), said("second", "o2"), answered("two")]);
+    expect(recap).toBe("Boss: first\n\nForeman: one\n\nBoss: second\n\nForeman: two");
+    const long = Array.from({ length: 40 }, (_, i) => said(`order ${i} ${"x".repeat(400)}`, `o${i}`));
+    const cut = recapOf(long);
+    expect(cut.length).toBeLessThanOrEqual(RECAP_CHARS);
+    expect(cut).toContain("order 39");
+    expect(cut).not.toContain("order 0 ");
   });
 });

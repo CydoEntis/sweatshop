@@ -1,3 +1,4 @@
+import { currentShift } from "./crew";
 import { foremanName, helperName } from "./names";
 import type { Foreman, Helper, Message, Order, Project, Reply, SessionEntry, WorkEvent } from "./types";
 
@@ -153,9 +154,9 @@ export function applyEvent(reply: Reply, event: WorkEvent, now: number): Reply {
     case "error":
       return { ...reply, error: reply.error ? `${reply.error}\n${event.message}` : event.message };
     case "cancelled":
-      return { ...reply, done: true, cut: true, crew: sendHome(reply.crew, now) };
+      return { ...reply, done: true, cut: true, endedAt: now, crew: sendHome(reply.crew, now) };
     case "done":
-      return { ...reply, done: true, crew: sendHome(reply.crew, now) };
+      return { ...reply, done: true, endedAt: now, crew: sendHome(reply.crew, now) };
     case "session":
     case "usage":
       return reply;
@@ -269,6 +270,56 @@ export function lastOrder(project: Project): Order | undefined {
     if (m?.kind === "order" && !m.scrapped && m.words) return m;
   }
   return undefined;
+}
+
+/** The sidebar's headline for a project: the boss's own name for it, else what they last asked for. */
+export function sessionTitle(p: Project): string {
+  if (p.renamed) return p.name;
+  if (p.fresh) return firstLine(p.draft ?? "") || "New session";
+  const order = lastOrder(p);
+  return order ? firstLine(order.words) : "No orders yet";
+}
+
+const firstLine = (text: string) => text.trim().split("\n")[0]?.trim() ?? "";
+
+/** Where the sidebar files a project: the ones that want the boss come first. */
+export type SideBucket = "needs" | "working" | "idle";
+
+export function sideBucket(p: Project): SideBucket {
+  if (isBusy(p)) return "working";
+  const latest = p.messages.findLast((m): m is Reply => m.kind === "reply" && !m.handover);
+  const failed = currentShift(p)?.crew.some((h) => h.status === "failed");
+  return latest?.error || failed ? "needs" : "idle";
+}
+
+/** A recap holds at most this much of the chat, newest kept, so it never swamps the order it goes with. */
+export const RECAP_CHARS = 6000;
+const RECAP_LINE_CHARS = 700;
+
+/**
+ * The chat so far as plain text, for an agent taking over from another one that can't hand over
+ * its own memory (a Claude Code foreman switched to Codex, or the other way round).
+ */
+export function recapOf(messages: readonly Message[]): string {
+  const lines: string[] = [];
+  let size = 0;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    const line =
+      m?.kind === "order" && !m.scrapped && m.words.trim()
+        ? `Boss: ${m.words.trim()}`
+        : m?.kind === "reply" && !m.scrapped && !m.handover && m.text.trim()
+          ? `Foreman: ${m.text.trim()}`
+          : m?.kind === "handover"
+            ? `Handover note: ${m.text.trim()}`
+            : undefined;
+    if (!line) continue;
+    const cut = line.length > RECAP_LINE_CHARS ? `${line.slice(0, RECAP_LINE_CHARS)}…` : line;
+    if (size + cut.length > RECAP_CHARS) break;
+    lines.unshift(cut);
+    size += cut.length + 2;
+  }
+  return lines.join("\n\n");
 }
 
 export const shiftCount = (project: Project) => project.messages.filter((m) => m.kind === "reply" && !m.handover).length;

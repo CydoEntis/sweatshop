@@ -1,103 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { codexModels, errorText, githubRepos, remoteDirs, remoteOf, type CodexModel, type GhRepos, type RemoteDir } from "../lib/api";
+import { errorText, githubRepos, remoteDirs, remoteOf, type GhRepos, type RemoteDir } from "../lib/api";
 import { homePath, worktreePreview } from "../lib/format";
 import { loadRecentOn } from "../lib/storage";
-import type { BranchPlan, Effort, Machine, Project, Provider } from "../lib/types";
-import { Flames, Hat, ICON, PROVIDERS, Stroke } from "./Icons";
-
-export const EFFORTS: { id: Effort; name: string; desc: string }[] = [
-  { id: "low", name: "Low", desc: "Quick, light thinking" },
-  { id: "medium", name: "Medium", desc: "The usual" },
-  { id: "high", name: "High", desc: "Thinks it through" },
-  { id: "max", name: "Max", desc: "Thinks as hard as it can" },
-];
-
-export const CLAUDE_MODELS = [
-  { id: "", name: "Default", desc: "Whatever Claude Code picks" },
-  { id: "opus", name: "Opus", desc: "Smartest, slowest, priciest" },
-  { id: "sonnet", name: "Sonnet", desc: "The everyday workhorse" },
-  { id: "haiku", name: "Haiku", desc: "Fast and cheap" },
-];
-
-export function modelName(project: Project): string {
-  if (!project.model) return "Default";
-  if (project.provider === "claude") return CLAUDE_MODELS.find((m) => m.id === project.model)?.name ?? project.model;
-  return project.model;
-}
-
-export function modelLabel(project: Project): string {
-  const effort = EFFORTS.find((e) => e.id === project.effort)?.name;
-  return effort ? `${modelName(project)} · ${effort}` : modelName(project);
-}
-
-let codexCache: Promise<CodexModel[]> | undefined;
-
-/** The agent, model and reasoning menu, opening upward from the message box. The agent can change only before the first order. */
-export function ModelMenu({ project, onPatch, onProvider }: { project: Project; onPatch: (patch: Partial<Project>) => void; onProvider?: (provider: Provider) => void }) {
-  const [codex, setCodex] = useState<CodexModel[]>();
-  const [problem, setProblem] = useState<string>();
-  useEffect(() => {
-    if (project.provider !== "codex") return;
-    codexCache ??= codexModels();
-    codexCache.then(setCodex, (e: unknown) => {
-      codexCache = undefined;
-      setProblem(errorText(e));
-    });
-  }, [project.provider]);
-
-  const models =
-    project.provider === "claude"
-      ? CLAUDE_MODELS
-      : [{ id: "", name: "Default", desc: "Whatever Codex picks" }, ...(codex ?? []).map((m) => ({ id: m.id, name: m.name, desc: m.isDefault ? "Codex's default" : "" }))];
-
-  return (
-    <div className="pop-menu model-menu pi" role="dialog" aria-label="Agent, model and reasoning" data-menu>
-      {onProvider && (
-        <div className="agent-seg" role="group" aria-label="Foreman">
-          {(["claude", "codex"] as const).map((p) => (
-            <button key={p} type="button" className={project.provider === p ? "on" : ""} aria-pressed={project.provider === p} title={`${PROVIDERS[p].detail}, uses your ${AGENT_LOGIN[p]}`} onClick={() => onProvider(p)}>
-              <Hat provider={p} size={16} eyes={false} />
-              <span className="strong">{PROVIDERS[p].label}</span>
-              <span className="tiny dim">{AGENT_LOGIN[p]}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      <span className="menu-label">Model</span>
-      <div className="col">
-        {models.map((m) => (
-          <button key={m.id || "default"} type="button" className={`menu-item${project.model === m.id ? " on" : ""}`} aria-pressed={project.model === m.id} onClick={() => onPatch({ model: m.id })}>
-            <span className="strong w86">{m.name}</span>
-            <span className="dim small">{m.desc}</span>
-          </button>
-        ))}
-        {project.provider === "codex" && !codex && !problem && <span className="dim small pad">Asking Codex for its models…</span>}
-        {problem && <span className="err small pad">{problem}</span>}
-      </div>
-      <span className="menu-label row">
-        Reasoning
-        <span className="grow" />
-        <span className="tiny dim">{project.effort ? "click again for default" : "agent's default"}</span>
-      </span>
-      <div className="effort-grid">
-        {EFFORTS.map((e, i) => {
-          const on = project.effort === e.id;
-          return (
-            <button key={e.id} type="button" className={`effort${on ? " on" : ""}`} aria-pressed={on} title={`${e.desc} · applies to your next order`} onClick={() => onPatch({ effort: on ? undefined : e.id })}>
-              <Flames count={i + 1} color={on ? "#0A0908" : "#FF9F1C"} />
-              <span>{e.name}</span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
+import type { BranchPlan, Machine, Project } from "../lib/types";
+import { ICON, Stroke } from "./Icons";
 
 type ChipId = "folder" | "branch";
-
-/** Which account each agent bills, so "ChatGPT" is findable even though the program is Codex. */
-const AGENT_LOGIN: Record<Provider, string> = { claude: "Claude", codex: "ChatGPT" };
 
 function Chip({
   label,
