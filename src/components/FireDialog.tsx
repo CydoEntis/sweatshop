@@ -14,7 +14,7 @@ export function FireDialog({ worker, onClose, onFire }: Props) {
       {worker && (
         <>
           <p>
-            Fire <strong>Worker #{worker.badge}</strong>?
+            Fire <strong>Worker {worker.badge}</strong>?
           </p>
           <p className="muted small">
             {hasHistory

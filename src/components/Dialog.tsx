@@ -13,7 +13,6 @@ export function Dialog({ open, title, onClose, children }: Props) {
   }, [open]);
   return (
     <dialog ref={ref} className="dialog" onClose={onClose} aria-label={title}>
-      <div className="hazard thin" aria-hidden />
       <h2 className="dialog-title">{title}</h2>
       {open && children}
     </dialog>

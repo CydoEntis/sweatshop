@@ -3,10 +3,10 @@ import type { Provider, RageLevel } from "./types";
 export type LevelInfo = { name: string; send: string; blurb: string };
 
 export const LEVELS: readonly LevelInfo[] = [
-  { name: "CALM", send: "Ask nicely", blurb: "Your words, untouched." },
-  { name: "STERN", send: "Tell", blurb: "No small talk, decisive answers." },
-  { name: "LIVID", send: "YELL", blurb: "Raised voice. Results only." },
-  { name: "UNHINGED", send: "SCREAM", blurb: "The whole floor can hear you." },
+  { name: "Calm", send: "Ask nicely", blurb: "Your words, untouched." },
+  { name: "Stern", send: "Tell", blurb: "No small talk, decisive answers." },
+  { name: "Livid", send: "YELL", blurb: "Raised voice. Results only." },
+  { name: "Unhinged", send: "SCREAM", blurb: "The whole floor can hear you." },
 ];
 
 const OPENERS: Record<RageLevel, readonly string[]> = {

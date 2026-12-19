@@ -3,6 +3,22 @@ import type { Settings } from "./types";
 
 const FLOOR_KEY = "sweatshop.floor.v1";
 const SETTINGS_KEY = "sweatshop.settings.v1";
+const STATS_KEY = "sweatshop.stats.v1";
+
+export type Stats = {
+  score: number;
+  combo: number;
+  bestCombo: number;
+  boils: number;
+  /** When the last reply finished, for combos. */
+  lastReplyAt?: number;
+};
+
+const NO_STATS: Stats = { score: 0, combo: 0, bestCombo: 0, boils: 0 };
+
+export const loadStats = (): Stats => ({ ...NO_STATS, ...read<Partial<Stats>>(STATS_KEY) });
+
+export const saveStats = (stats: Stats) => localStorage.setItem(STATS_KEY, JSON.stringify(stats));
 
 export const DEFAULT_SETTINGS: Settings = {
   chatModel: "",

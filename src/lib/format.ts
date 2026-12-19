@@ -12,4 +12,3 @@ export function folderName(path: string | undefined): string {
   return parts.at(-1) ?? path;
 }
 
-export const providerLabel = (p: "claude" | "chatgpt") => (p === "claude" ? "CLAUDE CODE" : "CHATGPT");

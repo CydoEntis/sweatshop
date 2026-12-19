@@ -11,6 +11,12 @@ The rage dial (CALM, STERN, LIVID, UNHINGED) wraps your prompt in increasingly l
 Your own words are never changed, so file names and code survive; from STERN up it also adds
 the part of a rage prompt that actually helps: ask at most one question, then decide and do it.
 
+How you type counts too. Caps Lock, speed, `!!!` and "NOWWWW" make the composer jolt under
+your keys, earn a **rage score** (with combos for firing off orders right after a reply, and
+ranks from "Mildly peeved" up), and push the **pressure gauge** from Cool to Boiling: embers,
+then flames, then a boiling-point blowout that vents steam. "Auto dial" turns the dial up for
+you when it detects anger. All motion switches off under the system's reduced-motion setting.
+
 Inspired by the rage-prompting trend. Not affiliated with any streamer, OpenAI or Anthropic.
 
 ## Run it
