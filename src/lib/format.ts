@@ -12,3 +12,32 @@ export function folderName(path: string | undefined): string {
   return parts.at(-1) ?? path;
 }
 
+
+export const withCommas = (n: number) => Math.round(n).toLocaleString("en-US");
+
+/** "14:02", for the chat's timestamps. */
+export function clock(date = new Date()): string {
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
+/** Where git.rs puts a worktree: beside the project, in "<name>.worktrees/<branch>". */
+export function worktreePreview(root: string, branch: string): string {
+  const sep = root.includes("\\") ? "\\" : "/";
+  const trimmed = root.replace(/[\\/]+$/, "");
+  const cut = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+  const parent = cut >= 0 ? trimmed.slice(0, cut) : trimmed;
+  return `${parent}${sep}${folderName(trimmed)}.worktrees${sep}${branch.replace(/\//g, "-")}`;
+}
+
+/** A path shown relative to the project folder, when it sits inside it. */
+export function relativeTo(folder: string, path: string): string {
+  if (!folder || !path.startsWith(folder)) return path;
+  return path.slice(folder.length).replace(/^[\\/]+/, "") || path;
+}
+
+/** Drops the project folder from every path in a line, so actions read `Edit · src/a.ts`. */
+export function shortPaths(text: string, folder: string): string {
+  const root = folder.replace(/[\\/]+$/, "");
+  if (!root) return text;
+  return text.split(`${root}\\`).join("").split(`${root}/`).join("");
+}

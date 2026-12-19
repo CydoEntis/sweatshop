@@ -10,9 +10,12 @@ use tauri::State;
 use tauri::ipc::Channel;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
-use crate::events::{CrewOutcome, Finish, PermissionMode, WorkEvent, finish, send, shorten};
+use crate::events::{
+    CrewOutcome, Effort, Finish, PermissionMode, WorkEvent, diff_lines, finish, output_tail, send,
+    shorten,
+};
 use crate::jobs::Jobs;
-use crate::{programs, validate};
+use crate::{images, programs, validate};
 
 const STDERR_TAIL_CHARS: usize = 600;
 const INSTALL_HINT: &str =
@@ -36,7 +39,11 @@ pub struct ClaudeRun {
     prompt: String,
     session_id: Option<String>,
     model: Option<String>,
+    effort: Option<Effort>,
     permission_mode: PermissionMode,
+    /// Pictures to send with the order.
+    #[serde(default)]
+    images: Vec<String>,
 }
 
 pub fn check_folder(folder: &str) -> Result<PathBuf, String> {
@@ -90,6 +97,8 @@ async fn drive(
             "stream-json",
             "--verbose",
             "--include-partial-messages",
+            // Without it a helper's words between tool calls never reach the window.
+            "--forward-subagent-text",
         ])
         .args(["--permission-mode", mode_flag(run.permission_mode)]);
     if let Some(id) = &run.session_id {
@@ -98,6 +107,17 @@ async fn drive(
     if let Some(model) = &run.model {
         cmd.args(["--model", model]);
     }
+    if let Some(effort) = run.effort {
+        cmd.args(["--effort", effort.flag()]);
+    }
+    let pictures = images::check(&run.images)?;
+    // Pictures only travel inside a JSON message; a plain order stays plain text.
+    let input = if pictures.is_empty() {
+        run.prompt.clone()
+    } else {
+        cmd.args(["--input-format", "stream-json"]);
+        order_with_images(&run.prompt, &pictures)?
+    };
     // The prompt goes in on stdin so a prompt that starts with "-" is never read as a flag.
     cmd.stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -110,7 +130,7 @@ async fn drive(
 
     let mut stdin = child.stdin.take().ok_or("claude has no stdin")?;
     stdin
-        .write_all(run.prompt.as_bytes())
+        .write_all(input.as_bytes())
         .await
         .map_err(|e| format!("couldn't hand the order to claude: {e}"))?;
     drop(stdin);
@@ -157,6 +177,26 @@ async fn drive(
     Ok(Finish::Done)
 }
 
+/// One user message for `--input-format stream-json`: the order's text, then its pictures.
+fn order_with_images(prompt: &str, pictures: &[images::Image]) -> Result<String, String> {
+    let mut content = vec![serde_json::json!({ "type": "text", "text": prompt })];
+    for picture in pictures {
+        content.push(serde_json::json!({
+            "type": "image",
+            "source": {
+                "type": "base64",
+                "media_type": picture.media_type,
+                "data": images::read_base64(picture)?,
+            },
+        }));
+    }
+    let message = serde_json::json!({
+        "type": "user",
+        "message": { "role": "user", "content": content },
+    });
+    Ok(format!("{message}\n"))
+}
+
 /// The most telling input field of a tool call, for a one-line work log entry.
 fn tool_detail(name: &str, input: &Value) -> String {
     const FIELDS: [&str; 7] = [
@@ -200,9 +240,129 @@ fn text(v: &Value, key: &str) -> Option<String> {
     v.get(key).and_then(Value::as_str).map(str::to_owned)
 }
 
+/// What a helper's tool call is, in the words the session panel uses, with the change for an edit.
+fn step_of(name: &str, input: &Value) -> (&'static str, String, Vec<String>) {
+    let field = |k: &str| input.get(k).and_then(Value::as_str).unwrap_or_default();
+    match name {
+        "Read" | "NotebookRead" => ("Read", field("file_path").to_owned(), Vec::new()),
+        "Edit" => (
+            "Edit",
+            field("file_path").to_owned(),
+            diff_lines(field("old_string"), field("new_string")),
+        ),
+        "MultiEdit" => {
+            let (old, new) = input["edits"].as_array().into_iter().flatten().fold(
+                (String::new(), String::new()),
+                |(mut o, mut n), e| {
+                    o.push_str(e["old_string"].as_str().unwrap_or_default());
+                    o.push('\n');
+                    n.push_str(e["new_string"].as_str().unwrap_or_default());
+                    n.push('\n');
+                    (o, n)
+                },
+            );
+            (
+                "Edit",
+                field("file_path").to_owned(),
+                diff_lines(&old, &new),
+            )
+        }
+        "NotebookEdit" => ("Edit", field("notebook_path").to_owned(), Vec::new()),
+        "Write" => (
+            "Write",
+            field("file_path").to_owned(),
+            diff_lines("", field("content")),
+        ),
+        "Bash" | "PowerShell" => ("Run", shorten(field("command")), Vec::new()),
+        "Grep" => ("Search", shorten(field("pattern")), Vec::new()),
+        "Glob" => ("Search", shorten(field("pattern")), Vec::new()),
+        "WebSearch" => ("Search", shorten(field("query")), Vec::new()),
+        "WebFetch" => ("Fetch", shorten(field("url")), Vec::new()),
+        _ => ("Tool", tool_detail(name, input), Vec::new()),
+    }
+}
+
+/// A tool result's text, whether it came as a string or as a list of text blocks.
+fn result_text(content: &Value) -> String {
+    match content {
+        Value::String(s) => s.clone(),
+        Value::Array(blocks) => blocks
+            .iter()
+            .filter_map(|b| b.get("text").and_then(Value::as_str))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => String::new(),
+    }
+}
+
+/// What a helper's own messages say: its words, the tool calls it makes, and their results.
+fn helper_message(v: &Value, boss: &str) -> Vec<WorkEvent> {
+    let blocks = v["message"]["content"].as_array().into_iter().flatten();
+    let id = boss.to_owned();
+    match v["type"].as_str() {
+        Some("assistant") => blocks
+            .filter_map(|block| match block["type"].as_str()? {
+                "text" => {
+                    let said = block["text"].as_str()?.trim();
+                    (!said.is_empty()).then(|| WorkEvent::CrewThought {
+                        id: id.clone(),
+                        text: said.to_owned(),
+                    })
+                }
+                "tool_use" => {
+                    let name = block["name"].as_str().unwrap_or("tool");
+                    let (verb, target, diff) = step_of(name, &block["input"]);
+                    Some(WorkEvent::CrewStep {
+                        id: id.clone(),
+                        call_id: block["id"].as_str().unwrap_or_default().to_owned(),
+                        verb: verb.to_owned(),
+                        target,
+                        diff,
+                    })
+                }
+                _ => None,
+            })
+            .collect(),
+        Some("user") => blocks
+            .filter(|block| block["type"] == "tool_result")
+            .map(|block| WorkEvent::CrewStepDone {
+                id: id.clone(),
+                call_id: block["tool_use_id"].as_str().unwrap_or_default().to_owned(),
+                output: output_tail(&result_text(&block["content"])),
+                failed: block["is_error"].as_bool() == Some(true),
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The foreman hears back from a helper: the result carries every token the helper used.
+fn helper_tokens(v: &Value) -> Option<WorkEvent> {
+    let tokens = v["tool_use_result"]["totalTokens"].as_u64()?;
+    let id = v["message"]["content"]
+        .as_array()?
+        .iter()
+        .find_map(|b| b["tool_use_id"].as_str())?;
+    Some(WorkEvent::CrewTokens {
+        id: id.to_owned(),
+        tokens,
+    })
+}
+
 /// Claude Code's own messages about the helpers it runs ("tasks").
-fn task_event(v: &Value) -> Option<WorkEvent> {
-    let id = text(v, "tool_use_id")?;
+fn task_event(v: &Value) -> Vec<WorkEvent> {
+    let Some(id) = text(v, "tool_use_id") else {
+        return Vec::new();
+    };
+    let mut events: Vec<WorkEvent> = task_change(v, &id).into_iter().collect();
+    if let Some(tokens) = v["usage"]["total_tokens"].as_u64() {
+        events.push(WorkEvent::CrewTokens { id, tokens });
+    }
+    events
+}
+
+fn task_change(v: &Value, id: &str) -> Option<WorkEvent> {
+    let id = id.to_owned();
     match v.get("subtype").and_then(Value::as_str)? {
         // Background shell commands are tasks too; only helper agents count as crew.
         "task_started" if text(v, "task_type").is_none_or(|t| t.contains("agent")) => {
@@ -243,7 +403,7 @@ pub fn parse_line(line: &str) -> Vec<WorkEvent> {
             Some("init") => text(&v, "session_id")
                 .map(|id| vec![WorkEvent::Session { id }])
                 .unwrap_or_default(),
-            _ => task_event(&v).into_iter().collect(),
+            _ => task_event(&v),
         },
         Some("stream_event") if parent(&v).is_none() => {
             let event = &v["event"];
@@ -263,6 +423,10 @@ pub fn parse_line(line: &str) -> Vec<WorkEvent> {
                 _ => Vec::new(),
             }
         }
+        Some("assistant" | "user") if parent(&v).is_some() => {
+            helper_message(&v, parent(&v).unwrap_or_default())
+        }
+        Some("user") => helper_tokens(&v).into_iter().collect(),
         Some("assistant") => v["message"]["content"]
             .as_array()
             .into_iter()
@@ -271,20 +435,16 @@ pub fn parse_line(line: &str) -> Vec<WorkEvent> {
             .map(|block| {
                 let name = block["name"].as_str().unwrap_or("tool");
                 let input = &block["input"];
-                match parent(&v) {
-                    // A helper's own tool call: it shows on that crew member's card.
-                    Some(boss) => WorkEvent::CrewAction {
-                        id: boss.to_owned(),
-                        detail: tool_detail(name, input),
-                    },
-                    None if HIRE_TOOLS.contains(&name) => WorkEvent::Hire {
+                if HIRE_TOOLS.contains(&name) {
+                    WorkEvent::Hire {
                         id: block["id"].as_str().unwrap_or_default().to_owned(),
                         task: shorten(input["description"].as_str().unwrap_or("Helping out")),
-                    },
-                    None => WorkEvent::Tool {
+                    }
+                } else {
+                    WorkEvent::Tool {
                         name: name.to_owned(),
                         detail: tool_detail(name, input),
-                    },
+                    }
                 }
             })
             .collect(),
@@ -358,13 +518,67 @@ mod tests {
     }
 
     #[test]
-    fn a_crew_members_tool_call_goes_on_their_card() {
-        let line = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_R","name":"Read","input":{"file_path":"/x/note.txt"}}]},"parent_tool_use_id":"toolu_A"}"#;
+    fn a_crew_members_tool_call_is_a_step_in_their_session() {
+        let line = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Reading it first."},{"type":"tool_use","id":"toolu_R","name":"Read","input":{"file_path":"/x/note.txt"}}]},"parent_tool_use_id":"toolu_A"}"#;
         assert_eq!(
             parse_line(line),
-            vec![WorkEvent::CrewAction {
+            vec![
+                WorkEvent::CrewThought {
+                    id: "toolu_A".into(),
+                    text: "Reading it first.".into()
+                },
+                WorkEvent::CrewStep {
+                    id: "toolu_A".into(),
+                    call_id: "toolu_R".into(),
+                    verb: "Read".into(),
+                    target: "/x/note.txt".into(),
+                    diff: Vec::new()
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn a_crew_members_edit_carries_its_diff() {
+        let line = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_E","name":"Edit","input":{"file_path":"/x/a.ts","old_string":"a","new_string":"b\nc"}}]},"parent_tool_use_id":"toolu_A"}"#;
+        let events = parse_line(line);
+        let [WorkEvent::CrewStep { verb, diff, .. }] = events.as_slice() else {
+            panic!("expected one step, got {events:?}");
+        };
+        assert_eq!(verb, "Edit");
+        assert_eq!(diff, &vec!["- a", "+ b", "+ c"]);
+    }
+
+    #[test]
+    fn a_crew_members_tool_result_ends_the_step() {
+        let line = r#"{"type":"user","message":{"content":[{"tool_use_id":"toolu_R","type":"tool_result","content":"boom","is_error":true}]},"parent_tool_use_id":"toolu_A"}"#;
+        assert_eq!(
+            parse_line(line),
+            vec![WorkEvent::CrewStepDone {
                 id: "toolu_A".into(),
-                detail: "Read · /x/note.txt".into()
+                call_id: "toolu_R".into(),
+                output: Some("boom".into()),
+                failed: true
+            }]
+        );
+    }
+
+    #[test]
+    fn crew_tokens_come_from_progress_and_the_final_result() {
+        let progress = r#"{"type":"system","subtype":"task_progress","tool_use_id":"toolu_A","description":"Reading","usage":{"total_tokens":19018}}"#;
+        assert_eq!(
+            parse_line(progress)[1],
+            WorkEvent::CrewTokens {
+                id: "toolu_A".into(),
+                tokens: 19018
+            }
+        );
+        let result = r#"{"type":"user","message":{"content":[{"tool_use_id":"toolu_A","type":"tool_result","content":[]}]},"parent_tool_use_id":null,"tool_use_result":{"status":"completed","totalTokens":21874}}"#;
+        assert_eq!(
+            parse_line(result),
+            vec![WorkEvent::CrewTokens {
+                id: "toolu_A".into(),
+                tokens: 21874
             }]
         );
     }

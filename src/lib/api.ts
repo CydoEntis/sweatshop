@@ -1,5 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import type { PermissionMode, Provider, WorkEvent } from "./types";
+import type { Effort, PermissionMode, Provider, WorkEvent } from "./types";
 
 export type Run = {
   jobId: string;
@@ -8,7 +8,9 @@ export type Run = {
   /** The foreman's session (Claude Code) or thread (Codex), after its first order. */
   sessionId?: string;
   model?: string;
+  effort?: Effort;
   permissionMode: PermissionMode;
+  images: string[];
 };
 
 function channel(onEvent: (event: WorkEvent) => void) {
@@ -25,6 +27,24 @@ export function runForeman(provider: Provider, run: Run, onEvent: (event: WorkEv
 }
 
 export const stopJob = (jobId: string) => invoke<boolean>("stop_job", { jobId });
+
+export type CodexModel = { id: string; name: string; isDefault: boolean; efforts: string[] };
+export const codexModels = () => invoke<CodexModel[]>("codex_models");
+
+export type GitInfo = { isRepo: boolean; branch: string | null; branches: string[] };
+export const gitInfo = (folder: string) => invoke<GitInfo>("git_info", { folder });
+
+export type Prepare = { folder: string; mode: "new" | "existing"; branch: string; pull: boolean; worktree: boolean };
+export const gitPrepare = (prepare: Prepare) => invoke<{ folder: string; note: string }>("git_prepare", { prepare });
+
+export const gitCheckpoint = (folder: string) => invoke<string | null>("git_checkpoint", { folder });
+
+export type Scrapped = { restored: number; removed: number; backup: string };
+export const gitScrap = (folder: string, tree: string) => invoke<Scrapped>("git_scrap", { folder, tree });
+
+export const scratchDir = () => invoke<string>("scratch_dir");
+
+export const imagePreview = (path: string) => invoke<string>("image_preview", { path });
 
 /** Tauri rejects with the command's error string; anything else is shown as best it can be. */
 export const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));

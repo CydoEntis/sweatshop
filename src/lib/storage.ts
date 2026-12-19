@@ -1,31 +1,28 @@
 import type { FloorState } from "./floor";
 import type { Settings } from "./types";
 
-/** v2: projects with a foreman and crew. Saves from the old worker floor are left alone. */
-const FLOOR_KEY = "sweatshop.floor.v2";
-const SETTINGS_KEY = "sweatshop.settings.v2";
-const STATS_KEY = "sweatshop.stats.v1";
+/** v3: the floor redesign (shifts, helper sessions, per-project heat). Older saves are left alone. */
+const FLOOR_KEY = "sweatshop.floor.v3";
+const SETTINGS_KEY = "sweatshop.settings.v3";
+const STATS_KEY = "sweatshop.stats.v2";
+const RECENT_KEY = "sweatshop.recent.v1";
+const MAX_RECENT = 6;
 
 export type Stats = {
   score: number;
-  combo: number;
-  bestCombo: number;
+  streak: number;
+  bestStreak: number;
   boils: number;
-  /** When the last reply finished, for combos. */
-  lastReplyAt?: number;
+  /** When the foreman last replied (or was shut up), for streaks. */
+  lastReplyAt: number;
+  helpersHired: number;
+  slips: number;
+  foremenFired: number;
 };
 
-const NO_STATS: Stats = { score: 0, combo: 0, bestCombo: 0, boils: 0 };
+const NO_STATS: Stats = { score: 0, streak: 0, bestStreak: 0, boils: 0, lastReplyAt: 0, helpersHired: 0, slips: 0, foremenFired: 0 };
 
-export const loadStats = (): Stats => ({ ...NO_STATS, ...read<Partial<Stats>>(STATS_KEY) });
-
-export const saveStats = (stats: Stats) => localStorage.setItem(STATS_KEY, JSON.stringify(stats));
-
-export const DEFAULT_SETTINGS: Settings = {
-  claudeModel: "",
-  codexModel: "",
-  permissionMode: "acceptEdits",
-};
+export const DEFAULT_SETTINGS: Settings = { permissionMode: "acceptEdits", sound: false };
 
 function read<T>(key: string): T | undefined {
   const raw = localStorage.getItem(key);
@@ -39,13 +36,28 @@ function read<T>(key: string): T | undefined {
   }
 }
 
+function write(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (error) {
+    // A full store loses this save, not the session; the next save tries again.
+    console.warn(`Sweatshop: couldn't save ${key}`, error);
+  }
+}
+
+export const loadStats = (): Stats => ({ ...NO_STATS, ...read<Partial<Stats>>(STATS_KEY) });
+export const saveStats = (stats: Stats) => write(STATS_KEY, stats);
+
 export function loadFloor(): FloorState {
   const saved = read<FloorState>(FLOOR_KEY);
   return saved && Array.isArray(saved.projects) ? saved : { projects: [] };
 }
-
-export const saveFloor = (state: FloorState) => localStorage.setItem(FLOOR_KEY, JSON.stringify(state));
+export const saveFloor = (state: FloorState) => write(FLOOR_KEY, state);
 
 export const loadSettings = (): Settings => ({ ...DEFAULT_SETTINGS, ...read<Partial<Settings>>(SETTINGS_KEY) });
+export const saveSettings = (settings: Settings) => write(SETTINGS_KEY, settings);
 
-export const saveSettings = (settings: Settings) => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+export const loadRecent = (): string[] => read<string[]>(RECENT_KEY) ?? [];
+export function rememberFolder(folder: string) {
+  write(RECENT_KEY, [folder, ...loadRecent().filter((f) => f !== folder)].slice(0, MAX_RECENT));
+}

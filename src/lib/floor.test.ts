@@ -1,154 +1,113 @@
 import { describe, expect, it } from "vitest";
-import {
-  applyEvent,
-  crewWorking,
-  floorReducer,
-  isWorking,
-  latestCrew,
-  newForeman,
-  newProject,
-  restore,
-  showsSos,
-  SOS_AFTER,
-  type FloorState,
-  type Target,
-} from "./floor";
-import type { BossMessage, ForemanMessage, WorkEvent } from "./types";
+import { canSlip, currentShift, grade, projectTokens, wasted } from "./crew";
+import { applyEvent, floorReducer, freshProject, isBusy, lastOrder, restore, type FloorState } from "./floor";
+import { NO_MODS, type Order, type Reply, type WorkEvent } from "./types";
 
-const boss = (level: BossMessage["level"] = 0): BossMessage => ({ kind: "boss", id: `b${Math.random()}`, original: "x", sent: "x", level });
+const reply = (): Reply => ({ kind: "reply", id: "r1", who: "4120", text: "", tools: [], crew: [], done: false, shift: 1, title: "t" });
+const order = (): Order => ({ kind: "order", id: "o1", words: "fix", sent: "fix", added: [], level: 0, points: 0, mult: 1, mods: NO_MODS, model: "Default", images: [] });
 
-function withOrder(): { state: FloorState; target: Target } {
-  const project = newProject("/code/app", "claude");
-  let state = floorReducer({ projects: [] }, { type: "open", project });
-  state = floorReducer(state, { type: "assign", projectId: project.id, boss: boss(), replyId: "r1" });
-  return { state, target: { projectId: project.id, replyId: "r1" } };
+function run(events: WorkEvent[], start = reply()): Reply {
+  return events.reduce((r, e, i) => applyEvent(r, e, 1000 * (i + 1)), start);
 }
 
-const send = (state: FloorState, target: Target, ...events: WorkEvent[]) =>
-  events.reduce((s, event) => floorReducer(s, { type: "event", target, event }), state);
-
-const reply = (state: FloorState) => state.projects[0]!.messages.find((m): m is ForemanMessage => m.kind === "foreman")!;
-
-describe("the foreman's crew", () => {
-  it("hires, works and finishes", () => {
-    const { state, target } = withOrder();
-    const next = send(
-      state,
-      target,
-      { type: "hire", id: "a", task: "Read the tests" },
-      { type: "crewAction", id: "a", detail: "Read · a.test.ts" },
-      { type: "crewDone", id: "a", outcome: "done", summary: "All green" },
-    );
-    const [employee] = reply(next).crew;
-    expect(employee).toMatchObject({ task: "Read the tests", status: "done", actions: ["Read · a.test.ts"], summary: "All green" });
+describe("a shift", () => {
+  it("hires, logs steps and finishes helpers", () => {
+    const r = run([
+      { type: "hire", id: "a", task: "Write tests" },
+      { type: "crewStep", id: "a", callId: "c1", verb: "Run", target: "pnpm test", diff: [] },
+      { type: "crewStepDone", id: "a", callId: "c1", output: "1 failed", failed: true },
+      { type: "crewThought", id: "a", text: "Fixing it." },
+      { type: "crewTokens", id: "a", tokens: 1200 },
+      { type: "crewTokens", id: "a", tokens: 900 },
+      { type: "crewDone", id: "a", outcome: "done", summary: "All green." },
+    ]);
+    const [h] = r.crew;
+    expect(h).toMatchObject({ status: "done", outcome: "done", tools: 1, tokens: 1200, result: "All green.", action: "Run · pnpm test" });
+    expect(h?.log).toEqual([
+      { kind: "step", callId: "c1", verb: "Run", target: "pnpm test", diff: [], done: true, failed: true, output: "1 failed" },
+      { kind: "thought", text: "Fixing it." },
+    ]);
   });
 
-  it("hires each helper once", () => {
-    const { state, target } = withOrder();
-    const next = send(state, target, { type: "hire", id: "a", task: "t" }, { type: "hire", id: "a", task: "t" });
-    expect(reply(next).crew).toHaveLength(1);
+  it("sends the working crew home when the foreman is stopped", () => {
+    const r = run([{ type: "hire", id: "a", task: "x" }, { type: "hire", id: "b", task: "y" }, { type: "crewDone", id: "b", outcome: "failed", summary: null }, { type: "cancelled" }]);
+    expect(r.crew.map((h) => h.status)).toEqual(["home", "failed"]);
+    expect(r).toMatchObject({ done: true, cut: true });
   });
 
-  it("sends anyone still working home when the foreman stops", () => {
-    const { state, target } = withOrder();
-    const next = send(state, target, { type: "hire", id: "a", task: "t" }, { type: "cancelled" });
-    expect(reply(next).crew[0]?.status).toBe("stopped");
-    expect(reply(next).interrupted).toBe(true);
-  });
-
-  it("counts who is still working", () => {
-    const { state, target } = withOrder();
-    const next = send(state, target, { type: "hire", id: "a", task: "t" }, { type: "hire", id: "b", task: "t" }, {
-      type: "crewDone",
-      id: "a",
-      outcome: "done",
-      summary: null,
-    });
-    expect(crewWorking(next.projects[0]!)).toBe(1);
-    expect(latestCrew(next.projects[0]!)?.id).toBe("r1");
-  });
-
-  it("dismisses only finished employees", () => {
-    const { state, target } = withOrder();
-    let next = send(state, target, { type: "hire", id: "a", task: "t" });
-    next = floorReducer(next, { type: "dismiss", target, employeeId: "a" });
-    expect(reply(next).crew[0]?.dismissed).toBeUndefined();
-    next = send(next, target, { type: "crewDone", id: "a", outcome: "done", summary: null });
-    next = floorReducer(next, { type: "dismiss", target, employeeId: "a" });
-    expect(reply(next).crew[0]?.dismissed).toBe(true);
-  });
-
-  it("keeps one employee of the month per crew", () => {
-    const { state, target } = withOrder();
-    let next = send(state, target, { type: "hire", id: "a", task: "t" }, { type: "hire", id: "b", task: "t" });
-    next = floorReducer(next, { type: "promote", target, employeeId: "a" });
-    next = floorReducer(next, { type: "promote", target, employeeId: "b" });
-    expect(reply(next).crew.map((e) => e.promoted)).toEqual([false, true]);
+  it("grades only finished helpers, on tokens against the crew", () => {
+    const r = run([
+      { type: "hire", id: "a", task: "x" },
+      { type: "hire", id: "b", task: "y" },
+      { type: "hire", id: "c", task: "z" },
+      { type: "crewTokens", id: "a", tokens: 500 },
+      { type: "crewTokens", id: "b", tokens: 1500 },
+      { type: "crewDone", id: "a", outcome: "done", summary: null },
+      { type: "crewDone", id: "b", outcome: "done", summary: null },
+    ]);
+    const [a, b, c] = r.crew;
+    if (!a || !b || !c) throw new Error("crew missing");
+    expect(grade(a, r.crew)).toBe("A");
+    expect(grade(b, r.crew)).toBe("F");
+    expect(grade(c, r.crew)).toBe("–");
+    expect(canSlip(c)).toBe(false);
   });
 });
 
-describe("the foreman", () => {
-  it("keeps its session and the tokens it burns", () => {
-    const { state, target } = withOrder();
-    const next = send(state, target, { type: "session", id: "s1" }, { type: "usage", tokens: 10, costUsd: 0.5 }, { type: "done" });
-    const project = next.projects[0]!;
-    expect(project.foreman?.sessionId).toBe("s1");
-    expect(project.tokens).toBe(10);
-    expect(project.costUsd).toBe(0.5);
-    expect(isWorking(project)).toBe(false);
+describe("the floor", () => {
+  const start = (): FloorState => {
+    const p = { ...freshProject(), fresh: false };
+    return floorReducer({ projects: [] }, { type: "add", project: p });
+  };
+
+  it("runs an order and counts tokens and waste", () => {
+    let s = start();
+    const id = s.selectedId ?? "";
+    const who = s.projects[0]?.foreman?.badge ?? "";
+    s = floorReducer(s, { type: "order", projectId: id, order: order(), reply: { ...reply(), who } });
+    expect(isBusy(s.projects[0]!)).toBe(true);
+    for (const event of [
+      { type: "session", id: "sess-1" },
+      { type: "hire", id: "a", task: "x" },
+      { type: "crewTokens", id: "a", tokens: 800 },
+      { type: "crewDone", id: "a", outcome: "failed", summary: null },
+      { type: "usage", tokens: 200, costUsd: 0.5 },
+      { type: "done" },
+    ] as WorkEvent[])
+      s = floorReducer(s, { type: "event", projectId: id, replyId: "r1", event, now: 1 });
+    const p = s.projects[0]!;
+    expect(p.foreman?.sessionId).toBe("sess-1");
+    expect(p.costUsd).toBe(0.5);
+    expect(projectTokens(p)).toEqual({ total: 1000, wasted: 800 });
+    expect(isBusy(p)).toBe(false);
+    expect(currentShift(p)?.id).toBe("r1");
   });
 
-  it("starts tapping SOS after enough shouting", () => {
-    const { state } = withOrder();
-    const id = state.projects[0]!.id;
-    let next = state;
-    for (let i = 0; i < SOS_AFTER; i++) {
-      next = floorReducer(next, { type: "assign", projectId: id, boss: boss(2), replyId: `r${i + 2}` });
-    }
-    expect(showsSos(next.projects[0]!)).toBe(true);
+  it("pink-slips only finished helpers and scraps an order with its reply", () => {
+    let s = start();
+    const id = s.selectedId ?? "";
+    s = floorReducer(s, { type: "order", projectId: id, order: order(), reply: reply() });
+    s = floorReducer(s, { type: "event", projectId: id, replyId: "r1", event: { type: "hire", id: "a", task: "x" }, now: 1 });
+    s = floorReducer(s, { type: "slip", projectId: id, helperIds: ["a"] });
+    expect(currentShift(s.projects[0]!)?.crew[0]?.status).toBe("working");
+    s = floorReducer(s, { type: "event", projectId: id, replyId: "r1", event: { type: "done" }, now: 2 });
+    s = floorReducer(s, { type: "slip", projectId: id, helperIds: ["a"] });
+    const h = currentShift(s.projects[0]!)?.crew[0];
+    expect(h?.status).toBe("slipped");
+    s = floorReducer(s, { type: "scrap", projectId: id, orderId: "o1" });
+    expect(s.projects[0]!.messages.every((m) => "scrapped" in m && m.scrapped)).toBe(true);
+    expect(lastOrder(s.projects[0]!)).toBeUndefined();
+    if (h) expect(wasted(h, true)).toBe(h.tokens);
   });
 
-  it("fires and replaces, with the old foreman's session left behind", () => {
-    const { state, target } = withOrder();
-    const id = target.projectId;
-    let next = send(state, target, { type: "session", id: "s1" }, { type: "done" });
-    const old = next.projects[0]!.foreman!.badge;
-    next = floorReducer(next, { type: "fire", projectId: id, replacement: newForeman("notes") });
-    const project = next.projects[0]!;
-    expect(project.fired).toEqual([old]);
-    expect(project.foreman?.sessionId).toBeUndefined();
-    expect(project.foreman?.handoverPending).toBe(true);
-  });
-
-  it("ignores a late session from a fired foreman", () => {
-    const { state, target } = withOrder();
-    let next = floorReducer(state, { type: "fire", projectId: target.projectId, replacement: newForeman() });
-    next = send(next, target, { type: "session", id: "old" });
-    expect(next.projects[0]!.foreman?.sessionId).toBeUndefined();
-  });
-
-  it("leaves the floor without a foreman after just firing", () => {
-    const { state, target } = withOrder();
-    const next = floorReducer(state, { type: "fire", projectId: target.projectId });
-    expect(next.projects[0]!.foreman).toBeUndefined();
-    const hired = floorReducer(next, { type: "hireForeman", projectId: target.projectId, foreman: newForeman() });
-    expect(hired.projects[0]!.foreman).toBeDefined();
-  });
-});
-
-describe("restore", () => {
-  it("cuts off replies that were running when the app closed", () => {
-    const { state, target } = withOrder();
-    const next = restore(send(state, target, { type: "hire", id: "a", task: "t" }));
-    expect(reply(next)).toMatchObject({ done: true, interrupted: true });
-    expect(reply(next).crew[0]?.status).toBe("stopped");
-  });
-});
-
-describe("applyEvent", () => {
-  it("breaks paragraphs only after text", () => {
-    const empty: ForemanMessage = { kind: "foreman", id: "r", foremanBadge: "1", text: "", tools: [], crew: [], done: false };
-    expect(applyEvent(empty, { type: "paragraph" }).text).toBe("");
-    expect(applyEvent({ ...empty, text: "a" }, { type: "paragraph" }).text).toBe("a\n\n");
+  it("drops unstarted projects and cuts unfinished replies on restart", () => {
+    let s = start();
+    const id = s.selectedId ?? "";
+    s = floorReducer(s, { type: "order", projectId: id, order: order(), reply: reply() });
+    s = floorReducer(s, { type: "add", project: freshProject() });
+    const back = restore(s);
+    expect(back.projects).toHaveLength(1);
+    expect(back.selectedId).toBe(id);
+    expect(back.projects[0]!.messages[1]).toMatchObject({ done: true, cut: true });
   });
 });

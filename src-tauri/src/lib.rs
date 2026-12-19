@@ -1,6 +1,8 @@
 mod claude;
 mod codex;
 mod events;
+mod git;
+mod images;
 mod jobs;
 mod programs;
 mod validate;
@@ -12,7 +14,14 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             claude::claude_run,
             codex::codex_run,
-            jobs::stop_job
+            codex::codex_models,
+            jobs::stop_job,
+            git::git_info,
+            git::git_prepare,
+            git::git_checkpoint,
+            git::git_scrap,
+            git::scratch_dir,
+            images::image_preview
         ])
         .run(tauri::generate_context!())
         .expect("Sweatshop failed to start its window");

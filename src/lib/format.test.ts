@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { compactNumber, folderName } from "./format";
+import { describe, expect, it } from "vitest";
+import { compactNumber, folderName, shortPaths } from "./format";
 
 it("shortens big token counts", () => {
   expect(compactNumber(950)).toBe("950");
@@ -11,4 +11,12 @@ it("shortens big token counts", () => {
 it("names a folder by its last part on any OS", () => {
   expect(folderName("/home/me/game/")).toBe("game");
   expect(folderName("C:\\code\\game")).toBe("game");
+});
+
+describe("shortPaths", () => {
+  it("drops the project folder from Windows and Unix paths", () => {
+    expect(shortPaths("Edit · C:\\dev\\app\\src\\a.ts", "C:\\dev\\app")).toBe("Edit · src\\a.ts");
+    expect(shortPaths("Read · /home/me/app/src/a.ts and /home/me/app/b", "/home/me/app/")).toBe("Read · src/a.ts and b");
+    expect(shortPaths("Run · pnpm test", "")).toBe("Run · pnpm test");
+  });
 });

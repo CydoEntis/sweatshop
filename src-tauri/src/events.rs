@@ -37,6 +37,32 @@ pub enum WorkEvent {
         outcome: CrewOutcome,
         summary: Option<String>,
     },
+    /// A crew member started a tool call: what it is, what it touches, and the change for an edit.
+    CrewStep {
+        id: String,
+        call_id: String,
+        verb: String,
+        target: String,
+        /// Changed lines, each starting with "+ " or "- ".
+        diff: Vec<String>,
+    },
+    /// A crew member's tool call finished, with the end of its output.
+    CrewStepDone {
+        id: String,
+        call_id: String,
+        output: Option<String>,
+        failed: bool,
+    },
+    /// A crew member said something between tool calls.
+    CrewThought {
+        id: String,
+        text: String,
+    },
+    /// Every token a crew member has used so far.
+    CrewTokens {
+        id: String,
+        tokens: u64,
+    },
     /// Only what the provider reported: tokens always, dollars only when the provider sends them.
     Usage {
         tokens: u64,
@@ -66,6 +92,27 @@ pub enum PermissionMode {
     BypassPermissions,
 }
 
+/// How hard the foreman thinks; both providers take these names as they are.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum Effort {
+    Low,
+    Medium,
+    High,
+    Max,
+}
+
+impl Effort {
+    pub fn flag(self) -> &'static str {
+        match self {
+            Effort::Low => "low",
+            Effort::Medium => "medium",
+            Effort::High => "high",
+            Effort::Max => "max",
+        }
+    }
+}
+
 pub fn send(channel: &Channel<WorkEvent>, event: WorkEvent) -> Result<(), String> {
     channel
         .send(event)
@@ -92,6 +139,34 @@ pub fn finish(channel: &Channel<WorkEvent>, outcome: Result<Finish, String>) -> 
 }
 
 const DETAIL_MAX_CHARS: usize = 90;
+/// A diff or output shown in the helper's session keeps at most this many lines.
+pub const MAX_BLOCK_LINES: usize = 14;
+const MAX_LINE_CHARS: usize = 200;
+
+/// The last lines of a tool's output, each cut to a sensible width.
+pub fn output_tail(text: &str) -> Option<String> {
+    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    if lines.is_empty() {
+        return None;
+    }
+    let start = lines.len().saturating_sub(MAX_BLOCK_LINES);
+    Some(
+        lines[start..]
+            .iter()
+            .map(|l| l.chars().take(MAX_LINE_CHARS).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n"),
+    )
+}
+
+/// An edit as changed lines: what went out, then what came in.
+pub fn diff_lines(removed: &str, added: &str) -> Vec<String> {
+    let cut = |l: &str| l.chars().take(MAX_LINE_CHARS).collect::<String>();
+    let mut lines: Vec<String> = removed.lines().map(|l| format!("- {}", cut(l))).collect();
+    lines.extend(added.lines().map(|l| format!("+ {}", cut(l))));
+    lines.truncate(MAX_BLOCK_LINES);
+    lines
+}
 
 /// One line, cut to fit a work log entry.
 pub fn shorten(text: &str) -> String {
@@ -111,6 +186,20 @@ mod tests {
     fn long_details_are_cut_on_characters() {
         let short = shorten(&"é".repeat(200));
         assert_eq!(short.chars().count(), DETAIL_MAX_CHARS + 1);
+    }
+
+    #[test]
+    fn output_keeps_the_last_lines() {
+        let text: String = (1..=20).map(|n| format!("line {n}\n")).collect();
+        let tail = output_tail(&text).unwrap();
+        assert!(tail.starts_with("line 7"));
+        assert!(tail.ends_with("line 20"));
+        assert_eq!(output_tail("  \n"), None);
+    }
+
+    #[test]
+    fn diffs_show_removed_then_added() {
+        assert_eq!(diff_lines("a\nb", "c"), vec!["- a", "- b", "+ c"]);
     }
 
     #[test]

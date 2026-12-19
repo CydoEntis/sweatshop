@@ -14,9 +14,12 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{ChildStdin, ChildStdout};
 
 use crate::claude::check_folder;
-use crate::events::{CrewOutcome, Finish, PermissionMode, WorkEvent, finish, send, shorten};
+use crate::events::{
+    CrewOutcome, Effort, Finish, MAX_BLOCK_LINES, PermissionMode, WorkEvent, finish, output_tail,
+    send, shorten,
+};
 use crate::jobs::Jobs;
-use crate::{programs, validate};
+use crate::{images, programs, validate};
 
 const STDERR_TAIL_CHARS: usize = 600;
 const INSTALL_HINT: &str =
@@ -41,7 +44,11 @@ pub struct CodexRun {
     /// The foreman's Codex thread, after its first order.
     thread_id: Option<String>,
     model: Option<String>,
+    effort: Option<Effort>,
     permission_mode: PermissionMode,
+    /// Pictures to send with the order.
+    #[serde(default)]
+    images: Vec<String>,
 }
 
 #[tauri::command]
@@ -59,6 +66,7 @@ pub async fn codex_run(
         validate::model(model)?;
     }
     let folder = check_folder(&run.folder)?;
+    images::check(&run.images)?;
     let mut cancel = jobs.register(&run.job_id)?;
     let outcome = drive(&folder, &run, &on_event, &mut cancel).await;
     jobs.finish(&run.job_id);
@@ -110,7 +118,8 @@ impl Rpc {
 /// Where everything the app server says, other than answers to requests, ends up.
 struct Listener<'a> {
     crew: Translator,
-    on_event: &'a Channel<WorkEvent>,
+    /// None while only asking the server something, such as which models it has.
+    on_event: Option<&'a Channel<WorkEvent>>,
 }
 
 impl Listener<'_> {
@@ -120,8 +129,11 @@ impl Listener<'_> {
             return Ok(Some(decline(&message)));
         }
         if let Some(method) = message.get("method").and_then(Value::as_str) {
+            let Some(on_event) = self.on_event else {
+                return Ok(None);
+            };
             for event in self.crew.handle(method, &message["params"]) {
-                send(self.on_event, event)?;
+                send(on_event, event)?;
             }
         }
         Ok(None)
@@ -164,6 +176,75 @@ fn decline(request: &Value) -> Value {
     })
 }
 
+/// A model the user's Codex can run, with the reasoning efforts it takes.
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodexModel {
+    id: String,
+    name: String,
+    is_default: bool,
+    efforts: Vec<String>,
+}
+
+const MODELS_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// Asks the user's Codex which models their login can use.
+#[tauri::command]
+pub async fn codex_models() -> Result<Vec<CodexModel>, String> {
+    let program =
+        programs::find("codex").ok_or_else(|| programs::not_found("codex", INSTALL_HINT))?;
+    let mut child = programs::command(&program)
+        .arg("app-server")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| format!("couldn't start Codex ({}): {e}", program.display()))?;
+    let mut rpc = Rpc {
+        stdin: child.stdin.take().ok_or("codex has no stdin")?,
+        lines: BufReader::new(child.stdout.take().ok_or("codex has no stdout")?).lines(),
+        next_id: 1,
+    };
+    let mut quiet = Listener {
+        crew: Translator::default(),
+        on_event: None,
+    };
+    let asked = tokio::time::timeout(MODELS_TIMEOUT, async {
+        let client = json!({ "name": "sweatshop", "title": "Sweatshop", "version": env!("CARGO_PKG_VERSION") });
+        call(&mut rpc, "initialize", json!({ "clientInfo": client, "capabilities": null }), &mut quiet).await?;
+        rpc.write(json!({ "jsonrpc": "2.0", "method": "initialized" })).await?;
+        call(&mut rpc, "model/list", json!({}), &mut quiet).await
+    })
+    .await
+    .map_err(|_| "Codex took too long to list its models".to_owned())?;
+    let _ = child.kill().await;
+    Ok(parse_models(&asked?))
+}
+
+fn parse_models(list: &Value) -> Vec<CodexModel> {
+    list["data"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| {
+            let id = m["model"].as_str().or_else(|| m["id"].as_str())?;
+            validate::model(id).ok()?;
+            Some(CodexModel {
+                id: id.to_owned(),
+                name: m["displayName"].as_str().unwrap_or(id).to_owned(),
+                is_default: m["isDefault"].as_bool() == Some(true),
+                efforts: m["supportedReasoningEfforts"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|e| e["reasoningEffort"].as_str().map(str::to_owned))
+                    .collect(),
+            })
+        })
+        .collect()
+}
+
 async fn drive(
     folder: &Path,
     run: &CodexRun,
@@ -197,7 +278,7 @@ async fn drive(
 
     let mut listener = Listener {
         crew: Translator::default(),
-        on_event,
+        on_event: Some(on_event),
     };
 
     let outcome = async {
@@ -224,8 +305,15 @@ async fn drive(
         send(on_event, WorkEvent::Session { id: thread.clone() })?;
         listener.crew.main = Some(thread.clone());
 
-        let input = json!([{ "type": "text", "text": run.prompt, "text_elements": [] }]);
-        let turn = call(&mut rpc, "turn/start", json!({ "threadId": thread, "input": input }), &mut listener).await?;
+        let mut input = vec![json!({ "type": "text", "text": run.prompt, "text_elements": [] })];
+        for picture in images::check(&run.images)? {
+            input.push(json!({ "type": "localImage", "path": picture.path.to_string_lossy() }));
+        }
+        let mut order = json!({ "threadId": thread, "input": input });
+        if let Some(effort) = run.effort {
+            order["effort"] = json!(effort.flag());
+        }
+        let turn = call(&mut rpc, "turn/start", order, &mut listener).await?;
         let turn_id = turn["turn"]["id"].as_str().unwrap_or_default().to_owned();
 
         loop {
@@ -341,6 +429,63 @@ fn describe(item: &Value) -> Option<String> {
     }
 }
 
+/// A helper's tool call as a step in its session: what it is, what it touches, and an edit's change.
+fn crew_step(item: &Value) -> Option<(&'static str, String, Vec<String>)> {
+    match item["type"].as_str()? {
+        "commandExecution" => {
+            let command = shorten(unwrap_shell(item["command"].as_str().unwrap_or_default()));
+            // Codex reads its own commands; a lone `cat` or `rg` shows as what it is.
+            let actions = item["commandActions"].as_array();
+            let only = actions.filter(|a| a.len() == 1).and_then(|a| a.first());
+            Some(match only.and_then(|a| a["type"].as_str()) {
+                Some("read") => (
+                    "Read",
+                    only?["path"].as_str().unwrap_or_default().to_owned(),
+                    Vec::new(),
+                ),
+                Some("search") => (
+                    "Search",
+                    only?["query"].as_str().map(shorten).unwrap_or(command),
+                    Vec::new(),
+                ),
+                _ => ("Run", command, Vec::new()),
+            })
+        }
+        "fileChange" => {
+            let changes = item["changes"].as_array()?;
+            let paths: Vec<&str> = changes.iter().filter_map(|c| c["path"].as_str()).collect();
+            let diff = changes
+                .iter()
+                .filter_map(|c| c["diff"].as_str())
+                .flat_map(str::lines)
+                .filter(|l| !l.starts_with("+++") && !l.starts_with("---"))
+                .filter_map(|l| {
+                    let (sign, rest) = l.split_at_checked(1)?;
+                    matches!(sign, "+" | "-")
+                        .then(|| format!("{sign} {}", rest.chars().take(200).collect::<String>()))
+                })
+                .take(MAX_BLOCK_LINES)
+                .collect();
+            Some(("Edit", shorten(&paths.join(", ")), diff))
+        }
+        "mcpToolCall" => Some((
+            "Tool",
+            format!(
+                "{} · {}",
+                item["tool"].as_str().unwrap_or("tool"),
+                item["server"].as_str().unwrap_or("")
+            ),
+            Vec::new(),
+        )),
+        "webSearch" => Some((
+            "Search",
+            shorten(item["query"].as_str().unwrap_or_default()),
+            Vec::new(),
+        )),
+        _ => None,
+    }
+}
+
 impl Translator {
     fn crew_done(&mut self, id: &str, outcome: CrewOutcome) -> Option<WorkEvent> {
         if !self.crew.contains(id) || !self.finished.insert(id.to_owned()) {
@@ -390,17 +535,34 @@ impl Translator {
                 }
             }
             "item/started" if is_crew => {
-                if let Some(detail) = describe(item) {
-                    events.push(WorkEvent::CrewAction {
+                if let Some((verb, target, diff)) = crew_step(item) {
+                    events.push(WorkEvent::CrewStep {
                         id: thread.to_owned(),
-                        detail,
+                        call_id: item["id"].as_str().unwrap_or_default().to_owned(),
+                        verb: verb.to_owned(),
+                        target,
+                        diff,
                     });
                 }
             }
             "item/completed" if is_crew && item["type"] == "agentMessage" => {
                 if let Some(text) = item["text"].as_str().filter(|t| !t.trim().is_empty()) {
+                    events.push(WorkEvent::CrewThought {
+                        id: thread.to_owned(),
+                        text: text.trim().to_owned(),
+                    });
                     self.last_words.insert(thread.to_owned(), text.to_owned());
                 }
+            }
+            "item/completed" if is_crew && crew_step(item).is_some() => {
+                let failed = matches!(item["status"].as_str(), Some("failed" | "declined"))
+                    || item["exitCode"].as_i64().is_some_and(|code| code != 0);
+                events.push(WorkEvent::CrewStepDone {
+                    id: thread.to_owned(),
+                    call_id: item["id"].as_str().unwrap_or_default().to_owned(),
+                    output: item["aggregatedOutput"].as_str().and_then(output_tail),
+                    failed,
+                });
             }
             "turn/completed" if is_crew => {
                 let outcome = match params["turn"]["status"].as_str() {
@@ -425,7 +587,15 @@ impl Translator {
                     events.extend(self.crew_done(&id, CrewOutcome::Stopped));
                 }
             }
-            "thread/tokenUsage/updated" => {
+            "thread/tokenUsage/updated" if is_crew => {
+                if let Some(tokens) = params["tokenUsage"]["total"]["totalTokens"].as_u64() {
+                    events.push(WorkEvent::CrewTokens {
+                        id: thread.to_owned(),
+                        tokens,
+                    });
+                }
+            }
+            "thread/tokenUsage/updated" if is_main => {
                 if let Some(tokens) = params["tokenUsage"]["last"]["totalTokens"].as_u64() {
                     events.push(WorkEvent::Usage {
                         tokens,
@@ -498,16 +668,74 @@ mod tests {
     }
 
     #[test]
-    fn a_helpers_command_goes_on_their_card() {
+    fn a_helpers_command_is_a_step_in_their_session() {
         let mut t = foreman();
         hire(&mut t);
-        let item =
-            json!({ "type": "commandExecution", "command": "/usr/bin/bash -lc 'cat note.txt'" });
+        let item = json!({ "type": "commandExecution", "id": "c1", "command": "/usr/bin/bash -lc 'npm test'", "commandActions": [] });
         assert_eq!(
             t.handle("item/started", &json!({ "threadId": HELPER, "item": item })),
-            vec![WorkEvent::CrewAction {
+            vec![WorkEvent::CrewStep {
                 id: HELPER.into(),
-                detail: "Command · cat note.txt".into()
+                call_id: "c1".into(),
+                verb: "Run".into(),
+                target: "npm test".into(),
+                diff: Vec::new()
+            }]
+        );
+        let ended = json!({ "type": "commandExecution", "id": "c1", "command": "npm test", "aggregatedOutput": "1 failed", "exitCode": 1, "status": "completed" });
+        assert_eq!(
+            t.handle(
+                "item/completed",
+                &json!({ "threadId": HELPER, "item": ended })
+            ),
+            vec![WorkEvent::CrewStepDone {
+                id: HELPER.into(),
+                call_id: "c1".into(),
+                output: Some("1 failed".into()),
+                failed: true
+            }]
+        );
+    }
+
+    #[test]
+    fn models_keep_safe_names_only() {
+        let list = json!({ "data": [
+            { "model": "gpt-6-luna", "displayName": "GPT-6-Luna", "isDefault": true, "supportedReasoningEfforts": [{ "reasoningEffort": "low" }] },
+            { "model": "--evil", "displayName": "x" }
+        ] });
+        let models = parse_models(&list);
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].name, "GPT-6-Luna");
+        assert_eq!(models[0].efforts, vec!["low"]);
+    }
+
+    #[test]
+    fn a_lone_read_shows_as_a_read() {
+        let item = json!({ "type": "commandExecution", "command": "cat a.txt", "commandActions": [{ "type": "read", "command": "cat a.txt", "name": "a.txt", "path": "src/a.txt" }] });
+        assert_eq!(
+            crew_step(&item).map(|s| (s.0, s.1)),
+            Some(("Read", "src/a.txt".to_owned()))
+        );
+    }
+
+    #[test]
+    fn a_file_change_keeps_only_changed_lines() {
+        let item = json!({ "type": "fileChange", "changes": [{ "path": "a.ts", "kind": { "type": "update", "move_path": null }, "diff": "--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-old\n+new\n same" }] });
+        let (verb, target, diff) = crew_step(&item).unwrap();
+        assert_eq!((verb, target.as_str()), ("Edit", "a.ts"));
+        assert_eq!(diff, vec!["- old", "+ new"]);
+    }
+
+    #[test]
+    fn helper_tokens_are_counted_per_helper() {
+        let mut t = foreman();
+        hire(&mut t);
+        let usage = json!({ "threadId": HELPER, "tokenUsage": { "total": { "totalTokens": 900 }, "last": { "totalTokens": 300 } } });
+        assert_eq!(
+            t.handle("thread/tokenUsage/updated", &usage),
+            vec![WorkEvent::CrewTokens {
+                id: HELPER.into(),
+                tokens: 900
             }]
         );
     }

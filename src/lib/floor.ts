@@ -1,29 +1,23 @@
-import type { BossMessage, Employee, Foreman, ForemanMessage, Message, Project, Provider, WorkEvent } from "./types";
+import type { Foreman, Helper, Message, Order, Project, Reply, SessionEntry, WorkEvent } from "./types";
 
-/** Livid and above count towards the SOS easter egg. */
-const RAGE_COUNTS_FROM = 2;
-/** After this many shouted orders a foreman starts tapping SOS on the desk. */
-export const SOS_AFTER = 10;
-const MAX_MESSAGES_KEPT = 300;
-/** A crew member's work log keeps only its latest lines. */
-const MAX_ACTIONS_KEPT = 200;
+const MAX_MESSAGES_KEPT = 400;
+/** A helper's session keeps only its latest entries. */
+const MAX_LOG_KEPT = 200;
 
 export type FloorState = { projects: Project[]; selectedId?: string };
 
-export type Target = { projectId: string; replyId: string };
-
 export type FloorAction =
-  | { type: "open"; project: Project }
+  | { type: "add"; project: Project }
   | { type: "select"; projectId: string }
-  | { type: "assign"; projectId: string; boss: BossMessage; replyId: string }
-  | { type: "event"; target: Target; event: WorkEvent }
-  | { type: "notice"; projectId: string; text: string }
-  | { type: "fire"; projectId: string; replacement?: Foreman }
-  | { type: "hireForeman"; projectId: string; foreman: Foreman }
-  | { type: "handoverSent"; projectId: string }
-  | { type: "dismiss"; target: Target; employeeId: string }
-  | { type: "promote"; target: Target; employeeId: string }
-  | { type: "close"; projectId: string };
+  | { type: "patch"; projectId: string; patch: Partial<Project> }
+  | { type: "foreman"; projectId: string; foreman: Foreman | undefined }
+  | { type: "say"; projectId: string; message: Message }
+  | { type: "order"; projectId: string; order: Order; reply: Reply }
+  | { type: "event"; projectId: string; replyId: string; event: WorkEvent; now: number }
+  | { type: "slip"; projectId: string; helperIds: string[] }
+  | { type: "promote"; projectId: string; helperId: string }
+  | { type: "scrap"; projectId: string; orderId: string }
+  | { type: "remove"; projectId: string };
 
 let counter = 0;
 export const newId = (prefix: string) =>
@@ -35,33 +29,76 @@ export const newForeman = (handover?: string): Foreman => ({
   badge: newBadge(),
   handover,
   handoverPending: Boolean(handover),
-  ragePrompts: 0,
+  shouts: 0,
 });
 
-export function newProject(folder: string, provider: Provider): Project {
+/** A project fresh off the "+" button: nothing picked yet but a Claude Code foreman. */
+export function freshProject(): Project {
   return {
     id: newId("p"),
-    folder,
-    provider,
+    name: "new-project",
+    folder: "",
+    root: "",
+    noProject: false,
+    provider: "claude",
+    model: "",
+    branch: { mode: "stay", branch: "", pull: false, worktree: false },
+    branches: [],
+    isRepo: false,
+    fresh: true,
     foreman: newForeman(),
     fired: [],
     tokens: 0,
     costUsd: 0,
     messages: [],
+    warned: false,
+    depts: false,
   };
 }
 
-const notice = (text: string): Message => ({ kind: "notice", id: newId("n"), text });
+export const sys = (text: string): Message => ({ kind: "sys", id: newId("s"), text });
 
-/** Anyone still working when the foreman stops has been sent home with it. */
-const sendCrewHome = (crew: Employee[]): Employee[] =>
-  crew.map((e) => (e.status === "working" ? { ...e, status: "stopped" } : e));
+export const card = (title: string, text: string, color: string): Message => ({
+  kind: "card",
+  id: newId("c"),
+  title,
+  text,
+  color,
+});
 
-function updateCrew(crew: Employee[], id: string, change: (e: Employee) => Employee): Employee[] {
-  return crew.map((e) => (e.id === id ? change(e) : e));
+function newHelper(id: string, task: string, boss: string, now: number): Helper {
+  return {
+    id,
+    badge: newBadge(),
+    boss,
+    task: task || "Helping out",
+    status: "working",
+    log: [],
+    tools: 0,
+    tokens: 0,
+    prevTokens: 0,
+    prevAt: now,
+    tokensAt: now,
+    startedAt: now,
+  };
 }
 
-export function applyEvent(reply: ForemanMessage, event: WorkEvent): ForemanMessage {
+const addEntry = (log: SessionEntry[], entry: SessionEntry) => [...log, entry].slice(-MAX_LOG_KEPT);
+
+/** A helper's turn ended; promotions and pink slips already handed out stay. */
+function finish(h: Helper, outcome: "done" | "failed" | "home", now: number, result?: string): Helper {
+  if (h.outcome) return h;
+  const keep = h.status === "promoted" || h.status === "slipped";
+  return { ...h, outcome, status: keep ? h.status : outcome, endedAt: now, result: result ?? h.result };
+}
+
+const sendHome = (crew: Helper[], now: number) => crew.map((h) => (h.status === "working" ? finish(h, "home", now) : h));
+
+function updateHelper(reply: Reply, id: string, change: (h: Helper) => Helper): Reply {
+  return { ...reply, crew: reply.crew.map((h) => (h.id === id ? change(h) : h)) };
+}
+
+export function applyEvent(reply: Reply, event: WorkEvent, now: number): Reply {
   switch (event.type) {
     case "text":
       return { ...reply, text: reply.text + event.text };
@@ -70,27 +107,55 @@ export function applyEvent(reply: ForemanMessage, event: WorkEvent): ForemanMess
     case "tool":
       return { ...reply, tools: [...reply.tools, { name: event.name, detail: event.detail }] };
     case "hire":
-      if (reply.crew.some((e) => e.id === event.id)) return reply;
-      return {
-        ...reply,
-        crew: [...reply.crew, { id: event.id, badge: newBadge(), task: event.task || "Helping out", status: "working", actions: [] }],
-      };
+      if (reply.crew.some((h) => h.id === event.id)) return reply;
+      return { ...reply, crew: [...reply.crew, newHelper(event.id, event.task, reply.who, now)] };
     case "crewAction":
-      return {
-        ...reply,
-        crew: updateCrew(reply.crew, event.id, (e) => ({ ...e, actions: [...e.actions, event.detail].slice(-MAX_ACTIONS_KEPT) })),
-      };
-    case "crewDone":
-      return {
-        ...reply,
-        crew: updateCrew(reply.crew, event.id, (e) => ({ ...e, status: event.outcome, summary: event.summary ?? e.summary })),
-      };
+      return updateHelper(reply, event.id, (h) => ({ ...h, action: event.detail }));
+    case "crewStep":
+      return updateHelper(reply, event.id, (h) => ({
+        ...h,
+        tools: h.tools + 1,
+        action: event.target ? `${event.verb} · ${event.target}` : event.verb,
+        log: addEntry(h.log, {
+          kind: "step",
+          callId: event.callId,
+          verb: event.verb,
+          target: event.target,
+          diff: event.diff,
+          done: false,
+        }),
+      }));
+    case "crewStepDone":
+      return updateHelper(reply, event.id, (h) => ({
+        ...h,
+        log: h.log.map((e) =>
+          e.kind === "step" && e.callId === event.callId
+            ? { ...e, done: true, failed: event.failed, output: event.output ?? undefined }
+            : e,
+        ),
+      }));
+    case "crewThought":
+      return updateHelper(reply, event.id, (h) => {
+        const last = h.log.at(-1);
+        if (last?.kind === "thought" && last.text === event.text) return h;
+        return { ...h, log: addEntry(h.log, { kind: "thought", text: event.text }) };
+      });
+    case "crewTokens":
+      return updateHelper(reply, event.id, (h) =>
+        event.tokens <= h.tokens
+          ? h
+          : { ...h, prevTokens: h.tokens, prevAt: h.tokensAt, tokens: event.tokens, tokensAt: now },
+      );
+    case "crewDone": {
+      const outcome = event.outcome === "stopped" ? "home" : event.outcome;
+      return updateHelper(reply, event.id, (h) => finish(h, outcome, now, event.summary ?? undefined));
+    }
     case "error":
       return { ...reply, error: reply.error ? `${reply.error}\n${event.message}` : event.message };
     case "cancelled":
-      return { ...reply, done: true, interrupted: true, crew: sendCrewHome(reply.crew) };
+      return { ...reply, done: true, cut: true, crew: sendHome(reply.crew, now) };
     case "done":
-      return { ...reply, done: true, crew: sendCrewHome(reply.crew) };
+      return { ...reply, done: true, crew: sendHome(reply.crew, now) };
     case "session":
     case "usage":
       return reply;
@@ -101,94 +166,81 @@ function mapProject(state: FloorState, id: string, change: (p: Project) => Proje
   return { ...state, projects: state.projects.map((p) => (p.id === id ? change(p) : p)) };
 }
 
-function mapReply(project: Project, replyId: string, change: (m: ForemanMessage) => ForemanMessage): Project {
-  return {
-    ...project,
-    messages: project.messages.map((m) => (m.kind === "foreman" && m.id === replyId ? change(m) : m)),
-  };
+function mapReplies(project: Project, change: (r: Reply) => Reply): Project {
+  return { ...project, messages: project.messages.map((m) => (m.kind === "reply" ? change(m) : m)) };
 }
 
 const keepRecent = (messages: Message[]) => messages.slice(-MAX_MESSAGES_KEPT);
 
-const withNotice = (project: Project, text: string): Project => ({
-  ...project,
-  messages: keepRecent([...project.messages, notice(text)]),
-});
-
 export function floorReducer(state: FloorState, action: FloorAction): FloorState {
   switch (action.type) {
-    case "open":
-      return { projects: [...state.projects, action.project], selectedId: action.project.id };
+    case "add":
+      return { projects: [action.project, ...state.projects], selectedId: action.project.id };
     case "select":
       return { ...state, selectedId: action.projectId };
-    case "assign":
-      return mapProject(state, action.projectId, (p) => {
-        if (!p.foreman) return p;
-        const reply: ForemanMessage = {
-          kind: "foreman",
-          id: action.replyId,
-          foremanBadge: p.foreman.badge,
-          text: "",
-          tools: [],
-          crew: [],
-          done: false,
-        };
-        const shouted = action.boss.level >= RAGE_COUNTS_FROM ? 1 : 0;
-        return {
-          ...p,
-          foreman: { ...p.foreman, ragePrompts: p.foreman.ragePrompts + shouted },
-          messages: keepRecent([...p.messages, action.boss, reply]),
-        };
-      });
+    case "patch":
+      return mapProject(state, action.projectId, (p) => ({ ...p, ...action.patch }));
+    case "foreman":
+      return mapProject(state, action.projectId, (p) => ({ ...p, foreman: action.foreman }));
+    case "say":
+      return mapProject(state, action.projectId, (p) => ({ ...p, messages: keepRecent([...p.messages, action.message]) }));
+    case "order":
+      return mapProject(state, action.projectId, (p) => ({
+        ...p,
+        foreman: p.foreman && action.order.level >= 2 ? { ...p.foreman, shouts: p.foreman.shouts + 1 } : p.foreman,
+        messages: keepRecent([...p.messages, action.order, action.reply]),
+      }));
     case "event":
-      return mapProject(state, action.target.projectId, (p) => {
+      return mapProject(state, action.projectId, (p) => {
         const { event } = action;
-        const reply = p.messages.find((m): m is ForemanMessage => m.kind === "foreman" && m.id === action.target.replyId);
+        const reply = p.messages.find((m): m is Reply => m.kind === "reply" && m.id === action.replyId);
         // A session belongs to the foreman who gave this reply, not to a replacement hired since.
-        const ownsSession = event.type === "session" && p.foreman && reply?.foremanBadge === p.foreman.badge;
+        const ownsSession = event.type === "session" && p.foreman && reply?.who === p.foreman.badge;
+        const next = mapReplies(p, (r) => (r.id === action.replyId ? applyEvent(r, event, action.now) : r));
         return {
-          ...mapReply(p, action.target.replyId, (m) => applyEvent(m, event)),
+          ...next,
           foreman: ownsSession && p.foreman ? { ...p.foreman, sessionId: event.id } : p.foreman,
           tokens: event.type === "usage" ? p.tokens + event.tokens : p.tokens,
           costUsd: event.type === "usage" && event.costUsd != null ? p.costUsd + event.costUsd : p.costUsd,
         };
       });
-    case "notice":
-      return mapProject(state, action.projectId, (p) => withNotice(p, action.text));
-    case "fire":
-      return mapProject(state, action.projectId, (p) => {
-        if (!p.foreman) return p;
-        const gone = p.foreman.badge;
-        const fired: Project = { ...p, foreman: action.replacement, fired: [...p.fired, gone] };
-        const slip = withNotice(fired, `PINK SLIP: Foreman ${gone} has been let go.`);
-        if (!action.replacement) return slip;
-        const note = action.replacement.handover ? " Handover note received." : "";
-        return withNotice(slip, `Foreman ${action.replacement.badge} takes over.${note}`);
-      });
-    case "hireForeman":
+    case "slip":
       return mapProject(state, action.projectId, (p) =>
-        p.foreman ? p : withNotice({ ...p, foreman: action.foreman }, `Foreman ${action.foreman.badge} clocks in.`),
-      );
-    case "handoverSent":
-      return mapProject(state, action.projectId, (p) =>
-        p.foreman ? { ...p, foreman: { ...p.foreman, handoverPending: false } } : p,
-      );
-    case "dismiss":
-      return mapProject(state, action.target.projectId, (p) =>
-        mapReply(p, action.target.replyId, (m) => ({
-          ...m,
-          crew: updateCrew(m.crew, action.employeeId, (e) => (e.status === "working" ? e : { ...e, dismissed: true })),
+        mapReplies(p, (r) => ({
+          ...r,
+          crew: r.crew.map((h) =>
+            action.helperIds.includes(h.id) && h.status !== "working" ? { ...h, status: "slipped" } : h,
+          ),
         })),
       );
     case "promote":
-      return mapProject(state, action.target.projectId, (p) =>
-        mapReply(p, action.target.replyId, (m) => ({
-          ...m,
-          // One employee of the month per crew.
-          crew: m.crew.map((e) => ({ ...e, promoted: e.id === action.employeeId ? !e.promoted : false })),
-        })),
+      return mapProject(state, action.projectId, (p) =>
+        mapReplies(p, (r) =>
+          r.crew.some((h) => h.id === action.helperId)
+            ? {
+                ...r,
+                // One employee of the month per shift.
+                crew: r.crew.map((h) =>
+                  h.id === action.helperId && h.outcome === "done"
+                    ? { ...h, status: "promoted" }
+                    : h.status === "promoted"
+                      ? { ...h, status: "done" }
+                      : h,
+                ),
+              }
+            : r,
+        ),
       );
-    case "close": {
+    case "scrap":
+      return mapProject(state, action.projectId, (p) => {
+        const at = p.messages.findIndex((m) => m.id === action.orderId);
+        const reply = p.messages[at + 1];
+        return {
+          ...p,
+          messages: p.messages.map((m, i) => (i === at || (i === at + 1 && reply?.kind === "reply") ? { ...m, scrapped: true } : m)),
+        };
+      });
+    case "remove": {
       const projects = state.projects.filter((p) => p.id !== action.projectId);
       const selectedId = state.selectedId === action.projectId ? projects[0]?.id : state.selectedId;
       return { projects, selectedId };
@@ -197,38 +249,29 @@ export function floorReducer(state: FloorState, action: FloorAction): FloorState
 }
 
 /** The order the foreman is working on, if any. */
-export const runningReply = (project: Project): ForemanMessage | undefined =>
-  project.messages.find((m): m is ForemanMessage => m.kind === "foreman" && !m.done);
+export const runningReply = (project: Project): Reply | undefined =>
+  project.messages.find((m): m is Reply => m.kind === "reply" && !m.done);
 
-export const isWorking = (project: Project) => runningReply(project) !== undefined;
+export const isBusy = (project: Project) => runningReply(project) !== undefined;
 
-/** The latest order that hired anyone: the crew the panel shows. */
-export function latestCrew(project: Project): ForemanMessage | undefined {
+/** The latest order that hasn't been scrapped, for /scrap. */
+export function lastOrder(project: Project): Order | undefined {
   for (let i = project.messages.length - 1; i >= 0; i--) {
     const m = project.messages[i];
-    if (m?.kind === "foreman" && m.crew.length > 0) return m;
+    if (m?.kind === "order" && !m.scrapped && m.words) return m;
   }
   return undefined;
 }
 
-export const crewWorking = (project: Project) => runningReply(project)?.crew.filter((e) => e.status === "working").length ?? 0;
-
-export const showsSos = (project: Project) => (project.foreman?.ragePrompts ?? 0) >= SOS_AFTER;
-
-export function totals(projects: Project[]) {
-  return projects.reduce(
-    (sum, p) => ({ tokens: sum.tokens + p.tokens, costUsd: sum.costUsd + p.costUsd }),
-    { tokens: 0, costUsd: 0 },
-  );
-}
+export const shiftCount = (project: Project) => project.messages.filter((m) => m.kind === "reply" && !m.handover).length;
 
 /** After a restart nothing is running any more, so unfinished replies are marked cut off. */
 export function restore(state: FloorState): FloorState {
-  return {
-    ...state,
-    projects: state.projects.map((p) => ({
-      ...p,
-      messages: p.messages.map((m) => (m.kind === "foreman" && !m.done ? applyEvent(m, { type: "cancelled" }) : m)),
-    })),
-  };
+  const now = Date.now();
+  const projects = state.projects
+    // A project nobody started holds nothing worth keeping.
+    .filter((p) => !p.fresh)
+    .map((p) => mapReplies(p, (r) => (r.done ? r : applyEvent(r, { type: "cancelled" }, now))));
+  const selectedId = projects.some((p) => p.id === state.selectedId) ? state.selectedId : projects[0]?.id;
+  return { projects, selectedId };
 }

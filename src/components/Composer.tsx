@@ -1,203 +1,400 @@
-import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { keysPerSecond, SLAM_FROM, typingAnger } from "../lib/anger";
-import { burst, prefersReducedMotion } from "../lib/fx";
-import { LEVELS, rageify, seededPick } from "../lib/rage";
-import type { RageLevel } from "../lib/types";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { errorText, imagePreview } from "../lib/api";
+import { folderName } from "../lib/format";
+import { keyAnger } from "../lib/heat";
+import { LEVELS, MAX_SWARM, MIN_SWARM } from "../lib/rage";
+import { parseCommand, suggest, type Skill, type SkillId } from "../lib/skills";
+import { NO_MODS, type BranchPlan, type Mods, type Project, type Provider, type RageLevel, type Reply } from "../lib/types";
+import { Dock } from "./Dock";
+import { ICON, Stroke } from "./Icons";
+import { modelLabel, ModelMenu, Pickers } from "./Pickers";
 
-/** How many helpers a swarm order may ask the foreman to hire. Both agents cap how many run at once. */
-export const SWARM_LIMITS = { min: 2, max: 16 };
+const KEY_WINDOW_MS = 3000;
+const MAX_KEYS_KEPT = 12;
+const DEFAULT_SWARM = 8;
 
-/** Only the last few seconds of key presses matter for speed. */
-const KEY_LOG_SIZE = 40;
-const SLAM_MS = 90;
+export type Outgoing = { words: string; keys: number[]; mods: Mods; images: string[] };
 
-export type Orders = {
-  text: string;
-  swarm?: number;
-  megaCook: boolean;
-  seed: number;
-  /** How angry the typing was when the order went out, 0 to 1. */
-  anger: number;
-  peakKps: number;
-  capsLock: boolean;
-};
+type Image = { path: string; url?: string };
 
-type Props = {
-  /** Decided by the heat, not by the user: rage harder to climb. */
-  level: RageLevel;
-  heat: number;
-  working: boolean;
-  onSend: (orders: Orders) => void;
-  onShutUp: () => void;
-  /** Each key typed in anger, with how angry, so the floor can heat up while you type. */
-  onAngryKey: (anger: number) => void;
-};
-
-const newSeed = () => Math.floor(Math.random() * 1_000_000);
-
-function Pill({ on, onClick, title, children }: { on: boolean; onClick: () => void; title?: string; children: ReactNode }) {
-  return (
-    <button type="button" className={`pill-toggle${on ? " on" : ""}`} aria-pressed={on} onClick={onClick} title={title}>
-      {children}
-    </button>
-  );
+let measurer: CanvasRenderingContext2D | null | undefined;
+function textWidth(text: string): number {
+  measurer ??= document.createElement("canvas").getContext("2d");
+  if (!measurer) return text.length * 8;
+  measurer.font = '15px "Inter Variable", Inter, sans-serif';
+  return measurer.measureText(text).width;
 }
 
-export function Composer(props: Props) {
-  const { level, working, onSend, onShutUp } = props;
-  const [text, setText] = useState("");
-  const [swarmOn, setSwarmOn] = useState(false);
-  const [swarmCount, setSwarmCount] = useState(4);
-  const [megaCook, setMegaCook] = useState(false);
-  const [preview, setPreview] = useState(false);
-  const [seed, setSeed] = useState(newSeed);
-  const [capsLock, setCapsLock] = useState(false);
+export function Composer(props: {
+  project: Project;
+  level: RageLevel;
+  accent: string;
+  busy: boolean;
+  stopping: boolean;
+  shift?: Reply;
+  now: number;
+  reporting: boolean;
+  burnHistory: number[];
+  floorOpen: boolean;
+  note?: string;
+  boxClass: string;
+  boxRef: RefObject<HTMLDivElement | null>;
+  recent: string[];
+  onToggleFloor: () => void;
+  onSend: (out: Outgoing) => Promise<boolean>;
+  onSkill: (id: SkillId) => void;
+  onMod: (id: SkillId, on: boolean) => void;
+  onStop: () => void;
+  onAngryKey: (points: number, at: { x: number; y: number }) => void;
+  onTyped: () => void;
+  onOpenHelper: (id: string) => void;
+  onSlipFinished: () => void;
+  onPatch: (patch: Partial<Project>) => void;
+  onFolder: (path: string) => void;
+  onBrowse: () => void;
+  onNoProject: () => void;
+  onProvider: (provider: Provider) => void;
+  onBranch: (plan: BranchPlan) => void;
+  onToast: (text: string) => void;
+}) {
+  const { project, level, accent, busy, shift } = props;
+  const [draft, setDraft] = useState("");
+  const [mods, setMods] = useState<Mods>(NO_MODS);
+  const [images, setImages] = useState<Image[]>([]);
+  const [highlight, setHighlight] = useState(0);
+  const [modelOpen, setModelOpen] = useState(false);
+  const [caps, setCaps] = useState(false);
+  const keys = useRef<number[]>([]);
+  const lastKey = useRef(0);
+  const area = useRef<HTMLTextAreaElement>(null);
 
-  const box = useRef<HTMLDivElement>(null);
-  const pressed = useRef<number[]>([]);
-  const peakKps = useRef(0);
-  const capsUsed = useRef(false);
-  const anger = useRef(0);
-  const calmMotion = useMemo(prefersReducedMotion, []);
+  const list = suggest(draft);
+  const fresh = project.fresh;
+  // A fired foreman's finished crew stays on the Floor, not over the new foreman's message box.
+  const ownShift = shift && (!shift.done || shift.who === project.foreman?.badge);
+  const showDock = !fresh && ownShift && !props.floorOpen && shift.crew.some((h) => h.status !== "slipped");
 
-  const limits = SWARM_LIMITS;
-  const count = Math.min(limits.max, Math.max(limits.min, swarmCount || limits.min));
-  const swarm = swarmOn ? count : undefined;
-  const info = LEVELS[level] ?? LEVELS[0]!;
-  const previewText = useMemo(
-    () => rageify(text || "(your words go here)", level, { swarm, megaCook }, seededPick(seed)),
-    [text, level, swarm, megaCook, seed],
-  );
+  useEffect(() => {
+    area.current?.focus();
+  }, [project.id]);
 
-  const canSend = text.trim().length > 0 && !working;
-  const send = () => {
-    if (!canSend) return;
-    onSend({ text, swarm, megaCook, seed, anger: anger.current, peakKps: peakKps.current, capsLock: capsUsed.current });
-    setText("");
-    setSeed(newSeed());
-    pressed.current = [];
-    peakKps.current = 0;
-    capsUsed.current = false;
-    anger.current = 0;
+  const setModsAnd = (next: Mods, id: SkillId, on: boolean) => {
+    setMods(next);
+    props.onMod(id, on);
   };
 
-  /** The composer jumps under the keystroke, harder the angrier the typing (and when a key is held). */
-  const slam = (strength: number) => {
-    const el = box.current;
-    if (!el || calmMotion || typeof el.animate !== "function") return;
-    const push = strength * 6;
-    el.animate(
-      [
-        { transform: `translate(${(Math.random() - 0.5) * push}px, ${push * 0.6}px) scale(${1 - strength * 0.006})` },
-        { transform: "none" },
-      ],
-      { duration: SLAM_MS, easing: "ease-out" },
-    );
-    if (strength > 0.45) burst("sparks", Math.round(2 + strength * 6));
-  };
+  function toggleMod(skill: Skill, count?: number) {
+    switch (skill.id) {
+      case "swarm": {
+        const swarm = count ? Math.max(MIN_SWARM, Math.min(MAX_SWARM, count)) : mods.swarm && !mods.max ? 0 : DEFAULT_SWARM;
+        return setModsAnd({ ...mods, swarm, max: false }, "swarm", swarm > 0);
+      }
+      case "maxswarm": {
+        const max = !mods.max;
+        return setModsAnd({ ...mods, max, swarm: max ? MAX_SWARM : 0 }, "maxswarm", max);
+      }
+      case "megacook":
+        return setModsAnd({ ...mods, mega: !mods.mega }, "megacook", !mods.mega);
+      case "cook":
+        return setModsAnd({ ...mods, cook: !mods.cook }, "cook", !mods.cook);
+      case "overtime":
+        return setModsAnd({ ...mods, overtime: !mods.overtime }, "overtime", !mods.overtime);
+      default:
+        return undefined;
+    }
+  }
 
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      send();
+  async function send(words: string, withMods: Mods) {
+    const sent = await props.onSend({ words, keys: keys.current, mods: withMods, images: images.map((i) => i.path) });
+    if (!sent) return;
+    setDraft("");
+    setMods(NO_MODS);
+    setImages([]);
+    keys.current = [];
+  }
+
+  function submit(chosen?: Skill) {
+    const text = draft.trim();
+    if (!text) return;
+    const command = parseCommand(text, chosen ?? list[highlight]);
+    const first = text.split(/\s/)[0] ?? "";
+    // `/src/app.ts is broken` is an order about a path, not a skill.
+    if (command === "unknown" && first.indexOf("/", 1) > 0) return void send(text, mods);
+    if (command === "unknown") return props.onToast(`No skill called ${first}.`);
+    if (!command) return void send(text, mods);
+    setDraft("");
+    setHighlight(0);
+    const { skill, count, rest } = command;
+    if (!skill.mod) return props.onSkill(skill.id);
+    toggleMod(skill, count);
+    // `/swarm 6 add caching` turns the swarm on and sends the order in one go.
+    if (rest) {
+      const swarm = skill.id === "swarm" ? Math.max(MIN_SWARM, Math.min(MAX_SWARM, count ?? DEFAULT_SWARM)) : mods.swarm;
+      void send(rest, { ...mods, swarm: skill.id === "maxswarm" ? MAX_SWARM : swarm, max: skill.id === "maxswarm" || (skill.id !== "swarm" && mods.max), mega: mods.mega || skill.id === "megacook", cook: mods.cook || skill.id === "cook", overtime: mods.overtime || skill.id === "overtime" });
+    }
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    setCaps(e.getModifierState("CapsLock"));
+    if (list.length) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const step = e.key === "ArrowDown" ? 1 : -1;
+        setHighlight((highlight + step + list.length) % list.length);
+        return;
+      }
+      if (e.key === "Tab") {
+        e.preventDefault();
+        const skill = list[highlight];
+        if (skill) setDraft(`${skill.cmd} `);
+        return;
+      }
+    }
+    if (e.key === "Escape") {
+      if (modelOpen) {
+        e.stopPropagation();
+        return setModelOpen(false);
+      }
+      if (draft.startsWith("/")) {
+        e.stopPropagation();
+        return setDraft("");
+      }
       return;
     }
-    const caps = e.getModifierState("CapsLock");
-    if (caps !== capsLock) setCapsLock(caps);
-    if (e.key.length !== 1 && e.key !== "Backspace") return;
-
-    const now = performance.now();
-    pressed.current = [...pressed.current.slice(-KEY_LOG_SIZE), now];
-    const kps = keysPerSecond(pressed.current, now);
-    peakKps.current = Math.max(peakKps.current, kps);
-    capsUsed.current ||= caps && e.key.length === 1;
-    const next = typingAnger({ text: text + (e.key.length === 1 ? e.key : ""), kps, capsLock: caps });
-    anger.current = next;
-
-    if (next >= SLAM_FROM || e.repeat) {
-      slam(Math.min(1, next + (e.repeat ? 0.4 : 0)));
-      props.onAngryKey(next);
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      return submit();
     }
-  };
+    if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
+    const now = Date.now();
+    const dt = now - lastKey.current;
+    lastKey.current = now;
+    keys.current = [...keys.current.filter((t) => now - t < KEY_WINDOW_MS), now].slice(-MAX_KEYS_KEPT);
+    // Typing a skill's name isn't anger; the order after it is.
+    if ((draft.startsWith("/") && !/\s/.test(draft)) || (e.key === "/" && !draft)) return props.onTyped();
+    const points = keyAnger(e.key, draft, dt);
+    if (!points) return props.onTyped();
+    const box = area.current?.getBoundingClientRect();
+    const lines = draft.split("\n");
+    const at = box
+      ? { x: box.left + 16 + Math.min(textWidth(lines.at(-1) ?? ""), box.width - 36), y: box.top + 14 + Math.min(lines.length - 1, 1) * 22 + 10 }
+      : { x: 0, y: 0 };
+    props.onAngryKey(points, at);
+  }
+
+  async function pickImages() {
+    try {
+      const picked = await openDialog({ multiple: true, title: "Pictures for the foreman", filters: [{ name: "Pictures", extensions: ["png", "jpg", "jpeg", "gif", "webp"] }] });
+      const paths = (Array.isArray(picked) ? picked : picked ? [picked] : []).filter((p): p is string => typeof p === "string");
+      const added = paths.filter((p) => !images.some((i) => i.path === p)).map((path) => ({ path }));
+      setImages((now) => [...now, ...added].slice(0, 6));
+      for (const img of added) {
+        imagePreview(img.path).then(
+          (url) => setImages((now) => now.map((i) => (i.path === img.path ? { ...i, url } : i))),
+          (e: unknown) => {
+            setImages((now) => now.filter((i) => i.path !== img.path));
+            props.onToast(errorText(e));
+          },
+        );
+      }
+    } catch (e) {
+      props.onToast(errorText(e));
+    }
+  }
+
+  const tokens = [
+    mods.max ? { id: "maxswarm" as const, t: "/maxswarm ×16" } : mods.swarm ? { id: "swarm" as const, t: `/swarm ×${mods.swarm}` } : undefined,
+    mods.mega && { id: "megacook" as const, t: "/megacook" },
+    mods.cook && { id: "cook" as const, t: "/cook" },
+    mods.overtime && { id: "overtime" as const, t: "/overtime" },
+  ].filter((t): t is { id: "swarm" | "maxswarm" | "megacook" | "cook" | "overtime"; t: string } => Boolean(t));
+
+  const placeholder = project.foreman
+    ? fresh
+      ? "What needs doing? Type an order, or / for skills…"
+      : `Give Foreman ${project.foreman.badge} an order, or type / for skills…`
+    : "Waiting for the new foreman…";
 
   return (
-    <div className="dock">
-      <div ref={box} className={`composer level-${level}`}>
-        {preview && (
-          <pre className="preview" aria-label="What gets sent">
-            {previewText}
-          </pre>
-        )}
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={onKeyDown}
-          onKeyUp={(e) => setCapsLock(e.getModifierState("CapsLock"))}
-          placeholder="Tell the foreman what gets built next"
-          rows={2}
-          aria-label="Your orders"
-        />
-        <div className="bar">
-          <div
-            className="meter"
-            role="meter"
-            aria-label="Rage level"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(props.heat)}
-            aria-valuetext={info.name}
-            title="Type harder, shout more, send faster: the heat decides your rage level."
-          >
-            <span className="meter-name">{info.name}</span>
-            <span className="meter-cells">
-              {LEVELS.map((l, i) => (
-                <span key={l.name} className={`cell${i <= level ? " lit" : ""}`}>
-                  <span style={{ width: `${Math.min(100, Math.max(0, (props.heat - i * 25) * 4))}%` }} />
-                </span>
-              ))}
-            </span>
+    <div className={`composer-zone${fresh ? " centred" : ""}`}>
+      <div className="composer-inner">
+        {fresh && (
+          <div className="fresh-title msgin">
+            <div className="disp">What are we breaking today?</div>
+            <div className="dim">Pick a project and branch above the box, or choose No project and just chat.</div>
           </div>
-          <Pill on={swarmOn} onClick={() => setSwarmOn(!swarmOn)} title="Order the foreman to hire a crew and split the job">
-            Swarm{swarmOn && ` ×${count}`}
-          </Pill>
-          {swarmOn && (
-            <input
-              className="swarm-size"
-              type="number"
-              min={limits.min}
-              max={limits.max}
-              value={count}
-              onChange={(e) => setSwarmCount(Number(e.target.value))}
-              aria-label="Swarm size"
+        )}
+        <div ref={props.boxRef} className={`box ${props.boxClass}`} style={{ borderColor: ["#463D33", "#FF9F1CB3", "#FF5A1F", "#FF1F3D"][level], boxShadow: GLOW[level] }}>
+          {list.length > 0 && (
+            <div className="pop-menu skills-menu" role="listbox" aria-label="Skills">
+              {list.map((s, i) => (
+                <div
+                  key={s.id}
+                  role="option"
+                  aria-selected={i === highlight}
+                  className={`skill-opt${i === highlight ? " on" : ""}`}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    submit(s);
+                  }}
+                >
+                  <Stroke d={s.icon} size={15} />
+                  <span className="mono strong cmd">{s.cmd}</span>
+                  <span className="dim small ellipsis grow">{s.desc}</span>
+                  <span className="mono heat-cost">+{s.cost}°</span>
+                </div>
+              ))}
+              <span className="hint">↑↓ choose · Tab completes · Enter uses · Esc closes</span>
+            </div>
+          )}
+          {modelOpen && <ModelMenu project={project} onPatch={props.onPatch} />}
+          {showDock && shift && project.foreman && (
+            <Dock
+              shift={shift}
+              folder={project.folder}
+              foreman={shift.who}
+              rage={accent}
+              now={props.now}
+              depts={project.depts}
+              reporting={props.reporting}
+              warned={project.warned}
+              burnHistory={props.burnHistory}
+              onOpen={props.onOpenHelper}
+              onSlipFinished={props.onSlipFinished}
             />
           )}
-          <Pill on={megaCook} onClick={() => setMegaCook(!megaCook)}>
-            Mega cook
-          </Pill>
-          <Pill on={preview} onClick={() => setPreview(!preview)}>
-            Preview
-          </Pill>
-          <span className="grow" />
-          {working ? (
-            <button type="button" className="stop" onClick={onShutUp}>
-              {info.stop}
-            </button>
-          ) : (
-            <button type="button" className={`send level-${level}`} onClick={send} disabled={!canSend}>
-              {info.send}
-            </button>
+          {fresh && (
+            <Pickers
+              project={project}
+              recent={props.recent}
+              onFolder={props.onFolder}
+              onBrowse={props.onBrowse}
+              onNoProject={props.onNoProject}
+              onProvider={props.onProvider}
+              onBranch={props.onBranch}
+            />
           )}
+          {images.length > 0 && (
+            <div className="thumbs">
+              {images.map((img) => (
+                <span key={img.path} className="thumb" title={folderName(img.path)}>
+                  {img.url ? <img src={img.url} alt={folderName(img.path)} /> : <span className="dim small">…</span>}
+                  <button type="button" aria-label="Remove picture" onClick={() => setImages(images.filter((i) => i.path !== img.path))}>
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          <label htmlFor="order" className="sr-only">
+            Order for the foreman
+          </label>
+          <textarea
+            id="order"
+            ref={area}
+            value={draft}
+            rows={2}
+            placeholder={placeholder}
+            disabled={!project.foreman}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setHighlight(0);
+            }}
+            onKeyDown={onKeyDown}
+            onKeyUp={(e) => setCaps(e.getModifierState("CapsLock"))}
+          />
+          <div className="box-foot">
+            <button type="button" className="icon-btn" aria-label="Attach pictures" title="Attach pictures" onClick={() => void pickImages()}>
+              <Stroke d={ICON.image} size={17} />
+            </button>
+            <button type="button" className="model-chip" aria-expanded={modelOpen} title="Model and reasoning" onClick={() => setModelOpen(!modelOpen)}>
+              <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden>
+                <path d="M12 2c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2.5-6 1 2 2 2.5 3 2.5 0-3.5-1-5.5.5-7.5z" fill="#FF9F1C" />
+              </svg>
+              {modelLabel(project)}
+              <Stroke d={ICON.up} size={10} width={2.5} />
+            </button>
+            {tokens.length > 0 ? (
+              <span className="mods">
+                {tokens.map((t) => (
+                  <span key={t.id} className="mono mod-token">
+                    {t.t}
+                    <button
+                      type="button"
+                      aria-label={`Remove ${t.t}`}
+                      onClick={() => {
+                        const off: Partial<Mods> =
+                          t.id === "swarm" || t.id === "maxswarm" ? { swarm: 0, max: false } : t.id === "megacook" ? { mega: false } : { [t.id]: false };
+                        setMods({ ...mods, ...off });
+                      }}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="mono slash-btn"
+                title="Skills like /swarm, /review, /cleanhouse"
+                onClick={() => {
+                  setDraft("/");
+                  area.current?.focus();
+                }}
+              >
+                / skills
+              </button>
+            )}
+            {caps && (
+              <span role="status" className="caps capsin">
+                <Stroke d={ICON.caps} size={12} width={2.4} />
+                CAPS LOCK: cruise control for rage
+              </span>
+            )}
+            <span className="grow" />
+            {!fresh && (
+              <button type="button" className={`floor-btn${props.floorOpen ? " on" : ""}`} aria-pressed={props.floorOpen} title="Open the floor: watch the foreman and crew" onClick={props.onToggleFloor}>
+                <Stroke d={ICON.hat} size={15} />
+                Floor
+              </button>
+            )}
+            {busy ? (
+              <button type="button" className={`stop-btn${level >= 2 ? " hot" : ""}`} disabled={props.stopping} aria-label={`${LEVELS[level].stop} (Esc)`} title={`${LEVELS[level].stop} (Esc)`} onClick={props.onStop}>
+                <span />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={`send-btn${draft.trim() ? " ready" : ""}`}
+                disabled={!draft.trim() || !project.foreman}
+                aria-label="Send (Enter)"
+                title="Send (Enter)"
+                onClick={() => submit()}
+              >
+                <Stroke d={ICON.send} size={17} width={2.4} />
+              </button>
+            )}
+          </div>
         </div>
-      </div>
-      <p className="dock-hint">
-        {capsLock ? (
-          <span className="caps-note">Caps Lock is on: cruise control for rage.</span>
-        ) : (
-          <>
-            {info.blurb} {level < 3 ? "Rage harder to climb." : "Maximum rage."} Enter sends.
-          </>
+        {!fresh && (
+          <div className="box-note">
+            <span className={`ellipsis${props.note ? " toast" : ""}`}>
+              {props.note ?? (project.foreman ? `Orders go to Foreman ${project.foreman.badge}${mods.swarm ? ` · they'll be asked to hire ${mods.swarm}` : ""}` : "")}
+            </span>
+            <span className="nowrap">Enter sends · Shift+Enter new line · Esc shuts everyone up</span>
+          </div>
         )}
-      </p>
+        {fresh && props.note && <div className="box-note centre toast">{props.note}</div>}
+      </div>
     </div>
   );
 }
+
+const GLOW = [
+  "0 -6px 24px #A39A8E14",
+  "0 0 0 1px #FF9F1C22, 0 -10px 36px #FF9F1C33",
+  "0 0 0 3px #FF5A1F26, 0 -14px 48px #FF5A1F55",
+  "0 0 0 3px #FF1F3D33, 0 -18px 64px #FF1F3D77, 0 0 30px #FF1F3D40",
+];

@@ -1,8 +1,10 @@
 export type Provider = "claude" | "codex";
 export type RageLevel = 0 | 1 | 2 | 3;
+export type Effort = "low" | "medium" | "high" | "max";
 export type PermissionMode = "acceptEdits" | "plan" | "bypassPermissions";
 export type CrewOutcome = "done" | "failed" | "stopped";
-export type CrewStatus = "working" | CrewOutcome;
+/** "home" means sent home by Shut up; "slipped" means pink-slipped by the boss. */
+export type HelperStatus = "working" | "done" | "failed" | "home" | "promoted" | "slipped";
 
 /** What the backend streams for one running order (mirrors `WorkEvent` in src-tauri/src/events.rs). */
 export type WorkEvent =
@@ -13,50 +15,114 @@ export type WorkEvent =
   | { type: "hire"; id: string; task: string }
   | { type: "crewAction"; id: string; detail: string }
   | { type: "crewDone"; id: string; outcome: CrewOutcome; summary: string | null }
+  | { type: "crewStep"; id: string; callId: string; verb: string; target: string; diff: string[] }
+  | { type: "crewStepDone"; id: string; callId: string; output: string | null; failed: boolean }
+  | { type: "crewThought"; id: string; text: string }
+  | { type: "crewTokens"; id: string; tokens: number }
   | { type: "usage"; tokens: number; costUsd: number | null }
   | { type: "error"; message: string }
   | { type: "cancelled" }
   | { type: "done" };
 
-export type ToolLine = { name: string; detail: string };
+/** One entry in a helper's session: something it said, or a tool call and its result. */
+export type SessionEntry =
+  | { kind: "thought"; text: string }
+  | {
+      kind: "step";
+      callId: string;
+      verb: string;
+      target: string;
+      diff: string[];
+      output?: string;
+      failed?: boolean;
+      done: boolean;
+    };
 
 /** A helper agent the foreman hired for part of one order. */
-export type Employee = {
+export type Helper = {
   /** The provider's id for the helper, unique within its order. */
   id: string;
   badge: string;
+  /** The foreman who hired them. */
+  boss: string;
   task: string;
-  status: CrewStatus;
-  actions: string[];
-  summary?: string;
-  dismissed?: boolean;
-  promoted?: boolean;
+  status: HelperStatus;
+  /** How the helper ended before any promotion or pink slip, for grades and waste. */
+  outcome?: "done" | "failed" | "home";
+  /** What they're doing right now, in a line. */
+  action?: string;
+  log: SessionEntry[];
+  tools: number;
+  tokens: number;
+  /** The token count before the latest update, and when each was seen, for the burn rate. */
+  prevTokens: number;
+  prevAt: number;
+  tokensAt: number;
+  startedAt: number;
+  endedAt?: number;
+  result?: string;
 };
 
-export type BossMessage = {
-  kind: "boss";
+export type Mods = {
+  swarm: number;
+  max: boolean;
+  mega: boolean;
+  cook: boolean;
+  overtime: boolean;
+};
+
+export const NO_MODS: Mods = { swarm: 0, max: false, mega: false, cook: false, overtime: false };
+
+export type Order = {
+  kind: "order";
   id: string;
-  original: string;
+  /** The boss's own words. */
+  words: string;
+  /** Exactly what the foreman received. */
   sent: string;
+  /** The lines Sweatshop added around the boss's words. */
+  added: string[];
   level: RageLevel;
+  points: number;
+  mult: number;
+  mods: Mods;
+  model: string;
+  /** Paths of pictures sent with the order. */
+  images: string[];
+  /** The files as they were before this order, when the project is a git repository. */
+  checkpoint?: string;
+  scrapped?: boolean;
 };
 
-/** The foreman's answer to one order, with the crew it hired for it. */
-export type ForemanMessage = {
-  kind: "foreman";
+/** The foreman's answer to one order, with the crew it hired: one shift on the floor. */
+export type Reply = {
+  kind: "reply";
   id: string;
-  foremanBadge: string;
+  who: string;
   text: string;
-  tools: ToolLine[];
-  crew: Employee[];
+  tools: { name: string; detail: string }[];
+  crew: Helper[];
   done: boolean;
   error?: string;
-  interrupted?: boolean;
+  /** Stopped by Shut up or a firing before it finished. */
+  cut?: boolean;
+  /** How many helpers the order asked for, if it asked. */
+  asked?: number;
+  /** The shift's number on this floor. */
+  shift: number;
+  title: string;
+  scrapped?: boolean;
+  /** The order behind this reply was Sweatshop asking a fired foreman for a handover note. */
+  handover?: boolean;
 };
 
-export type Notice = { kind: "notice"; id: string; text: string };
+export type SysLine = { kind: "sys"; id: string; text: string };
+export type Card = { kind: "card"; id: string; title: string; text: string; color: string };
+export type Stopped = { kind: "stopped"; id: string; text: string };
+export type Slip = { kind: "slip"; id: string; who: string; at: string };
+export type Handover = { kind: "handover"; id: string; mode: "got" | "sent"; from: string; to: string; text: string };
 
-export type Message = BossMessage | ForemanMessage | Notice;
+export type Message = Order | Reply | SysLine | Card | Stopped | Slip | Handover;
 
 /** The one agent the boss talks to on a project. */
 export type Foreman = {
@@ -65,25 +131,50 @@ export type Foreman = {
   /** Written by the foreman this one replaced; goes ahead of the first order. */
   handover?: string;
   handoverPending?: boolean;
-  ragePrompts: number;
+  /** Orders at Livid or worse: past ten, the foreman starts tapping SOS. */
+  shouts: number;
+};
+
+export type BranchPlan = {
+  /** "stay" leaves the folder on whatever branch it's on. */
+  mode: "stay" | "new" | "existing";
+  branch: string;
+  pull: boolean;
+  worktree: boolean;
 };
 
 /** A project folder, its current foreman and everything said on its floor. */
 export type Project = {
   id: string;
+  name: string;
+  /** Where the foreman works: the project folder, its worktree, or a scratch folder. */
   folder: string;
+  /** The folder the boss picked, before any worktree. */
+  root: string;
+  noProject: boolean;
   provider: Provider;
-  /** Undefined after a firing without a replacement. */
+  /** Empty means the provider's own default. */
+  model: string;
+  effort?: Effort;
+  branch: BranchPlan;
+  /** The branch the folder was on when it was picked. */
+  currentBranch?: string;
+  branches: string[];
+  isRepo: boolean;
+  /** Not started yet: the pickers are still open above the message box. */
+  fresh: boolean;
   foreman?: Foreman;
-  /** Badges of fired foremen, oldest first. */
+  /** Badges of fired foremen, newest first. */
   fired: string[];
+  /** The foremen's own tokens; helpers' tokens live on each helper. */
   tokens: number;
   costUsd: number;
   messages: Message[];
+  warned: boolean;
+  depts: boolean;
 };
 
 export type Settings = {
-  claudeModel: string;
-  codexModel: string;
   permissionMode: PermissionMode;
+  sound: boolean;
 };

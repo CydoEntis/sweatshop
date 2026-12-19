@@ -1,132 +1,117 @@
-import { crewWorking, isWorking, showsSos } from "../lib/floor";
-import { compactNumber, dollars, folderName } from "../lib/format";
+import { useState } from "react";
+import { currentShift, elapsed, STATUS_COLOR, STATUS_WORD } from "../lib/crew";
+import { isBusy } from "../lib/floor";
 import { levelForHeat } from "../lib/heat";
+import { shortPaths } from "../lib/format";
 import { LEVELS } from "../lib/rage";
-import { rankFor } from "../lib/score";
 import type { Project } from "../lib/types";
-import { PROVIDER_NAMES } from "./OpenDialog";
-import { Avatar, Logo } from "./Art";
+import { AngryFlame, Flame, GreyFlame, Hat, StatusIcon } from "./Icons";
 
-type Props = {
+const ROWS_SHOWN = 5;
+const SOS_AFTER = 10;
+
+type FloorStatus = { word: string; color: string; icon: "flame" | "grey" | "angry" | "done" };
+
+function floorStatus(project: Project, heat: number): FloorStatus {
+  const shift = currentShift(project);
+  const rage = LEVELS[levelForHeat(heat)].color;
+  if (isBusy(project)) return { word: "working", color: rage, icon: "flame" };
+  if (shift?.crew.some((h) => h.outcome === "failed" && h.status !== "slipped") || shift?.error)
+    return { word: "needs you", color: "#FF6B57", icon: "angry" };
+  if (shift?.crew.some((h) => h.outcome === "done")) return { word: "done", color: "#6FD6A8", icon: "done" };
+  return { word: "idle", color: "#857B6F", icon: "grey" };
+}
+
+export function Sidebar({
+  projects,
+  selectedId,
+  heats,
+  now,
+  justIn,
+  onSelect,
+  onNew,
+  onOpenHelper,
+}: {
   projects: Project[];
   selectedId?: string;
-  tokens: number;
-  costUsd: number;
-  score: number;
-  combo: number;
-  heat: number;
+  heats: Record<string, number>;
+  now: number;
+  justIn?: string;
   onSelect: (id: string) => void;
-  onOpen: () => void;
-  onSettings: () => void;
-};
-
-/** "SOS" in Morse, tapped on the desk by an overworked foreman. */
-const SOS = "··· −−− ···";
-
-function status(project: Project): string {
-  if (!project.foreman) return "No foreman";
-  const crew = crewWorking(project);
-  if (crew > 0) return `Foreman ${project.foreman.badge} · ${crew} on the job`;
-  return `Foreman ${project.foreman.badge} · ${PROVIDER_NAMES[project.provider]}`;
-}
-
-function Item({ project, selected, onSelect }: { project: Project; selected: boolean; onSelect: () => void }) {
-  const working = isWorking(project);
-  return (
-    <li>
-      <button
-        type="button"
-        className={`item${selected ? " on" : ""}${project.foreman ? "" : " vacant"}`}
-        onClick={onSelect}
-        aria-current={selected ? "true" : undefined}
-        title={project.folder}
-      >
-        <Avatar provider={project.provider} fired={!project.foreman} />
-        <span className="item-text">
-          <span className="item-name">{folderName(project.folder)}</span>
-          {showsSos(project) ? (
-            <span className="item-sub sos" title="Someone is tapping on their desk…">
-              {SOS}
-            </span>
-          ) : (
-            <span className="item-sub">{status(project)}</span>
-          )}
-        </span>
-        {working && <span className="busy" title="On the clock" />}
-      </button>
-    </li>
-  );
-}
-
-export function Sidebar(props: Props) {
-  const { projects, selectedId, onSelect } = props;
-  const rank = rankFor(props.score);
-  const heatLevel = levelForHeat(props.heat);
+  onNew: () => void;
+  onOpenHelper: (projectId: string, helperId: string) => void;
+}) {
+  const [more, setMore] = useState<Record<string, boolean>>({});
   return (
     <aside className="side" aria-label="Projects">
-      <div className="brand">
-        <Logo />
-        <span>Sweatshop</span>
-      </div>
-      <button type="button" className="open-btn" onClick={props.onOpen}>
-        <span aria-hidden>+</span> Open a project
-      </button>
-      <nav className="list">
-        <h2 className="side-head">Floors</h2>
-        {projects.length === 0 && <p className="side-empty">No projects open.</p>}
-        <ul>
-          {projects.map((p) => (
-            <Item key={p.id} project={p} selected={p.id === selectedId} onSelect={() => onSelect(p.id)} />
-          ))}
-        </ul>
-      </nav>
-      <div className="timecard">
-        <div className="score">
-          <span className="score-label">Rage score</span>
-          <span className="score-num">{props.score.toLocaleString()}</span>
-          <span className="rank">
-            {rank.name}
-            {props.combo > 1 && <span className="combo">Combo ×{props.combo}</span>}
-          </span>
-          <span className="rank-bar" title={rank.next ? `Next rank at ${rank.next.toLocaleString()}` : "Top rank"}>
-            <span style={{ width: `${rank.progress * 100}%` }} />
-          </span>
+      <div className="scrolly side-scroll">
+        <div className="side-head">
+          <h2>Projects</h2>
+          <button type="button" className="plus" aria-label="New project" title="New project" onClick={onNew}>
+            +
+          </button>
         </div>
-        <div className={`gauge level-${heatLevel}`}>
-          <span className="gauge-label">
-            Heat <b>{LEVELS[heatLevel]?.name}</b>
-          </span>
-          <span
-            className="gauge-bar"
-            role="meter"
-            aria-label="Heat"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(props.heat)}
-          >
-            <span style={{ width: `${props.heat}%` }} />
-          </span>
-        </div>
-        <div className="timecard-row">
-          <span title="Tokens the agents reported, crews and fired foremen included">
-            {compactNumber(props.tokens)} tokens burned
-          </span>
-          {props.costUsd > 0 && (
-            <span title="Claude Code reports cost at API rates, even on a subscription">{dollars(props.costUsd)}</span>
-          )}
-        </div>
-        <button type="button" className="settings-btn" onClick={props.onSettings}>
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
-            <path
-              d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm7.4-2.5a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4z"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinejoin="round"
-            />
-          </svg>
-          Settings
-        </button>
+        {projects.length === 0 && <p className="dim small pad">No floors yet. Hit + to open one.</p>}
+        {projects.map((p) => {
+          const heat = heats[p.id] ?? 0;
+          const rage = LEVELS[levelForHeat(heat)].color;
+          const on = p.id === selectedId;
+          const status = floorStatus(p, heat);
+          const crew = (currentShift(p)?.crew ?? []).filter((h) => h.status !== "slipped");
+          const shown = more[p.id] ? crew : crew.slice(0, ROWS_SHOWN);
+          const sos = (p.foreman?.shouts ?? 0) >= SOS_AFTER;
+          return (
+            <div
+              key={p.id}
+              className={`floor-item${on ? " on" : ""}${p.id === justIn ? " slidein" : ""}`}
+              style={{ borderLeftColor: on ? rage : "transparent", background: on ? `linear-gradient(90deg, ${rage}14, #0C0A0900 85%)` : undefined }}
+            >
+              <button type="button" className="floor-name" aria-current={on} onClick={() => onSelect(p.id)}>
+                <span className="disp name ellipsis">{p.fresh ? "New project" : p.name}</span>
+                <span className="status" title={`Status: ${status.word}`}>
+                  <span style={{ color: status.color }}>{status.word}</span>
+                  {status.icon === "flame" && <Flame color={rage} size={18} />}
+                  {status.icon === "grey" && <GreyFlame size={18} />}
+                  {status.icon === "angry" && <AngryFlame size={18} />}
+                  {status.icon === "done" && <StatusIcon status="done" rage={rage} size={16} />}
+                </span>
+              </button>
+              <div className="floor-body">
+                <button type="button" className="foreman-row" onClick={() => onSelect(p.id)}>
+                  <Hat provider={p.provider} size={18} eyes={false} />
+                  <span className={`strong small nowrap${sos ? " sos" : ""}`} title={sos ? "Tapping on the desk: ...---..." : undefined}>
+                    {p.foreman ? `Foreman ${p.foreman.badge}` : "No foreman"}
+                  </span>
+                  <span className="mono tiny dim ellipsis">
+                    {p.noProject ? "no project" : p.isRepo ? `⑂ ${p.branch.mode === "stay" ? p.currentBranch ?? "" : p.branch.branch}` : ""}
+                  </span>
+                </button>
+                {crew.length > 0 ? (
+                  <div className="tree">
+                    {shown.map((h) => (
+                      <button key={h.id} type="button" className="tree-row" title={h.result ?? (h.action ? shortPaths(h.action, p.folder) : h.task)} aria-label={`Helper ${h.badge}: ${h.task}, ${STATUS_WORD[h.status]}`} onClick={() => onOpenHelper(p.id, h.id)}>
+                        <span className="ico14">
+                          <StatusIcon status={h.status} rage={rage} size={14} />
+                        </span>
+                        <span className="ellipsis grow">{h.task}</span>
+                        <span className="mono tiny" style={{ color: STATUS_COLOR[h.status] }}>
+                          {h.status === "working" ? elapsed(h, now) : STATUS_WORD[h.status]}
+                        </span>
+                      </button>
+                    ))}
+                    {crew.length > ROWS_SHOWN && (
+                      <button type="button" className="link small" onClick={() => setMore({ ...more, [p.id]: !more[p.id] })}>
+                        {more[p.id] ? "Show fewer" : `+${crew.length - ROWS_SHOWN} more`}
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  !p.fresh && <span className="tree small dim">No helpers yet</span>
+                )}
+              </div>
+            </div>
+          );
+        })}
       </div>
     </aside>
   );

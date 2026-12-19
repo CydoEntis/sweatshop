@@ -1,72 +1,137 @@
-import { open as openFolder } from "@tauri-apps/plugin-dialog";
-import { useCallback, useEffect, useReducer, useRef, useState, type CSSProperties } from "react";
-import { Composer, type Orders } from "./components/Composer";
-import { CrewPanel } from "./components/CrewPanel";
-import { FireDialog } from "./components/FireDialog";
-import { Messages } from "./components/Messages";
-import { ForemanChoices, OpenDialog, PROVIDER_NAMES } from "./components/OpenDialog";
-import { SettingsDialog } from "./components/SettingsDialog";
-import { Avatar, Megaphone } from "./components/Art";
-import { Furnace } from "./components/Furnace";
-import { POP_STAGGER_MS, ScorePops, type Pop } from "./components/ScorePops";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { Chat } from "./components/Chat";
+import { Composer, type Outgoing } from "./components/Composer";
+import { Confirm, HowDialog, SettingsDialog, TokensDialog } from "./components/Dialogs";
+import { FloorDrawer } from "./components/FloorDrawer";
+import { HelperSession } from "./components/HelperSession";
+import { PROVIDERS } from "./components/Icons";
+import { BannerWord, BonusPops, EmptyFloor, POP_STAGGER_MS, ShoutWord, type Banner, type Pops, type Shout } from "./components/Overlays";
+import { EFFORTS, modelLabel, modelName } from "./components/Pickers";
 import { Sidebar } from "./components/Sidebar";
-import { errorText, runForeman, stopJob } from "./lib/api";
-import {
-  floorReducer,
-  isWorking,
-  latestCrew,
-  newForeman,
-  newId,
-  newProject,
-  restore,
-  runningReply,
-  totals,
-  type Target,
-} from "./lib/floor";
-import { folderName } from "./lib/format";
-import { burst } from "./lib/fx";
-import { addHeat, COLD, HEAT_PER_ANGRY_KEY, heatNow, isBoiling, levelForHeat, promptHeat, VENT_TO, type Heat } from "./lib/heat";
-import { EVENT_POINTS, nextCombo, scorePrompt, type Bonus } from "./lib/score";
-import { HANDOVER_PROMPT, LEVELS, rageify, SHOUTS, seededPick, withHandover } from "./lib/rage";
-import { loadFloor, loadSettings, loadStats, saveFloor, saveSettings, saveStats, type Stats } from "./lib/storage";
-import type { BossMessage, ForemanMessage, Project, Provider, RageLevel, Settings, WorkEvent } from "./lib/types";
+import { TopBar } from "./components/TopBar";
+import { errorText, gitCheckpoint, gitInfo, gitPrepare, gitScrap, runForeman, scratchDir, stopJob } from "./lib/api";
+import { burnRate, canSlip, currentShift, findHelper, projectTokens } from "./lib/crew";
+import { card, floorReducer, freshProject, isBusy, lastOrder, newBadge, newId, restore, runningReply, shiftCount, sys } from "./lib/floor";
+import { clock, folderName } from "./lib/format";
+import { Fx, prefersReducedMotion } from "./lib/fx";
+import { cool, FIRE_HEAT, heatAfterOrder, keyHeat, levelForHeat, MAX_HEAT, messageLevel, messagePoints, readMessage, sendHeat, TICK_MS, VENT_AFTER_MS, VENT_TO } from "./lib/heat";
+import { addedLines, buildPrompt, HANDOVER_PROMPT, LEVELS, MAX_SWARM, withHandover } from "./lib/rage";
+import { multiplier, nextStreak, orderBonuses, POINTS, STREAK_FROM, STREAK_WINDOW_MS, type Bonus } from "./lib/score";
+import { SKILLS, type SkillId } from "./lib/skills";
+import { play, type Sound } from "./lib/sound";
+import { loadFloor, loadRecent, loadSettings, loadStats, rememberFolder, saveFloor, saveSettings, saveStats, type Stats } from "./lib/storage";
+import type { BranchPlan, Order, Project, Provider, RageLevel, Reply, Settings, WorkEvent } from "./lib/types";
 
 /** Streaming updates arrive many times a second; saving waits for a quiet moment. */
 const SAVE_DELAY_MS = 600;
-const SHAKE_MS = 480;
-/** How often the gauge, glow and strip follow the cooling heat. */
-const HEAT_REFRESH_MS = 200;
-/** How long the "you're livid" callout stays up after the rage level climbs. */
-const LEVEL_UP_MS = 1400;
-const SHUT_UP_HEAT = 8;
-const FIRE_HEAT = 15;
-const DISMISS_HEAT = 4;
-const BOIL_MS = 1600;
-const STEAM_PUFFS = 44;
-const POP_HOLD_MS = 1500;
+const SHOUT_MS = 1400;
+const BANNER_MS = 1400;
+const TOAST_MS = 2600;
+const POPS_MS = 2900;
+const REPORT_MS = 5000;
+const COUNT_UP_MS = 750;
+const FLASH_MS = 160;
+const BOIL_QUAKE_MS = 650;
+const BOIL_OVER_MS = 2600;
+const BOIL_POPS_AT_MS = 400;
+const JOLT_MS = 80;
+const JUST_IN_MS = 1200;
+const BOX_SHAKE_MS = [220, 220, 300, 450] as const;
+const REVIEW_SLIP_MS = 1400;
+const SLIP_STAGGER_MS = 260;
+const AUTO_FIRE_MS = 900;
+const WALKOUT_MS = 500;
+const CLEAN_HOUSE_PAUSE_MS = 700;
+const NEW_FOREMAN_MS = 1900;
+const BURN_SAMPLES = 40;
+const SHUT_UP_HEAT = SKILLS.find((s) => s.id === "shutup")?.cost ?? 12;
+/** Room under the chat's last line, beyond the message box itself. */
+const CHAT_GAP = 40;
+
+/** Calm, Stern, Livid, UNHINGED, and boiling over. */
+const HEAD_BG = ["#110F0D", "#14100C", "#1A0F0A", "#22090C", "#2A070A"] as const;
+const MAIN_BG = [
+  "#0A0908",
+  "linear-gradient(to top, #FF9F1C14, #0A090800 35%), #0A0908",
+  "linear-gradient(to top, #FF5A1F2E, #0A090800 45%), radial-gradient(ellipse 120% 70% at 50% 100%, #FF5A1F24, #0A0908 78%)",
+  "linear-gradient(to top, #FF1F3D44, #0A090800 55%), radial-gradient(ellipse 120% 70% at 50% 100%, #FF1F3D4D, #0A0908 78%)",
+  "linear-gradient(to top, #FF1F3D66, #0A090800 65%), radial-gradient(ellipse 120% 80% at 50% 100%, #FF1F3D66, #0A0908 80%)",
+] as const;
+const VIGNETTE = ["none", "inset 0 0 0 1px #FF9F1C14", "inset 0 0 80px #FF5A1F26", "inset 0 0 140px #FF1F3D40", "inset 0 0 180px #FF1F3D66"] as const;
+const TOP_BAR = ["3px", "4px", "6px", "8px", "8px"] as const;
+
+type ModalId = "fire" | "clean" | "scrap" | "settings" | "how" | "tokens";
+type FireOptions = { auto?: boolean; clean?: boolean };
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export default function App() {
   const [floor, dispatch] = useReducer(floorReducer, undefined, () => restore(loadFloor()));
   const [settings, setSettings] = useState<Settings>(loadSettings);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [openingProject, setOpeningProject] = useState(false);
-  const [firing, setFiring] = useState<Project>();
-  /** Which order's crew the panel shows, per project, when the boss picked an older one. */
-  const [shownCrew, setShownCrew] = useState<Record<string, string>>({});
-  const [shake, setShake] = useState(0);
-  const [alert, setAlert] = useState<string>();
   const [stats, setStats] = useState<Stats>(loadStats);
-  const [heat, setHeat] = useState(0);
+  const [recent, setRecent] = useState<string[]>(loadRecent);
+  const [heats, setHeats] = useState<Record<string, number>>({});
+  const [now, setNow] = useState(Date.now);
+  const [modal, setModal] = useState<ModalId>();
+  const [floorOpen, setFloorOpen] = useState(false);
+  const [session, setSession] = useState<{ projectId: string; helperId: string }>();
+  const [shout, setShout] = useState<Shout>();
+  const [banner, setBanner] = useState<Banner>();
+  const [pops, setPops] = useState<Pops>();
+  const [flash, setFlash] = useState(false);
+  const [quaking, setQuaking] = useState(false);
+  const [boxShake, setBoxShake] = useState("");
+  const [jolt, setJolt] = useState("");
+  const [toast, setToast] = useState<string>();
+  const [shown, setShown] = useState(stats.score);
+  const [bump, setBump] = useState(0);
+  const [reportUntil, setReportUntil] = useState<Record<string, number>>({});
+  const [busyFiring, setBusyFiring] = useState<Record<string, boolean>>({});
+  const [stopping, setStopping] = useState<Record<string, boolean>>({});
+  const [justIn, setJustIn] = useState<string>();
   const [boiling, setBoiling] = useState(false);
-  const [pops, setPops] = useState<Pop[]>([]);
-  const heatRef = useRef<Heat>(COLD);
-  const boilingRef = useRef(false);
-  const popTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [reduced, setReduced] = useState(prefersReducedMotion);
+  const [burnHistory, setBurnHistory] = useState<number[]>([]);
+  const [composerHeight, setComposerHeight] = useState(0);
 
-  // Async flows (an order, a firing) outlive one render and need the latest project state.
   const floorRef = useRef(floor);
   floorRef.current = floor;
-  const latest = (id: string) => floorRef.current.projects.find((p) => p.id === id);
+  const statsRef = useRef(stats);
+  statsRef.current = stats;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const heatRef = useRef<Record<string, number>>({});
+  const boilingRef = useRef(false);
+  const lastTyped = useRef(0);
+  const typing = useRef({ at: 0, angry: false });
+  const runs = useRef(new Map<string, Promise<unknown>>());
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const rootRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const scoreRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const fxRef = useRef<Fx | null>(null);
+  const countRaf = useRef(0);
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+
+  const latest = useCallback((id: string) => floorRef.current.projects.find((p) => p.id === id), []);
+  const selected = floor.projects.find((p) => p.id === floor.selectedId);
+  const heat = selected ? heats[selected.id] ?? 0 : 0;
+  const level: RageLevel = boiling ? 3 : levelForHeat(heat);
+  const stage = boiling ? 4 : level;
+  const accent = LEVELS[level].color;
+
+  /** One timer per kind of effect: a new shout replaces the last one's timer. */
+  const later = useCallback((key: string, ms: number, fn: () => void) => {
+    clearTimeout(timers.current.get(key));
+    timers.current.set(key, setTimeout(fn, ms));
+  }, []);
+
+  const sfx = useCallback((sound: Sound) => {
+    if (settingsRef.current.sound) play(sound);
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => saveFloor(floor), SAVE_DELAY_MS);
@@ -74,339 +139,881 @@ export default function App() {
   }, [floor]);
   useEffect(() => saveSettings(settings), [settings]);
   useEffect(() => saveStats(stats), [stats]);
+
+  useEffect(() => {
+    const media = matchMedia("(prefers-reduced-motion: reduce)");
+    const change = () => setReduced(media.matches);
+    media.addEventListener("change", change);
+    return () => media.removeEventListener("change", change);
+  }, []);
+
+  // The fire: one canvas, not running at all when motion is reduced.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || reduced) return;
+    const fx = new Fx(canvas, {
+      heat: () => {
+        const id = floorRef.current.selectedId;
+        return id ? heatRef.current[id] ?? 0 : 0;
+      },
+      box: () => {
+        const box = boxRef.current?.getBoundingClientRect();
+        const root = rootRef.current?.getBoundingClientRect();
+        if (!box || !root || !box.width) return null;
+        return { x: box.left - root.left, y: box.top - root.top, w: box.width, h: box.height };
+      },
+      typing: () => {
+        const fresh = Math.max(0, 1 - (Date.now() - typing.current.at) / 700);
+        return fresh * (typing.current.angry ? 1 : 0.25);
+      },
+    });
+    fxRef.current = fx;
+    fx.start();
+    return () => {
+      fx.stop();
+      fxRef.current = null;
+    };
+  }, [reduced]);
+
+  // The message box grows with the helpers bar and the draft; the chat keeps its last line above it.
+  useEffect(() => {
+    const zone = boxRef.current?.closest(".composer-zone");
+    if (!zone) return;
+    const watch = new ResizeObserver(() => setComposerHeight(zone.getBoundingClientRect().height));
+    watch.observe(zone);
+    return () => watch.disconnect();
+  }, [floor.selectedId, floor.projects.length]);
+
+  const countTo = useCallback(
+    (to: number) => {
+      cancelAnimationFrame(countRaf.current);
+      if (reduced) return setShown(to);
+      const from = shownRef.current;
+      const start = performance.now();
+      const step = (t: number) => {
+        const k = Math.min(1, (t - start) / COUNT_UP_MS);
+        setShown(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+        if (k < 1) countRaf.current = requestAnimationFrame(step);
+      };
+      countRaf.current = requestAnimationFrame(step);
+    },
+    [reduced],
+  );
+
+  const land = useCallback(() => {
+    setBump((b) => b + 1);
+    countTo(statsRef.current.score);
+  }, [countTo]);
+
+  const showToast = useCallback(
+    (text: string) => {
+      setToast(text);
+      later("toast", TOAST_MS, () => setToast(undefined));
+    },
+    [later],
+  );
+
+  const shoutWord = useCallback(
+    (text: string, color: string, boxed = true, size?: number) => {
+      setShout((s) => ({ n: (s?.n ?? 0) + 1, text, color, boxed, size }));
+      later("shout", SHOUT_MS, () => setShout(undefined));
+      sfx("stamp");
+    },
+    [later, sfx],
+  );
+
+  const bannerWord = useCallback(
+    (text: string, sub: string) => {
+      setBanner((b) => ({ n: (b?.n ?? 0) + 1, text, sub }));
+      later("banner", BANNER_MS, () => setBanner(undefined));
+      sfx("ding");
+    },
+    [later, sfx],
+  );
+
+  const quakeBox = useCallback(
+    (lv: RageLevel) => {
+      setBoxShake(`s${Math.max(1, lv)}`);
+      later("boxShake", BOX_SHAKE_MS[lv], () => setBoxShake(""));
+    },
+    [later],
+  );
+
+  const quakeAll = useCallback(() => {
+    setQuaking(true);
+    later("quake", BOIL_QUAKE_MS, () => setQuaking(false));
+  }, [later]);
+
+  const flashOnce = useCallback(() => {
+    if (reduced) return;
+    setFlash(true);
+    later("flash", FLASH_MS, () => setFlash(false));
+  }, [later, reduced]);
+
+  /** Bonuses pop up one by one; then the total flies into the score and lands there. */
+  const award = useCallback(
+    (items: Bonus[], mult = 1, fly = false) => {
+      if (!items.length) return;
+      const total = items.reduce((s, b) => s + b.points, 0) * mult;
+      setPops((p) => ({ n: (p?.n ?? 0) + 1, items, mult, total }));
+      later("pops", POPS_MS, () => setPops(undefined));
+      setStats((s) => ({ ...s, score: s.score + total }));
+      const fx = fxRef.current;
+      const box = boxRef.current?.getBoundingClientRect();
+      const score = scoreRef.current?.getBoundingClientRect();
+      const root = rootRef.current?.getBoundingClientRect();
+      if (fly && fx?.running && box && score && root) {
+        const color = LEVELS[levelForHeat(heatRef.current[floorRef.current.selectedId ?? ""] ?? 0)].color;
+        setTimeout(
+          () =>
+            fx.fly(
+              `+${total.toLocaleString("en-US")}`,
+              color,
+              { x: box.right - root.left - 90, y: box.top - root.top - 20 },
+              { x: score.left - root.left + score.width / 2, y: score.top - root.top + score.height / 2 },
+              land,
+            ),
+          items.length * POP_STAGGER_MS + 350,
+        );
+      } else setTimeout(land, 0);
+    },
+    [land, later],
+  );
+
+  const setHeat = useCallback((projectId: string, value: number) => {
+    heatRef.current = { ...heatRef.current, [projectId]: value };
+    setHeats(heatRef.current);
+  }, []);
+
+  const boil = useCallback(
+    (projectId: string) => {
+      if (boilingRef.current) return;
+      boilingRef.current = true;
+      setBoiling(true);
+      setHeat(projectId, MAX_HEAT);
+      flashOnce();
+      quakeAll();
+      shoutWord("BOILING POINT", "#FF1F3D");
+      sfx("boil");
+      const box = boxRef.current?.getBoundingClientRect();
+      const root = rootRef.current?.getBoundingClientRect();
+      if (box && root) fxRef.current?.steam({ x: box.left - root.left, y: box.top - root.top, w: box.width, h: box.height });
+      setStats((s) => ({ ...s, boils: s.boils + 1 }));
+      setTimeout(() => award([{ label: "Boiling point", points: POINTS.boil }]), BOIL_POPS_AT_MS);
+      setTimeout(() => setHeat(projectId, VENT_TO), VENT_AFTER_MS);
+      setTimeout(() => {
+        boilingRef.current = false;
+        setBoiling(false);
+      }, BOIL_OVER_MS);
+    },
+    [award, flashOnce, quakeAll, setHeat, sfx, shoutWord],
+  );
+
+  const addHeat = useCallback(
+    (projectId: string, amount: number) => {
+      lastTyped.current = Date.now();
+      if (boilingRef.current) return;
+      const next = Math.min(MAX_HEAT, (heatRef.current[projectId] ?? 0) + amount);
+      if (next >= MAX_HEAT) boil(projectId);
+      else setHeat(projectId, next);
+    },
+    [boil, setHeat],
+  );
+
+  // The clock: heat cools, streaks run out, the crew's burn is sampled.
   useEffect(() => {
     const timer = setInterval(() => {
-      const now = heatNow(heatRef.current, Date.now());
-      setHeat((shown) => (Math.abs(shown - now) < 0.5 ? shown : now));
-    }, HEAT_REFRESH_MS);
+      const t = Date.now();
+      setNow(t);
+      const cooled: Record<string, number> = {};
+      let changed = false;
+      for (const [id, value] of Object.entries(heatRef.current)) {
+        const typedHere = id === floorRef.current.selectedId ? lastTyped.current : 0;
+        const next = boilingRef.current ? value : cool(value, t, typedHere);
+        cooled[id] = next;
+        changed ||= next !== value;
+      }
+      if (changed) {
+        heatRef.current = cooled;
+        setHeats(cooled);
+      }
+      const s = statsRef.current;
+      if (s.streak > 0 && s.lastReplyAt && t - s.lastReplyAt > STREAK_WINDOW_MS) {
+        if (s.streak >= 2) showToast("Streak lost. Rage faster next time.");
+        setStats((x) => ({ ...x, streak: 0, lastReplyAt: 0 }));
+      }
+      const p = floorRef.current.projects.find((x) => x.id === floorRef.current.selectedId);
+      const shift = p && currentShift(p);
+      const burn = shift ? shift.crew.reduce((sum, h) => sum + burnRate(h, t), 0) : 0;
+      setBurnHistory((b) => [...b.slice(-(BURN_SAMPLES - 1)), burn]);
+    }, TICK_MS);
     return () => clearInterval(timer);
-  }, []);
-  useEffect(() => {
-    if (!shake) return;
-    const timer = setTimeout(() => setShake(0), SHAKE_MS);
-    return () => clearTimeout(timer);
-  }, [shake]);
+  }, [showToast]);
 
-  // The rage level isn't chosen: it is wherever the heat has climbed to.
-  const level = levelForHeat(heat);
-  const [levelUp, setLevelUp] = useState<{ level: RageLevel; id: number }>();
-  const shownLevel = useRef(level);
-  useEffect(() => {
-    if (level > shownLevel.current) setLevelUp({ level, id: Date.now() });
-    shownLevel.current = level;
-  }, [level]);
-  useEffect(() => {
-    if (!levelUp) return;
-    const timer = setTimeout(() => setLevelUp(undefined), LEVEL_UP_MS);
-    return () => clearTimeout(timer);
-  }, [levelUp]);
+  // ——— Projects ———
 
-  const selected = floor.projects.find((p) => p.id === floor.selectedId);
-  const sum = totals(floor.projects);
-  const readHeat = useCallback(() => heatNow(heatRef.current, Date.now()), []);
-  const crewReply = selected
-    ? (selected.messages.find((m): m is ForemanMessage => m.kind === "foreman" && m.id === shownCrew[selected.id]) ??
-      latestCrew(selected))
-    : undefined;
+  const newProject = useCallback(() => {
+    const p = freshProject();
+    dispatch({ type: "add", project: p });
+    setFloorOpen(false);
+    setJustIn(p.id);
+    later("justIn", JUST_IN_MS, () => setJustIn(undefined));
+  }, [later]);
 
-  /** Shows the bonuses one after another, then the total, and banks the points. */
-  const award = useCallback((bonuses: readonly Bonus[], total: number, multiplier = 1) => {
-    const next: Pop[] = bonuses.map((b) => ({ id: newId("p"), label: b.label, points: b.points, kind: "bonus" }));
-    if (multiplier > 1) next.push({ id: newId("p"), label: `Combo ×${multiplier}`, kind: "event" });
-    if (bonuses.length > 1 || multiplier > 1) next.push({ id: newId("p"), label: "", points: total, kind: "total" });
-    setPops(next);
-    clearTimeout(popTimer.current);
-    popTimer.current = setTimeout(() => setPops([]), POP_HOLD_MS + next.length * POP_STAGGER_MS);
-    setStats((s) => ({ ...s, score: s.score + total }));
-  }, []);
+  const patch = useCallback((projectId: string, change: Partial<Project>) => dispatch({ type: "patch", projectId, patch: change }), []);
 
-  const boil = useCallback(() => {
-    if (boilingRef.current) return;
-    boilingRef.current = true;
-    setBoiling(true);
-    setShake(3);
-    burst("steam", STEAM_PUFFS);
-    setStats((s) => ({ ...s, boils: s.boils + 1 }));
-    award([EVENT_POINTS.boil], EVENT_POINTS.boil.points);
-    setTimeout(() => {
-      heatRef.current = { value: VENT_TO, at: Date.now() };
-      setHeat(VENT_TO);
-      boilingRef.current = false;
-      setBoiling(false);
-    }, BOIL_MS);
-  }, [award]);
-
-  const heatUp = useCallback(
-    (amount: number) => {
-      const now = Date.now();
-      heatRef.current = addHeat(heatRef.current, amount, now);
-      setHeat(heatRef.current.value);
-      if (isBoiling(heatRef.current, now)) boil();
+  const pickFolder = useCallback(
+    async (projectId: string, path: string) => {
+      try {
+        const info = await gitInfo(path);
+        patch(projectId, {
+          root: path,
+          folder: path,
+          name: folderName(path),
+          noProject: false,
+          isRepo: info.isRepo,
+          currentBranch: info.branch ?? undefined,
+          branches: info.branches,
+          branch: { mode: "stay", branch: "", pull: false, worktree: false },
+        });
+        rememberFolder(path);
+        setRecent(loadRecent());
+      } catch (e) {
+        showToast(errorText(e));
+      }
     },
-    [boil],
+    [patch, showToast],
   );
+
+  const browse = useCallback(
+    async (projectId: string) => {
+      try {
+        const folder = await openDialog({ directory: true, title: "Which project does the foreman run?" });
+        if (typeof folder === "string") await pickFolder(projectId, folder);
+      } catch (e) {
+        showToast(errorText(e));
+      }
+    },
+    [pickFolder, showToast],
+  );
+
+  // ——— Orders ———
+
+  const fireRef = useRef<(projectId: string, opts?: FireOptions) => Promise<void>>(async () => undefined);
 
   /** Runs one order to the end and returns what the foreman said. */
   const runOrder = useCallback(
-    async (projectId: string, replyId: string, prompt: string): Promise<string> => {
-      const project = floorRef.current.projects.find((p) => p.id === projectId);
-      if (!project?.foreman) return "";
-      const target: Target = { projectId, replyId };
+    async (projectId: string, reply: Reply, folder: string, prompt: string, images: string[]): Promise<string> => {
+      const p = latest(projectId);
+      if (!p?.foreman) return "";
       let text = "";
       const onEvent = (event: WorkEvent) => {
         if (event.type === "text") text += event.text;
-        dispatch({ type: "event", target, event });
+        if (event.type === "hire" && floorRef.current.selectedId === projectId) sfx("clock");
+        dispatch({ type: "event", projectId, replyId: reply.id, event, now: Date.now() });
       };
-      try {
-        await runForeman(
-          project.provider,
-          {
-            jobId: replyId,
-            folder: project.folder,
-            prompt,
-            sessionId: project.foreman.sessionId,
-            model: (project.provider === "claude" ? settings.claudeModel : settings.codexModel) || undefined,
-            permissionMode: settings.permissionMode,
-          },
-          onEvent,
-        );
-      } catch (error) {
-        // The order was refused before anything streamed (bad input, program missing): close the reply.
+      const run = runForeman(
+        p.provider,
+        {
+          jobId: reply.id,
+          folder,
+          prompt,
+          sessionId: p.foreman.sessionId,
+          model: p.model || undefined,
+          effort: p.effort,
+          permissionMode: settingsRef.current.permissionMode,
+          images,
+        },
+        onEvent,
+      ).catch((error: unknown) => {
+        // Refused before anything streamed (bad input, program missing): close the reply with the reason.
         onEvent({ type: "error", message: errorText(error) });
         onEvent({ type: "done" });
+      });
+      runs.current.set(reply.id, run);
+      await run;
+      runs.current.delete(reply.id);
+      if (reply.handover) return text;
+      if (statsRef.current.streak > 0) setStats((s) => ({ ...s, lastReplyAt: Date.now() }));
+
+      // A foreman on a last warning keeps the job only if the shift had no failures.
+      const after = latest(projectId);
+      const done = after?.messages.find((m): m is Reply => m.kind === "reply" && m.id === reply.id);
+      if (after?.warned && done && !done.cut) {
+        patch(projectId, { warned: false });
+        if (done.error || done.crew.some((h) => h.outcome === "failed")) setTimeout(() => void fireRef.current(projectId, { auto: true }), AUTO_FIRE_MS);
+        else dispatch({ type: "say", projectId, message: card("Warning lifted", `That shift had no failures, so Foreman ${done.who} keeps the job.`, "#6FD6A8") });
       }
-      setStats((s) => ({ ...s, lastReplyAt: Date.now() }));
       return text;
     },
-    [settings],
+    [latest, patch, sfx],
   );
 
-  const pickProject = async (provider: Provider) => {
-    setOpeningProject(false);
-    try {
-      const folder = await openFolder({ directory: true, title: `Which project does the ${PROVIDER_NAMES[provider]} foreman run?` });
-      if (typeof folder !== "string") return;
-      const project = newProject(folder, provider);
-      dispatch({ type: "open", project });
+  /** Puts a fresh project on its branch (or in a scratch folder) before its first order. */
+  const clockIn = useCallback(
+    async (p: Project): Promise<string | undefined> => {
+      if (!p.noProject && !p.root) {
+        showToast("Pick a folder first, or choose No project.");
+        return undefined;
+      }
+      let folder = p.root;
+      let note: string | undefined;
+      try {
+        if (p.noProject) folder = await scratchDir();
+        else if (p.isRepo && p.branch.mode !== "stay") {
+          if (!p.branch.branch.trim()) {
+            showToast("Give the branch a name first.");
+            return undefined;
+          }
+          const ready = await gitPrepare({ folder: p.root, mode: p.branch.mode, branch: p.branch.branch.trim(), pull: p.branch.pull, worktree: p.branch.worktree });
+          folder = ready.folder;
+          note = ready.note;
+        }
+      } catch (e) {
+        showToast(errorText(e));
+        return undefined;
+      }
+      const where = p.noProject ? "no project, just chat" : note ?? (p.isRepo ? `on ${p.currentBranch ?? "the current branch"}` : "not a git repository");
+      patch(p.id, { fresh: false, folder, name: p.noProject ? "scratch chat" : folderName(p.root) });
+      const effort = EFFORTS.find((e) => e.id === p.effort)?.name.toLowerCase();
+      dispatch({ type: "say", projectId: p.id, message: sys(`${p.noProject ? "Scratch chat" : p.root} · ${where} · ${clock()}`) });
       dispatch({
-        type: "notice",
-        projectId: project.id,
-        text: `Foreman ${project.foreman?.badge} clocks in at ${folderName(folder)}.`,
+        type: "say",
+        projectId: p.id,
+        message: sys(`Foreman ${p.foreman?.badge} clocked in on ${PROVIDERS[p.provider].label} ${modelName(p)}${effort ? `, ${effort} reasoning` : ""}`),
       });
-    } catch (error) {
-      setAlert(errorText(error));
-    }
+      bannerWord("TIME TO CLOCK IN", `Foreman ${p.foreman?.badge} is on the floor`);
+      return folder;
+    },
+    [bannerWord, patch, showToast],
+  );
+
+  const send = useCallback(
+    async (out: Outgoing): Promise<boolean> => {
+      const start = floorRef.current.projects.find((x) => x.id === floorRef.current.selectedId);
+      if (!start?.foreman || isBusy(start) || busyFiring[start.id]) return false;
+      const words = out.words.trim();
+      if (!words) return false;
+      const folder = start.fresh ? await clockIn(start) : start.folder;
+      if (!folder) return false;
+      const p = latest(start.id) ?? start;
+      const foreman = p.foreman ?? start.foreman;
+
+      const reading = readMessage(words, out.keys);
+      const points = messagePoints(reading);
+      const heatBefore = heatRef.current[p.id] ?? 0;
+      const lv = Math.max(levelForHeat(Math.min(MAX_HEAT, heatBefore + sendHeat(points))), messageLevel(points)) as RageLevel;
+      const heatNow = heatAfterOrder(heatBefore, points, lv);
+      const s = statsRef.current;
+      const t = Date.now();
+      const streak = nextStreak(s.streak, lv, s.lastReplyAt, t);
+      const mult = multiplier(streak);
+      const mods = out.mods.max ? { ...out.mods, swarm: MAX_SWARM } : out.mods;
+      const bonuses = orderBonuses(lv, reading, mods);
+      const total = bonuses.reduce((sum, b) => sum + b.points, 0) * mult;
+      const added = addedLines(lv, mods);
+      const sent = buildPrompt(words, added);
+      let prompt = sent;
+      if (foreman.handoverPending && foreman.handover) {
+        prompt = withHandover(foreman.handover, sent);
+        dispatch({ type: "foreman", projectId: p.id, foreman: { ...foreman, handoverPending: false } });
+      }
+      // A snapshot of the folder before the order, so /scrap can put it back.
+      const checkpoint = p.isRepo && !p.noProject ? await gitCheckpoint(folder).catch(() => null) : null;
+
+      const order: Order = {
+        kind: "order",
+        id: newId("o"),
+        words,
+        sent,
+        added,
+        level: lv,
+        points: total,
+        mult,
+        mods,
+        model: modelLabel(p),
+        images: out.images,
+        checkpoint: checkpoint ?? undefined,
+      };
+      const reply: Reply = {
+        kind: "reply",
+        id: newId("r"),
+        who: foreman.badge,
+        text: "",
+        tools: [],
+        crew: [],
+        done: false,
+        asked: mods.swarm >= 2 ? mods.swarm : undefined,
+        shift: shiftCount(p) + 1,
+        title: words.slice(0, 40),
+      };
+      dispatch({ type: "order", projectId: p.id, order, reply });
+      setStats((x) => ({ ...x, streak, bestStreak: Math.max(x.bestStreak, streak), lastReplyAt: 0 }));
+      quakeBox(lv);
+      if (lv < STREAK_FROM && s.streak >= 2) showToast("Streak broken. That was way too polite.");
+      if (mult >= 2) shoutWord(`×${mult} STREAK!`, LEVELS[lv].color, false, mult >= 5 ? 92 : mult >= 3 ? 78 : 64);
+      award(bonuses, mult, true);
+      if (heatNow >= MAX_HEAT) boil(p.id);
+      else setHeat(p.id, heatNow);
+      void runOrder(p.id, reply, folder, prompt, out.images);
+      return true;
+    },
+    [award, boil, busyFiring, clockIn, latest, quakeBox, runOrder, setHeat, shoutWord, showToast],
+  );
+
+  // ——— Management ———
+
+  const shutUp = useCallback(
+    async (projectId: string) => {
+      const p = latest(projectId);
+      const running = p && runningReply(p);
+      if (!p || !running) {
+        if (p) showToast("Nobody's working right now.");
+        return;
+      }
+      if (stopping[projectId]) return;
+      const working = running.crew.filter((h) => h.status === "working").length;
+      setStopping((s) => ({ ...s, [projectId]: true }));
+      addHeat(projectId, SHUT_UP_HEAT);
+      shoutWord("SHUT UP.", "#FFF8EE");
+      sfx("shut");
+      quakeBox(3);
+      award([{ label: "Shut up bonus", points: POINTS.shutUp }, ...(working ? [{ label: `Crew silenced ×${working}`, points: POINTS.silenced * working }] : [])]);
+      dispatch({
+        type: "say",
+        projectId,
+        message: { kind: "stopped", id: newId("x"), text: `Foreman ${running.who} and ${working} helper${working === 1 ? "" : "s"} stopped at once. Crew sent home.` },
+      });
+      if (statsRef.current.streak > 0) setStats((s) => ({ ...s, lastReplyAt: Date.now() }));
+      try {
+        await stopJob(running.id);
+        await runs.current.get(running.id);
+      } catch (e) {
+        showToast(`Couldn't stop the foreman: ${errorText(e)}`);
+      } finally {
+        setStopping((s) => ({ ...s, [projectId]: false }));
+      }
+    },
+    [addHeat, award, latest, quakeBox, sfx, shoutWord, showToast, stopping],
+  );
+
+  const slip = useCallback(
+    (projectId: string, helperIds: string[], quiet = false) => {
+      if (!helperIds.length) return;
+      dispatch({ type: "slip", projectId, helperIds });
+      setStats((s) => ({ ...s, slips: s.slips + helperIds.length }));
+      if (!quiet) award([{ label: helperIds.length > 1 ? `Pink slips ×${helperIds.length}` : "Pink slip", points: POINTS.slip * helperIds.length }]);
+      setSession((s) => (s && helperIds.includes(s.helperId) ? undefined : s));
+    },
+    [award],
+  );
+
+  const slipFinished = useCallback(
+    (projectId: string) => {
+      const p = latest(projectId);
+      const shift = p && currentShift(p);
+      if (shift) slip(projectId, shift.crew.filter(canSlip).map((h) => h.id));
+    },
+    [latest, slip],
+  );
+
+  const fire = useCallback(
+    async (projectId: string, opts: FireOptions = {}) => {
+      const p = latest(projectId);
+      if (!p?.foreman || busyFiring[projectId]) return;
+      setBusyFiring((b) => ({ ...b, [projectId]: true }));
+      setModal(undefined);
+      const old = p.foreman;
+      const next = newBadge();
+      const why = opts.auto ? "Last warning ignored. Firing" : opts.clean ? "Clean house: firing" : "Firing";
+      dispatch({ type: "say", projectId, message: sys(`${why} Foreman ${old.badge} · ${clock()}`) });
+      if (opts.auto) shoutWord("YOU WERE WARNED", "#FF9F1C");
+
+      const running = runningReply(p);
+      if (running) {
+        await stopJob(running.id).catch(() => false);
+        await runs.current.get(running.id);
+      }
+      // A foreman who did any work writes the next one a note before leaving.
+      let note = "";
+      const worked = p.messages.some((m) => m.kind === "reply" && m.who === old.badge && !m.handover && m.done);
+      if (worked && old.sessionId) {
+        const ask: Reply = { kind: "reply", id: newId("r"), who: old.badge, text: "", tools: [], crew: [], done: false, shift: 0, title: "Handover", handover: true };
+        dispatch({ type: "say", projectId, message: ask });
+        const folder = latest(projectId)?.folder ?? p.folder;
+        note = (await runOrder(projectId, ask, folder, HANDOVER_PROMPT, [])).trim();
+        if (note) dispatch({ type: "say", projectId, message: { kind: "handover", id: newId("h"), mode: "sent", from: old.badge, to: next, text: note } });
+      }
+      await sleep(WALKOUT_MS);
+      flashOnce();
+      quakeAll();
+      shoutWord("FIRED", "#FF1F3D");
+      award([{ label: "Fired the foreman", points: POINTS.fire }]);
+      addHeat(projectId, FIRE_HEAT);
+      setStats((s) => ({ ...s, foremenFired: s.foremenFired + 1 }));
+      dispatch({ type: "say", projectId, message: { kind: "slip", id: newId("f"), who: old.badge, at: clock() } });
+      patch(projectId, { fired: [old.badge, ...(latest(projectId)?.fired ?? p.fired)], warned: false });
+      dispatch({ type: "foreman", projectId, foreman: undefined });
+
+      await sleep(NEW_FOREMAN_MS);
+      dispatch({ type: "foreman", projectId, foreman: { badge: next, handover: note || undefined, handoverPending: Boolean(note), shouts: 0 } });
+      dispatch({ type: "say", projectId, message: sys(`Foreman ${next} walked onto the floor · ${clock()}`) });
+      if (note) dispatch({ type: "say", projectId, message: sys(`Foreman ${next} has the handover note. It goes in with your next order.`) });
+      sfx("ding");
+      setBusyFiring((b) => ({ ...b, [projectId]: false }));
+    },
+    [addHeat, award, busyFiring, flashOnce, latest, patch, quakeAll, runOrder, sfx, shoutWord],
+  );
+  fireRef.current = fire;
+
+  const cleanHouse = useCallback(
+    async (projectId: string) => {
+      setModal(undefined);
+      const p = latest(projectId);
+      if (!p?.foreman) return;
+      bannerWord("CLEAN HOUSE", "Everybody out. Foreman included.");
+      const running = runningReply(p);
+      if (running) {
+        await stopJob(running.id).catch(() => false);
+        await runs.current.get(running.id);
+      }
+      const shift = currentShift(latest(projectId) ?? p);
+      const out = (shift?.crew ?? []).filter((h) => h.status !== "slipped").map((h) => h.id);
+      if (out.length) {
+        slip(projectId, out, true);
+        award([{ label: `Mass pink slip ×${out.length}`, points: POINTS.slip * out.length }]);
+      }
+      await sleep(CLEAN_HOUSE_PAUSE_MS);
+      await fire(projectId, { clean: true });
+    },
+    [award, bannerWord, fire, latest, slip],
+  );
+
+  const review = useCallback(
+    (projectId: string) => {
+      const p = latest(projectId);
+      const shift = p && currentShift(p);
+      const done = (shift?.crew ?? []).filter((h) => h.outcome === "done" && h.status !== "slipped").sort((a, b) => a.tokens - b.tokens);
+      const bad = (shift?.crew ?? []).filter((h) => h.outcome === "failed" && h.status !== "slipped");
+      if (!done.length && !bad.length) return showToast("Nothing to review: no finished shift on the floor.");
+      const best = done[0];
+      if (best) dispatch({ type: "promote", projectId, helperId: best.id });
+      const text = `You reviewed the last shift. ${best ? `#${best.badge} did the job on the fewest tokens: Employee of the month. ` : ""}${bad.length ? `${bad.length} helper${bad.length === 1 ? "" : "s"} failed and got pink slips.` : "Nobody failed, so nobody got fired."}`;
+      dispatch({ type: "say", projectId, message: card("/review", text, "#F2C94C") });
+      sfx("ding");
+      setTimeout(() => slip(projectId, bad.map((h) => h.id), true), REVIEW_SLIP_MS + bad.length * SLIP_STAGGER_MS);
+      award([...(best ? [{ label: "Promotion", points: POINTS.promote }] : []), ...(bad.length ? [{ label: `Pink slips ×${bad.length}`, points: POINTS.slip * bad.length }] : [])]);
+    },
+    [award, latest, sfx, showToast, slip],
+  );
+
+  const scrap = useCallback(
+    async (projectId: string) => {
+      setModal(undefined);
+      const p = latest(projectId);
+      const order = p && lastOrder(p);
+      if (!p || !order?.checkpoint) return;
+      try {
+        const done = await gitScrap(p.folder, order.checkpoint);
+        dispatch({ type: "scrap", projectId, orderId: order.id });
+        const text = `You undid every change since your last order: ${done.restored} file${done.restored === 1 ? "" : "s"} put back, ${done.removed} new file${done.removed === 1 ? "" : "s"} removed. How things were just before is kept as git tree ${done.backup.slice(0, 10)}, in case you change your mind.`;
+        dispatch({ type: "say", projectId, message: card("/scrap", text, "#FF6B57") });
+        shoutWord("SCRAPPED", "#FF6B57");
+        quakeBox(2);
+        award([{ label: "Scrapped it", points: POINTS.scrap }]);
+      } catch (e) {
+        showToast(`Couldn't scrap: ${errorText(e)}`);
+      }
+    },
+    [award, latest, quakeBox, shoutWord, showToast],
+  );
+
+  const useSkill = useCallback(
+    (id: SkillId) => {
+      const p = selected && latest(selected.id);
+      if (!p || p.fresh) return showToast("Send your first order, then the skills open up.");
+      if (id === "shutup") return void shutUp(p.id);
+      const cost = SKILLS.find((s) => s.id === id)?.cost ?? 0;
+      const shift = currentShift(p);
+      switch (id) {
+        case "report":
+          if (!shift?.crew.some((h) => h.status !== "slipped")) return showToast("Nobody on the floor to report.");
+          addHeat(p.id, cost);
+          setReportUntil((r) => ({ ...r, [p.id]: Date.now() + REPORT_MS }));
+          dispatch({ type: "say", projectId: p.id, message: card("/report", "You asked for a status report. Each helper's answer is in the crew list.", "#F5C542") });
+          return sfx("ding");
+        case "review":
+          addHeat(p.id, cost);
+          return review(p.id);
+        case "warning":
+          if (p.warned) return showToast(`Foreman ${p.foreman?.badge} is already on a last warning.`);
+          addHeat(p.id, cost);
+          patch(p.id, { warned: true });
+          dispatch({ type: "say", projectId: p.id, message: card("/warning", `You warned Foreman ${p.foreman?.badge}. If anything fails in the next shift, they get fired automatically.`, "#FF9F1C") });
+          shoutWord("LAST WARNING", "#FF9F1C");
+          return quakeBox(2);
+        case "departments": {
+          const on = !p.depts;
+          addHeat(p.id, cost);
+          patch(p.id, { depts: on });
+          return dispatch({ type: "say", projectId: p.id, message: card("/departments", on ? "Helpers are now grouped into teams, guessed from their tasks and shown next to each name." : "Teams removed. Everyone is back in one list.", "#B9A3F5") });
+        }
+        case "scrap": {
+          if (isBusy(p)) return showToast("Stop the crew first (Esc), then scrap.");
+          const order = lastOrder(p);
+          if (!order) return showToast("Nothing to scrap yet.");
+          if (order.scrapped) return showToast("That shift is already scrapped.");
+          if (!order.checkpoint) return showToast("Scrap needs a git repository: that order has no checkpoint to go back to.");
+          return setModal("scrap");
+        }
+        case "cleanhouse":
+          if (!p.foreman || busyFiring[p.id]) return;
+          return setModal("clean");
+        default:
+          return undefined;
+      }
+    },
+    [addHeat, busyFiring, latest, patch, quakeBox, review, selected, sfx, shoutWord, showToast, shutUp],
+  );
+
+  const onMod = useCallback(
+    (id: SkillId, on: boolean) => {
+      if (!on || !selected) return;
+      addHeat(selected.id, SKILLS.find((s) => s.id === id)?.cost ?? 0);
+      if (id === "maxswarm") bannerWord("EVERYONE CLOCK IN", `Max swarm: the next order asks for ${MAX_SWARM}`);
+    },
+    [addHeat, bannerWord, selected],
+  );
+
+  const onAngryKey = useCallback(
+    (points: number, at: { x: number; y: number }) => {
+      const id = floorRef.current.selectedId;
+      if (!id) return;
+      typing.current = { at: Date.now(), angry: true };
+      addHeat(id, keyHeat(points));
+      if (reduced) return;
+      setJolt((j) => (j === "j1" ? "j2" : "j1"));
+      later("jolt", JOLT_MS, () => setJolt(""));
+      const root = rootRef.current?.getBoundingClientRect();
+      if (points >= 2 && root) fxRef.current?.sparks(at.x - root.left, at.y - root.top, points);
+    },
+    [addHeat, later, reduced],
+  );
+
+  const onTyped = useCallback(() => {
+    lastTyped.current = Date.now();
+    typing.current = { at: Date.now(), angry: false };
+  }, []);
+
+  const openHelper = useCallback((projectId: string, helperId: string) => {
+    dispatch({ type: "select", projectId });
+    setSession({ projectId, helperId });
+  }, []);
+
+  /** Esc closes the top thing first: a dialog, then a helper's session. With nothing open, it's Shut up. */
+  const onRootKey = (e: ReactKeyboardEvent) => {
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    if (modal) return setModal(undefined);
+    if (session) return setSession(undefined);
+    if (selected && isBusy(selected)) void shutUp(selected.id);
   };
 
-  const assign = (project: Project, boss: BossMessage) => {
-    const replyId = newId("r");
-    dispatch({ type: "assign", projectId: project.id, boss, replyId });
-    // A new order's crew takes over the panel.
-    setShownCrew(({ [project.id]: _, ...rest }) => rest);
-    return replyId;
-  };
+  const totals = useMemo(
+    () =>
+      floor.projects.reduce(
+        (sum, p) => {
+          const t = projectTokens(p);
+          return { total: sum.total + t.total, wasted: sum.wasted + t.wasted };
+        },
+        { total: 0, wasted: 0 },
+      ),
+    [floor.projects],
+  );
 
-  const send = (project: Project, orders: Orders) => {
-    const foreman = project.foreman;
-    if (!foreman || isWorking(project)) return;
-    // Read the heat now, not from the last render, so the order goes out at the level just reached.
-    const level = levelForHeat(heatNow(heatRef.current, Date.now()));
-    const sent = rageify(orders.text, level, { swarm: orders.swarm, megaCook: orders.megaCook }, seededPick(orders.seed));
-    let prompt = sent;
-    if (foreman.handoverPending && foreman.handover) {
-      prompt = withHandover(foreman.handover, sent);
-      dispatch({ type: "handoverSent", projectId: project.id });
-    }
-    const replyId = assign(project, { kind: "boss", id: newId("b"), original: orders.text, sent, level });
-    if (level >= 1) setShake(level);
-    const combo = nextCombo(stats.combo, stats.lastReplyAt, Date.now());
-    const points = scorePrompt({
-      level,
-      text: orders.text,
-      capsLock: orders.capsLock,
-      peakKps: orders.peakKps,
-      swarm: orders.swarm,
-      megaCook: orders.megaCook,
-      combo,
-    });
-    setStats((s) => ({ ...s, combo, bestCombo: Math.max(s.bestCombo, combo) }));
-    award(points.bonuses, points.total, points.multiplier);
-    heatUp(promptHeat(orders.anger, orders.swarm, orders.megaCook));
-    void runOrder(project.id, replyId, prompt);
-  };
-
-  const stopFloor = async (project: Project) => {
-    const running = runningReply(project);
-    if (!running) return;
-    try {
-      await stopJob(running.id);
-    } catch (error) {
-      setAlert(`Couldn't stop the foreman: ${errorText(error)}`);
-    }
-  };
-
-  const shutUp = async (project: Project) => {
-    await stopFloor(project);
-    award([EVENT_POINTS.shutUp], EVENT_POINTS.shutUp.points);
-    heatUp(SHUT_UP_HEAT);
-    dispatch({
-      type: "notice",
-      projectId: project.id,
-      text: level >= 2 ? "EVERYBODY STOP. NOBODY TALKS WHILE I'M TALKING." : "Asked the floor to stop.",
-    });
-  };
-
-  const fire = async (project: Project, replace: boolean) => {
-    setFiring(undefined);
-    await stopFloor(project);
-    let handover = "";
-    const current = latest(project.id) ?? project;
-    const worked = current.messages.some((m) => m.kind === "foreman" && m.foremanBadge === current.foreman?.badge);
-    if (replace && worked) {
-      const replyId = assign(current, { kind: "boss", id: newId("b"), original: HANDOVER_PROMPT, sent: HANDOVER_PROMPT, level: 0 });
-      handover = (await runOrder(project.id, replyId, HANDOVER_PROMPT)).trim();
-    }
-    dispatch({ type: "fire", projectId: project.id, replacement: replace ? newForeman(handover || undefined) : undefined });
-    award([EVENT_POINTS.fire], EVENT_POINTS.fire.points);
-    heatUp(FIRE_HEAT);
-  };
-
-  const crewTarget = (project: Project): Target | undefined =>
-    crewReply ? { projectId: project.id, replyId: crewReply.id } : undefined;
+  const shift = selected ? currentShift(selected) : undefined;
+  const openSession = session && latest(session.projectId);
+  const sessionHelper = openSession && session ? findHelper(openSession, session.helperId) : undefined;
+  const moodShort = !selected?.foreman ? "foreman on the way" : boiling || heat >= 95 ? "has left their body" : selected.warned ? "updating their resume" : LEVELS[level].mood.replace(/^is /, "");
+  const mood = selected?.foreman ? `Foreman ${selected.foreman.badge} ${moodShort.startsWith("has") ? moodShort : `is ${moodShort}`}` : "";
+  const reporting = Boolean(selected && (reportUntil[selected.id] ?? 0) > now);
 
   return (
-    <div className={`app level-${level}${shake ? ` shake-${shake}` : ""}${boiling ? " boiling" : ""}`}>
-      <Sidebar
-        projects={floor.projects}
-        selectedId={floor.selectedId}
-        tokens={sum.tokens}
-        costUsd={sum.costUsd}
+    <div ref={rootRef} className={`app${quaking && !reduced ? " boil" : ""}`} style={{ borderTop: `${TOP_BAR[stage]} solid ${accent}` }} onKeyDown={onRootKey}>
+      <div className="vignette" aria-hidden style={{ boxShadow: VIGNETTE[stage] }} />
+      <TopBar
+        project={selected}
+        accent={accent}
+        headBg={HEAD_BG[stage]}
+        mood={mood}
+        moodShort={moodShort}
+        tokens={totals.total}
+        wasted={totals.wasted}
         score={stats.score}
-        combo={stats.combo}
-        heat={heat}
-        onSelect={(projectId) => dispatch({ type: "select", projectId })}
-        onOpen={() => setOpeningProject(true)}
-        onSettings={() => setSettingsOpen(true)}
+        shown={shown}
+        bump={bump}
+        streak={stats.streak}
+        streakSince={stats.lastReplyAt}
+        now={now}
+        sound={settings.sound}
+        canFire={Boolean(selected?.foreman && !busyFiring[selected.id])}
+        scoreRef={scoreRef}
+        onTokens={() => setModal("tokens")}
+        onSound={() => setSettings((s) => ({ ...s, sound: !s.sound }))}
+        onHow={() => setModal("how")}
+        onSettings={() => setModal("settings")}
+        onFire={() => setModal("fire")}
       />
-      <span className="ragebar" aria-hidden />
-      <main className="main" style={{ "--heat": heat / 100 } as CSSProperties}>
-        {levelUp && (
-          <div key={levelUp.id} className={`levelup level-${levelUp.level}`} role="status">
-            {LEVELS[levelUp.level]?.arrive}
-          </div>
-        )}
-        <Furnace heat={readHeat} />
-        <ScorePops pops={pops} />
-        {boiling && (
-          <div className="boil-stamp" role="status">
-            BOILING POINT
-          </div>
-        )}
-        {alert && (
-          <div className="alert" role="alert">
-            <span>{alert}</span>
-            <button type="button" onClick={() => setAlert(undefined)}>
-              Dismiss
-            </button>
-          </div>
-        )}
-        {selected ? (
-          <>
-            <header className="head">
-              <Avatar provider={selected.provider} fired={!selected.foreman} size={36} />
-              <div className="head-text">
-                <h1>{folderName(selected.folder)}</h1>
-                <p title={selected.folder}>
-                  {selected.foreman ? `Foreman ${selected.foreman.badge}` : "No foreman"} · {PROVIDER_NAMES[selected.provider]} ·{" "}
-                  {selected.folder}
-                </p>
-              </div>
-              <div className="head-actions">
-                {selected.foreman && (
-                  <button type="button" className="fire" onClick={() => setFiring(selected)}>
-                    Fire foreman
-                  </button>
-                )}
-                {!isWorking(selected) && (
-                  <button type="button" className="ghost" onClick={() => dispatch({ type: "close", projectId: selected.id })}>
-                    Close floor
-                  </button>
-                )}
-              </div>
-            </header>
-            {level >= 2 && (
-              <div className={`ticker level-${level}`} aria-hidden>
-                <div className="ticker-track">
-                  {[0, 1].map((copy) => (
-                    <span key={copy}>
-                      {SHOUTS.map((line) => (
-                        <span key={line}>{line}</span>
-                      ))}
-                    </span>
-                  ))}
+      {floor.projects.length === 0 ? (
+        <EmptyFloor onNew={newProject} />
+      ) : (
+        <div className="body">
+          <Sidebar
+            projects={floor.projects}
+            selectedId={floor.selectedId}
+            heats={heats}
+            now={now}
+            justIn={justIn}
+            onSelect={(projectId) => dispatch({ type: "select", projectId })}
+            onNew={newProject}
+            onOpenHelper={openHelper}
+          />
+          <main className="main" style={{ background: MAIN_BG[stage] }}>
+            {selected ? (
+              <div className="main-row">
+                <div className="chat-col">
+                  {!selected.fresh && (
+                    <Chat project={selected} accent={accent} shakeClass="" bottomPad={composerHeight + CHAT_GAP} onOpenHelper={(id) => openHelper(selected.id, id)} />
+                  )}
+                  <Composer
+                    key={selected.id}
+                    project={selected}
+                    level={level}
+                    accent={accent}
+                    busy={isBusy(selected) || Boolean(busyFiring[selected.id])}
+                    stopping={Boolean(stopping[selected.id])}
+                    shift={shift}
+                    now={now}
+                    reporting={reporting}
+                    burnHistory={burnHistory}
+                    floorOpen={floorOpen}
+                    note={toast}
+                    boxClass={[boxShake, jolt].filter(Boolean).join(" ")}
+                    boxRef={boxRef}
+                    recent={recent}
+                    onToggleFloor={() => setFloorOpen(!floorOpen)}
+                    onSend={send}
+                    onSkill={useSkill}
+                    onMod={onMod}
+                    onStop={() => void shutUp(selected.id)}
+                    onAngryKey={onAngryKey}
+                    onTyped={onTyped}
+                    onOpenHelper={(id) => openHelper(selected.id, id)}
+                    onSlipFinished={() => slipFinished(selected.id)}
+                    onPatch={(change) => patch(selected.id, change)}
+                    onFolder={(path) => void pickFolder(selected.id, path)}
+                    onBrowse={() => void browse(selected.id)}
+                    onNoProject={() => patch(selected.id, { noProject: true, root: "", name: "scratch chat", isRepo: false, branches: [], currentBranch: undefined })}
+                    onProvider={(provider: Provider) => patch(selected.id, { provider, model: "", effort: undefined })}
+                    onBranch={(plan: BranchPlan) => patch(selected.id, { branch: plan })}
+                    onToast={showToast}
+                  />
+                  {pops && !reduced && <BonusPops pops={pops} color={accent} />}
                 </div>
+                {floorOpen && !selected.fresh && (
+                  <FloorDrawer
+                    project={selected}
+                    shift={shift}
+                    rage={accent}
+                    mood={mood}
+                    now={now}
+                    reporting={reporting}
+                    onClose={() => setFloorOpen(false)}
+                    onOpenHelper={(id) => openHelper(selected.id, id)}
+                    onSlip={(id) => slip(selected.id, [id])}
+                  />
+                )}
               </div>
-            )}
-            <Messages
-              project={selected}
-              shownCrew={crewReply?.id}
-              onShowCrew={(replyId) => setShownCrew((s) => ({ ...s, [selected.id]: replyId }))}
-            />
-            {selected.foreman ? (
-              <Composer
-                key={`${selected.id}:${selected.foreman.badge}`}
-                level={level}
-                heat={heat}
-                onAngryKey={(anger) => heatUp(anger * HEAT_PER_ANGRY_KEY)}
-                working={isWorking(selected)}
-                onSend={(orders) => send(selected, orders)}
-                onShutUp={() => void shutUp(selected)}
-              />
             ) : (
-              <div className="no-foreman">
-                <p>Nobody's running this floor.</p>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => dispatch({ type: "hireForeman", projectId: selected.id, foreman: newForeman() })}
-                >
-                  Hire a new foreman
-                </button>
-              </div>
+              <div className="dim centre pad">Pick a floor on the left.</div>
             )}
-          </>
-        ) : (
-          <div className="empty">
-            <Megaphone />
-            <h1>The floor is empty.</h1>
-            <p>Open a project and pick a foreman. You yell at the foreman; the foreman hires the crew.</p>
-            <ForemanChoices onPick={(provider) => void pickProject(provider)} />
-          </div>
-        )}
-      </main>
-      {selected && (
-        <CrewPanel
-          project={selected}
-          reply={crewReply}
-          onDismiss={(employeeId) => {
-            const target = crewTarget(selected);
-            if (!target) return;
-            dispatch({ type: "dismiss", target, employeeId });
-            award([EVENT_POINTS.dismiss], EVENT_POINTS.dismiss.points);
-            heatUp(DISMISS_HEAT);
-          }}
-          onPromote={(employeeId) => {
-            const target = crewTarget(selected);
-            if (!target) return;
-            const wasPromoted = crewReply?.crew.find((e) => e.id === employeeId)?.promoted;
-            dispatch({ type: "promote", target, employeeId });
-            if (!wasPromoted) award([EVENT_POINTS.promote], EVENT_POINTS.promote.points);
-          }}
+          </main>
+        </div>
+      )}
+      {sessionHelper && openSession && (
+        <HelperSession
+          helper={sessionHelper.helper}
+          folder={openSession.folder}
+          rage={accent}
+          now={now}
+          onClose={() => setSession(undefined)}
+          onSlip={() => slip(openSession.id, [sessionHelper.helper.id])}
         />
       )}
-      <OpenDialog open={openingProject} onClose={() => setOpeningProject(false)} onPick={(p) => void pickProject(p)} />
-      <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} settings={settings} onChange={setSettings} />
-      <FireDialog project={firing} onClose={() => setFiring(undefined)} onFire={(p, replace) => void fire(p, replace)} />
+      <canvas ref={canvasRef} className="fx" aria-hidden />
+      {flash && <div className="flash" />}
+      {shout && !reduced && <ShoutWord shout={shout} />}
+      {banner && !reduced && <BannerWord banner={banner} color={accent} />}
+      {(shout || banner) && reduced && (
+        <div className="sr-only" role="status">
+          {shout?.text ?? banner?.text}
+        </div>
+      )}
+      {modal === "fire" && selected?.foreman && (
+        <Confirm
+          title={`Fire Foreman ${selected.foreman.badge}?`}
+          text="They write a handover note first. Then they walk out, and a new foreman walks in and gets the note with your next order. Use it when the foreman has lost the plot. To clear out the crew too, use /cleanhouse."
+          color="#FF1F3D"
+          keep="Keep them"
+          go="Fire & bring in a new foreman"
+          onClose={() => setModal(undefined)}
+          onGo={() => void fire(selected.id)}
+        />
+      )}
+      {modal === "clean" && selected?.foreman && (
+        <Confirm
+          title="Clean house?"
+          text={`Foreman ${selected.foreman.badge} and the whole crew get pink slips. The foreman writes a handover note first, so the new foreman starts with what matters.`}
+          color="#FF1F3D"
+          keep="Not today"
+          go="Everybody out"
+          onClose={() => setModal(undefined)}
+          onGo={() => void cleanHouse(selected.id)}
+        />
+      )}
+      {modal === "scrap" && selected && (
+        <Confirm
+          title="Scrap the last shift?"
+          text={`Every file in ${selected.folder} goes back to how it was before your last order: changed files are put back and new files are deleted. That includes edits you made yourself since then. The chat stays, marked Scrapped.`}
+          color="#FF6B57"
+          keep="Keep the changes"
+          go="Scrap it"
+          onClose={() => setModal(undefined)}
+          onGo={() => void scrap(selected.id)}
+        />
+      )}
+      {modal === "settings" && (
+        <SettingsDialog
+          settings={settings}
+          onChange={setSettings}
+          onReset={() => {
+            localStorage.clear();
+            location.reload();
+          }}
+          onClose={() => setModal(undefined)}
+        />
+      )}
+      {modal === "how" && <HowDialog onClose={() => setModal(undefined)} />}
+      {modal === "tokens" && (
+        <TokensDialog
+          projects={floor.projects}
+          stats={stats}
+          onOpenHelper={(projectId, helperId) => {
+            setModal(undefined);
+            openHelper(projectId, helperId);
+          }}
+          onClose={() => setModal(undefined)}
+        />
+      )}
     </div>
   );
 }

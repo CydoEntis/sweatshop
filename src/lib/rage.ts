@@ -1,96 +1,75 @@
-import type { RageLevel } from "./types";
+import type { Mods, RageLevel } from "./types";
 
-export type LevelInfo = { name: string; send: string; stop: string; blurb: string; arrive: string };
+export type LevelInfo = {
+  name: string;
+  color: string;
+  /** The stop button's name: it gets ruder as the floor heats up. */
+  stop: string;
+  /** What the foreman's face is doing, for the top bar and the floor. */
+  mood: string;
+  points: number;
+  bonus: string;
+};
 
-/** The rage scale. You don't pick a level: the heat you build up decides it (see heat.ts). */
-export const LEVELS: readonly LevelInfo[] = [
-  { name: "Calm", send: "Ask nicely", stop: "Stop", blurb: "Your words, untouched.", arrive: "Calm" },
-  { name: "Stern", send: "Tell", stop: "Stop", blurb: "Adds one plain instruction.", arrive: "Getting stern" },
-  { name: "Livid", send: "YELL", stop: "Shut up", blurb: "Two shouted lines on top.", arrive: "You're livid" },
-  {
-    name: "UNHINGED",
-    send: "SCREAM",
-    stop: "Shut up",
-    blurb: "Three bigger shouted lines. The whole floor hears it.",
-    arrive: "UNHINGED",
-  },
+/** The rage scale. Nobody picks a level: the heat on the floor decides it (see heat.ts). */
+export const LEVELS: readonly [LevelInfo, LevelInfo, LevelInfo, LevelInfo] = [
+  { name: "Calm", color: "#F5C542", stop: "Stop", mood: "is chilling", points: 50, bonus: "Asked nicely" },
+  { name: "Stern", color: "#FF9F1C", stop: "Stop", mood: "is getting nervous", points: 150, bonus: "Stern" },
+  { name: "Livid", color: "#FF5A1F", stop: "SHUT UP", mood: "is sweating", points: 400, bonus: "Livid" },
+  { name: "UNHINGED", color: "#FF1F3D", stop: "SHUT UP", mood: "is hiding under the desk", points: 800, bonus: "Unhinged" },
 ];
 
-const OPENERS: Record<RageLevel, readonly string[]> = {
-  0: [],
-  1: [],
-  2: ["LISTEN UP.", "I'M NOT ASKING TWICE.", "EYES ON THE TASK."],
-  3: ["EVERYBODY STOP. READ THIS.", "THE WHOLE FLOOR IS WATCHING.", "THIS IS THE LAST TIME I SAY IT."],
-};
-
-/** Unhinged's third shout, between the order and the sign-off. */
-const MIDDLES: Record<RageLevel, readonly string[]> = {
-  0: [],
-  1: [],
-  2: [],
-  3: ["DO YOU HEAR ME?", "I SAID NOW.", "NOBODY GOES HOME UNTIL THIS WORKS."],
-};
-
-const CLOSERS: Record<RageLevel, readonly string[]> = {
-  0: [],
-  1: [],
-  2: ["LESS TALKING. MORE DOING.", "SHIP IT, THEN REPORT.", "NO ESSAYS. RESULTS."],
-  3: ["CLOCK IN AND COOK. NOW.", "IF IT BREAKS AGAIN YOU'RE ON THE NEXT BUS HOME.", "BACK ON THE LINE. GO. GO. GO."],
-};
-
-/** Every shouted line, for the ticker that runs across the floor at Livid and above. */
-export const SHOUTS = [...OPENERS[2], ...CLOSERS[2], ...OPENERS[3], ...MIDDLES[3], ...CLOSERS[3]];
+export const levelInfo = (level: RageLevel): LevelInfo => LEVELS[level];
 
 /** The part of a rage prompt that actually helps: fewer questions, a decision, next steps. */
-export const DIRECTNESS = "Be direct. Ask at most one clarifying question; otherwise decide and proceed.";
+const DIRECT = "Be direct. Ask at most one question.";
 
-export const MEGA_COOK =
-  "MEGA COOK: this is the one that matters. Give it everything: best quality, no placeholders, no questions, finish it.";
+/** What Sweatshop adds to an order at each level, on top of the boss's own words. */
+const LINES: Record<RageLevel, readonly string[]> = {
+  0: [],
+  1: [DIRECT],
+  2: [DIRECT, "NO EXCUSES. SHIP IT.", "THE WHOLE FLOOR IS WATCHING."],
+  3: [
+    DIRECT,
+    "Do not apologise. Fix it.",
+    "THE WHOLE FLOOR IS WATCHING.",
+    "CLOCK IN AND COOK. NOW.",
+    "ONE MORE RED TEST AND IT'S A PINK SLIP.",
+  ],
+};
+
+export const MAX_SWARM = 16;
+export const MIN_SWARM = 2;
+
+export const swarmLine = (count: number) =>
+  `SWARM: hire ${count} helper agents (subagents), give each one its own part of this, and run them in parallel. Report back when every one of them is done.`;
+
+const MEGA_COOK = "MEGA COOK: this is the one that matters. Use maximum effort. No placeholders.";
+const LET_IT_COOK = "Don't ask questions. Run until it's done.";
+const OVERTIME =
+  "OVERTIME: if a helper's task fails, put a new helper on it. Keep going until the tests pass.";
+
+/** Every line Sweatshop adds to one order, in the order they are sent. */
+export function addedLines(level: RageLevel, mods: Mods): string[] {
+  const lines = [...LINES[level]];
+  if (mods.swarm >= MIN_SWARM) lines.push(swarmLine(mods.swarm));
+  if (mods.mega) lines.push(MEGA_COOK);
+  if (mods.cook) lines.push(LET_IT_COOK);
+  if (mods.overtime) lines.push(OVERTIME);
+  return lines;
+}
+
+/**
+ * The order as the foreman receives it: the boss's words untouched, then Sweatshop's lines.
+ * The words are never shouted into capitals: that would break file names, code and commands.
+ */
+export function buildPrompt(words: string, added: readonly string[]): string {
+  return [words.trim(), ...added].join("\n\n");
+}
 
 export const HANDOVER_PROMPT =
-  "You're fired. Before you clear your desk, write a short handover note for your replacement: what the job is, what's done, what's left, and anything that will bite them. Bullet points. Don't hire anyone for this.";
+  "You're being replaced. Before you clear your desk, write a short handover note for the next foreman: what the job is, what's done, what's left, and anything that will bite them. Bullet points. Don't hire anyone for this.";
 
 /** Goes ahead of a new foreman's first order. */
 export const withHandover = (note: string, order: string) =>
   `Handover note from the foreman you replaced:\n\n${note}\n\n---\n\n${order}`;
-
-export const swarmOrder = (count: number) =>
-  `SWARM IT: hire ${count} subagents, give each one its own part of this, and run them in parallel. Report back when every one of them is done.`;
-
-export type RageOptions = {
-  /** How many helpers the foreman is told to hire. */
-  swarm?: number;
-  megaCook?: boolean;
-};
-
-/** Picks an index below `count`; a fixed seed keeps a draft's preview stable while typing. */
-export type Pick = (count: number) => number;
-
-export const seededPick =
-  (seed: number): Pick =>
-  (count) =>
-    Math.abs(Math.floor(seed)) % count;
-
-function line(lines: readonly string[], pick: Pick): string | undefined {
-  return lines.length ? lines[pick(lines.length)] : undefined;
-}
-
-/**
- * Wraps the boss's words in the chosen level of rage.
- *
- * The user's own text is never changed: shouting it in capitals would break file names,
- * code and commands, so the rage lives only in the lines around it.
- */
-export function rageify(text: string, level: RageLevel, options: RageOptions, pick: Pick): string {
-  const parts: (string | undefined)[] = [
-    line(OPENERS[level], pick),
-    text.trim(),
-    line(MIDDLES[level], pick),
-    options.swarm && options.swarm > 1 ? swarmOrder(options.swarm) : undefined,
-    options.megaCook ? MEGA_COOK : undefined,
-    level > 0 ? DIRECTNESS : undefined,
-    line(CLOSERS[level], pick),
-  ];
-  return parts.filter((p): p is string => Boolean(p)).join("\n\n");
-}
-
