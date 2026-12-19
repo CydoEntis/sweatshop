@@ -56,15 +56,21 @@ export function BonusPops({ pops, color }: { pops: Pops; color: string }) {
   );
 }
 
+/** The main area with no floor picked: one big way in. */
 export function EmptyFloor({ onNew }: { onNew: () => void }) {
+  const mac = navigator.platform.toLowerCase().includes("mac");
   return (
-    <main className="empty">
-      <h1 className="disp">No floors open.</h1>
+    <div className="empty">
+      <h1 className="disp">How do you want to rage today?</h1>
       <p className="lead-orange">You yell at the foreman. The foreman hires the crew.</p>
+      <button type="button" className="btn-hot disp" onClick={onNew}>
+        + New project
+      </button>
+      <span className="mono dim small">or press {mac ? "⌘N" : "Ctrl+N"}</span>
       <div className="steps3">
         <div>
-          <span className="disp">1 · Open a project</span>
-          <span>Pick a folder and a foreman: Claude Code or Codex.</span>
+          <span className="disp">1 · Pick a folder</span>
+          <span>Or no project at all. Then Claude Code or Codex as your foreman.</span>
         </div>
         <div>
           <span className="disp" style={{ color: "#FF9F1C" }}>
@@ -79,9 +85,6 @@ export function EmptyFloor({ onNew }: { onNew: () => void }) {
           <span>Helper agents clock in and work in parallel.</span>
         </div>
       </div>
-      <button type="button" className="btn-outline" onClick={onNew}>
-        Open a project
-      </button>
-    </main>
+    </div>
   );
 }

@@ -810,6 +810,18 @@ export default function App() {
     setSession({ projectId, helperId });
   }, []);
 
+  // Ctrl+N (Cmd+N on a Mac) opens a new project from anywhere.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        newProject();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [newProject]);
+
   /** Esc closes the top thing first: a dialog, then a helper's session. With nothing open, it's Shut up. */
   const onRootKey = (e: ReactKeyboardEvent) => {
     if (e.key !== "Escape" || e.defaultPrevented) return;
@@ -863,10 +875,7 @@ export default function App() {
         onSettings={() => setModal("settings")}
         onFire={() => setModal("fire")}
       />
-      {floor.projects.length === 0 ? (
-        <EmptyFloor onNew={newProject} />
-      ) : (
-        <div className="body">
+      <div className="body">
           <Sidebar
             projects={floor.projects}
             selectedId={floor.selectedId}
@@ -934,11 +943,10 @@ export default function App() {
                 )}
               </div>
             ) : (
-              <div className="dim centre pad">Pick a floor on the left.</div>
+              <EmptyFloor onNew={newProject} />
             )}
           </main>
         </div>
-      )}
       {sessionHelper && openSession && (
         <HelperSession
           helper={sessionHelper.helper}

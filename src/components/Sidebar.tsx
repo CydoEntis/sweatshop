@@ -51,7 +51,7 @@ export function Sidebar({
             +
           </button>
         </div>
-        {projects.length === 0 && <p className="dim small pad">No floors yet. Hit + to open one.</p>}
+        {projects.length === 0 && <p className="dim small pad">No projects yet.</p>}
         {projects.map((p) => {
           const heat = heats[p.id] ?? 0;
           const rage = LEVELS[levelForHeat(heat)].color;
