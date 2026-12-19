@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { capsRatio, keysPerSecond, levelForAnger, typingAnger } from "./anger";
-import { addHeat, COLD, heatNow, isBoiling, MAX_HEAT, stage } from "./heat";
+import { capsRatio, keysPerSecond, typingAnger } from "./anger";
+import { addHeat, COLD, heatNow, isBoiling, levelForHeat, MAX_HEAT } from "./heat";
 import { multiplierFor, nextCombo, rankFor, scorePrompt, COMBO_WINDOW_MS } from "./score";
 
 describe("anger", () => {
@@ -18,7 +18,6 @@ describe("anger", () => {
     expect(typingAnger({ text: "please fix the build", kps: 3, capsLock: false })).toBeLessThan(0.2);
     const furious = typingAnger({ text: "FIX IT NOWWWW!!!!", kps: 12, capsLock: true });
     expect(furious).toBeGreaterThan(0.9);
-    expect(levelForAnger(furious)).toBe(3);
   });
 });
 
@@ -26,7 +25,7 @@ describe("heat", () => {
   it("holds, then cools, never below zero", () => {
     const hot = addHeat(COLD, 50, 1000);
     expect(heatNow(hot, 2000)).toBe(50);
-    expect(heatNow(hot, 1000 + 2500 + 10_000)).toBe(20);
+    expect(heatNow(hot, 1000 + 3000 + 10_000)).toBe(25);
     expect(heatNow(hot, 10_000_000)).toBe(0);
   });
 
@@ -34,8 +33,10 @@ describe("heat", () => {
     const boiling = addHeat(addHeat(COLD, 80, 0), 80, 10);
     expect(boiling.value).toBe(MAX_HEAT);
     expect(isBoiling(boiling, 10)).toBe(true);
-    expect(stage(95).name).toBe("Boiling");
-    expect(stage(0).name).toBe("Cool");
+  });
+
+  it("decides the rage level from the heat", () => {
+    expect([0, 24, 25, 49, 50, 74, 75, 100].map(levelForHeat)).toEqual([0, 0, 1, 1, 2, 2, 3, 3]);
   });
 });
 

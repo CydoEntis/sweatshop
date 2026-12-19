@@ -1,46 +1,46 @@
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { open as openFolder } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useReducer, useRef, useState, type CSSProperties } from "react";
 import { Composer, type Orders } from "./components/Composer";
+import { CrewPanel } from "./components/CrewPanel";
 import { FireDialog } from "./components/FireDialog";
 import { Messages } from "./components/Messages";
+import { ForemanChoices, OpenDialog, PROVIDER_NAMES } from "./components/OpenDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Avatar, Megaphone } from "./components/Art";
 import { Furnace } from "./components/Furnace";
 import { POP_STAGGER_MS, ScorePops, type Pop } from "./components/ScorePops";
 import { Sidebar } from "./components/Sidebar";
-import { errorText, keyStatus, runChat, runClaude, stopJob, type KeySource } from "./lib/api";
+import { errorText, runForeman, stopJob } from "./lib/api";
 import {
-  chatHistory,
   floorReducer,
   isWorking,
-  jobId,
+  latestCrew,
+  newForeman,
   newId,
-  newWorker,
+  newProject,
   restore,
-  runningJobs,
+  runningReply,
   totals,
-  type ChatTurn,
   type Target,
 } from "./lib/floor";
 import { folderName } from "./lib/format";
 import { burst } from "./lib/fx";
-import { addHeat, COLD, heatNow, isBoiling, promptHeat, VENT_TO, type Heat } from "./lib/heat";
+import { addHeat, COLD, HEAT_PER_ANGRY_KEY, heatNow, isBoiling, levelForHeat, promptHeat, VENT_TO, type Heat } from "./lib/heat";
 import { EVENT_POINTS, nextCombo, scorePrompt, type Bonus } from "./lib/score";
-import { clampLevel, HANDOVER_PROMPT, rageify, seededPick } from "./lib/rage";
+import { HANDOVER_PROMPT, LEVELS, rageify, SHOUTS, seededPick, withHandover } from "./lib/rage";
 import { loadFloor, loadSettings, loadStats, saveFloor, saveSettings, saveStats, type Stats } from "./lib/storage";
-import type { BossMessage, RageLevel, Settings, WorkEvent, Worker } from "./lib/types";
+import type { BossMessage, ForemanMessage, Project, Provider, RageLevel, Settings, WorkEvent } from "./lib/types";
 
 /** Streaming updates arrive many times a second; saving waits for a quiet moment. */
 const SAVE_DELAY_MS = 600;
 const SHAKE_MS = 480;
-const LEVEL_KEY = "sweatshop.level.v1";
-const AUTO_DIAL_KEY = "sweatshop.autodial.v1";
 /** How often the gauge, glow and strip follow the cooling heat. */
 const HEAT_REFRESH_MS = 200;
-/** Typing in anger warms the floor a little per key; sending is what really heats it. */
-const HEAT_PER_ANGRY_KEY = 0.5;
+/** How long the "you're livid" callout stays up after the rage level climbs. */
+const LEVEL_UP_MS = 1400;
 const SHUT_UP_HEAT = 8;
 const FIRE_HEAT = 15;
+const DISMISS_HEAT = 4;
 const BOIL_MS = 1600;
 const STEAM_PUFFS = 44;
 const POP_HOLD_MS = 1500;
@@ -48,13 +48,13 @@ const POP_HOLD_MS = 1500;
 export default function App() {
   const [floor, dispatch] = useReducer(floorReducer, undefined, () => restore(loadFloor()));
   const [settings, setSettings] = useState<Settings>(loadSettings);
-  const [keySource, setKeySource] = useState<KeySource>("none");
-  const [level, setLevel] = useState<RageLevel>(() => clampLevel(Number(localStorage.getItem(LEVEL_KEY)) || 0));
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [firing, setFiring] = useState<Worker>();
+  const [openingProject, setOpeningProject] = useState(false);
+  const [firing, setFiring] = useState<Project>();
+  /** Which order's crew the panel shows, per project, when the boss picked an older one. */
+  const [shownCrew, setShownCrew] = useState<Record<string, string>>({});
   const [shake, setShake] = useState(0);
   const [alert, setAlert] = useState<string>();
-  const [autoDial, setAutoDial] = useState(() => localStorage.getItem(AUTO_DIAL_KEY) === "1");
   const [stats, setStats] = useState<Stats>(loadStats);
   const [heat, setHeat] = useState(0);
   const [boiling, setBoiling] = useState(false);
@@ -63,18 +63,16 @@ export default function App() {
   const boilingRef = useRef(false);
   const popTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  // Async flows (a swarm, a firing) outlive one render and need the latest worker state.
+  // Async flows (an order, a firing) outlive one render and need the latest project state.
   const floorRef = useRef(floor);
   floorRef.current = floor;
-  const latest = (id: string) => floorRef.current.workers.find((w) => w.id === id);
+  const latest = (id: string) => floorRef.current.projects.find((p) => p.id === id);
 
   useEffect(() => {
     const timer = setTimeout(() => saveFloor(floor), SAVE_DELAY_MS);
     return () => clearTimeout(timer);
   }, [floor]);
   useEffect(() => saveSettings(settings), [settings]);
-  useEffect(() => localStorage.setItem(LEVEL_KEY, String(level)), [level]);
-  useEffect(() => localStorage.setItem(AUTO_DIAL_KEY, autoDial ? "1" : "0"), [autoDial]);
   useEffect(() => saveStats(stats), [stats]);
   useEffect(() => {
     const timer = setInterval(() => {
@@ -84,17 +82,32 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
   useEffect(() => {
-    keyStatus().then(setKeySource, (error: unknown) => setAlert(errorText(error)));
-  }, []);
-  useEffect(() => {
     if (!shake) return;
     const timer = setTimeout(() => setShake(0), SHAKE_MS);
     return () => clearTimeout(timer);
   }, [shake]);
 
-  const selected = floor.workers.find((w) => w.id === floor.selectedId);
-  const sum = totals(floor.workers);
+  // The rage level isn't chosen: it is wherever the heat has climbed to.
+  const level = levelForHeat(heat);
+  const [levelUp, setLevelUp] = useState<{ level: RageLevel; id: number }>();
+  const shownLevel = useRef(level);
+  useEffect(() => {
+    if (level > shownLevel.current) setLevelUp({ level, id: Date.now() });
+    shownLevel.current = level;
+  }, [level]);
+  useEffect(() => {
+    if (!levelUp) return;
+    const timer = setTimeout(() => setLevelUp(undefined), LEVEL_UP_MS);
+    return () => clearTimeout(timer);
+  }, [levelUp]);
+
+  const selected = floor.projects.find((p) => p.id === floor.selectedId);
+  const sum = totals(floor.projects);
   const readHeat = useCallback(() => heatNow(heatRef.current, Date.now()), []);
+  const crewReply = selected
+    ? (selected.messages.find((m): m is ForemanMessage => m.kind === "foreman" && m.id === shownCrew[selected.id]) ??
+      latestCrew(selected))
+    : undefined;
 
   /** Shows the bonuses one after another, then the total, and banks the points. */
   const award = useCallback((bonuses: readonly Bonus[], total: number, multiplier = 1) => {
@@ -133,35 +146,32 @@ export default function App() {
     [boil],
   );
 
-  /** Runs one job to the end and returns the text the worker wrote. */
-  const runJob = useCallback(
-    async (workerId: string, target: Target, prompt: string, history: ChatTurn[]): Promise<string> => {
-      const worker = floorRef.current.workers.find((w) => w.id === workerId);
-      if (!worker) return "";
+  /** Runs one order to the end and returns what the foreman said. */
+  const runOrder = useCallback(
+    async (projectId: string, replyId: string, prompt: string): Promise<string> => {
+      const project = floorRef.current.projects.find((p) => p.id === projectId);
+      if (!project?.foreman) return "";
+      const target: Target = { projectId, replyId };
       let text = "";
       const onEvent = (event: WorkEvent) => {
         if (event.type === "text") text += event.text;
         dispatch({ type: "event", target, event });
       };
-      const id = jobId(target.replyId, target.cardId);
       try {
-        if (worker.provider === "claude") {
-          await runClaude(
-            {
-              jobId: id,
-              folder: worker.folder ?? "",
-              prompt,
-              sessionId: worker.sessionId,
-              model: settings.claudeModel || undefined,
-              permissionMode: settings.permissionMode,
-            },
-            onEvent,
-          );
-        } else {
-          await runChat({ jobId: id, model: settings.chatModel, messages: history }, onEvent);
-        }
+        await runForeman(
+          project.provider,
+          {
+            jobId: replyId,
+            folder: project.folder,
+            prompt,
+            sessionId: project.foreman.sessionId,
+            model: (project.provider === "claude" ? settings.claudeModel : settings.codexModel) || undefined,
+            permissionMode: settings.permissionMode,
+          },
+          onEvent,
+        );
       } catch (error) {
-        // The job was refused before it streamed anything (bad input, program missing): close the reply.
+        // The order was refused before anything streamed (bad input, program missing): close the reply.
         onEvent({ type: "error", message: errorText(error) });
         onEvent({ type: "done" });
       }
@@ -171,54 +181,44 @@ export default function App() {
     [settings],
   );
 
-  const chatReady = () => {
-    if (keySource === "none" || !settings.chatModel) {
-      setAlert("ChatGPT needs an OpenAI API key and a model. Add them in Settings.");
-      setSettingsOpen(true);
-      return false;
-    }
-    return true;
-  };
-
-  const hireClaude = async () => {
+  const pickProject = async (provider: Provider) => {
+    setOpeningProject(false);
     try {
-      const folder = await openDialog({ directory: true, title: "Which project folder does this worker clock into?" });
+      const folder = await openFolder({ directory: true, title: `Which project does the ${PROVIDER_NAMES[provider]} foreman run?` });
       if (typeof folder !== "string") return;
+      const project = newProject(folder, provider);
+      dispatch({ type: "open", project });
       dispatch({
-        type: "hire",
-        worker: newWorker("claude", { folder }),
-        notice: `Clocked in at ${folderName(folder)}.`,
+        type: "notice",
+        projectId: project.id,
+        text: `Foreman ${project.foreman?.badge} clocks in at ${folderName(folder)}.`,
       });
     } catch (error) {
       setAlert(errorText(error));
     }
   };
 
-  const hireChat = () => {
-    if (!chatReady()) return;
-    dispatch({ type: "hire", worker: newWorker("chatgpt"), notice: `Clocked in on ${settings.chatModel}.` });
+  const assign = (project: Project, boss: BossMessage) => {
+    const replyId = newId("r");
+    dispatch({ type: "assign", projectId: project.id, boss, replyId });
+    // A new order's crew takes over the panel.
+    setShownCrew(({ [project.id]: _, ...rest }) => rest);
+    return replyId;
   };
 
-  const send = (worker: Worker, orders: Orders) => {
-    if (worker.fired || isWorking(worker)) return;
-    if (worker.provider === "chatgpt" && !chatReady()) return;
-    const sent = rageify(
-      orders.text,
-      level,
-      { provider: worker.provider, swarm: orders.swarm, megaCook: orders.megaCook },
-      seededPick(orders.seed),
-    );
+  const send = (project: Project, orders: Orders) => {
+    const foreman = project.foreman;
+    if (!foreman || isWorking(project)) return;
+    // Read the heat now, not from the last render, so the order goes out at the level just reached.
+    const level = levelForHeat(heatNow(heatRef.current, Date.now()));
+    const sent = rageify(orders.text, level, { swarm: orders.swarm, megaCook: orders.megaCook }, seededPick(orders.seed));
     let prompt = sent;
-    if (worker.provider === "claude" && worker.handoverPending && worker.handover) {
-      prompt = `Handover note from the worker you replaced:\n\n${worker.handover}\n\n---\n\n${sent}`;
-      dispatch({ type: "handoverSent", workerId: worker.id });
+    if (foreman.handoverPending && foreman.handover) {
+      prompt = withHandover(foreman.handover, sent);
+      dispatch({ type: "handoverSent", projectId: project.id });
     }
-    const boss: BossMessage = { kind: "boss", id: newId("b"), original: orders.text, sent, level };
-    const history: ChatTurn[] = [...chatHistory(worker), { role: "user", content: sent }];
-    const replyId = newId("r");
-    const cards = worker.provider === "chatgpt" ? orders.swarm : undefined;
-    dispatch({ type: "assign", workerId: worker.id, boss, replyId, cards });
-    if (level >= 2) setShake(level);
+    const replyId = assign(project, { kind: "boss", id: newId("b"), original: orders.text, sent, level });
+    if (level >= 1) setShake(level);
     const combo = nextCombo(stats.combo, stats.lastReplyAt, Date.now());
     const points = scorePrompt({
       level,
@@ -231,76 +231,70 @@ export default function App() {
     });
     setStats((s) => ({ ...s, combo, bestCombo: Math.max(s.bestCombo, combo) }));
     award(points.bonuses, points.total, points.multiplier);
-    heatUp(promptHeat(level, orders.anger, orders.swarm));
-    if (cards) {
-      for (let i = 0; i < cards; i++) {
-        void runJob(worker.id, { workerId: worker.id, replyId, cardId: String(i) }, prompt, history);
-      }
-    } else {
-      void runJob(worker.id, { workerId: worker.id, replyId }, prompt, history);
+    heatUp(promptHeat(orders.anger, orders.swarm, orders.megaCook));
+    void runOrder(project.id, replyId, prompt);
+  };
+
+  const stopFloor = async (project: Project) => {
+    const running = runningReply(project);
+    if (!running) return;
+    try {
+      await stopJob(running.id);
+    } catch (error) {
+      setAlert(`Couldn't stop the foreman: ${errorText(error)}`);
     }
   };
 
-  const stopAll = async (worker: Worker) => {
-    const results = await Promise.allSettled(runningJobs(worker).map(stopJob));
-    const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
-    if (failed) setAlert(`Couldn't stop a job: ${errorText(failed.reason)}`);
-  };
-
-  const shutUp = async (worker: Worker) => {
-    await stopAll(worker);
+  const shutUp = async (project: Project) => {
+    await stopFloor(project);
     award([EVENT_POINTS.shutUp], EVENT_POINTS.shutUp.points);
     heatUp(SHUT_UP_HEAT);
     dispatch({
       type: "notice",
-      workerId: worker.id,
-      text: level >= 2 ? "DON'T TALK WHILE I'M TALKING." : "Asked to stop.",
+      projectId: project.id,
+      text: level >= 2 ? "EVERYBODY STOP. NOBODY TALKS WHILE I'M TALKING." : "Asked the floor to stop.",
     });
   };
 
-  const fire = async (worker: Worker, replace: boolean) => {
+  const fire = async (project: Project, replace: boolean) => {
     setFiring(undefined);
-    await stopAll(worker);
+    await stopFloor(project);
     let handover = "";
-    const current = latest(worker.id) ?? worker;
-    if (replace && current.messages.some((m) => m.kind === "boss")) {
-      const replyId = newId("r");
-      const boss: BossMessage = { kind: "boss", id: newId("b"), original: HANDOVER_PROMPT, sent: HANDOVER_PROMPT, level: 0 };
-      dispatch({ type: "assign", workerId: worker.id, boss, replyId });
-      const history: ChatTurn[] = [...chatHistory(current), { role: "user", content: HANDOVER_PROMPT }];
-      handover = (await runJob(worker.id, { workerId: worker.id, replyId }, HANDOVER_PROMPT, history)).trim();
+    const current = latest(project.id) ?? project;
+    const worked = current.messages.some((m) => m.kind === "foreman" && m.foremanBadge === current.foreman?.badge);
+    if (replace && worked) {
+      const replyId = assign(current, { kind: "boss", id: newId("b"), original: HANDOVER_PROMPT, sent: HANDOVER_PROMPT, level: 0 });
+      handover = (await runOrder(project.id, replyId, HANDOVER_PROMPT)).trim();
     }
-    dispatch({ type: "fire", workerId: worker.id });
+    dispatch({ type: "fire", projectId: project.id, replacement: replace ? newForeman(handover || undefined) : undefined });
     award([EVENT_POINTS.fire], EVENT_POINTS.fire.points);
     heatUp(FIRE_HEAT);
-    dispatch({ type: "notice", workerId: worker.id, text: `PINK SLIP: Worker ${worker.badge} has been let go.` });
-    if (replace) {
-      dispatch({
-        type: "hire",
-        worker: newWorker(worker.provider, { folder: worker.folder, handover: handover || undefined }),
-        notice: `Hired to replace Worker ${worker.badge}.${handover ? " Handover note received." : ""}`,
-      });
-    }
   };
 
-  const onKeySource = useCallback((source: KeySource) => setKeySource(source), []);
+  const crewTarget = (project: Project): Target | undefined =>
+    crewReply ? { projectId: project.id, replyId: crewReply.id } : undefined;
 
   return (
     <div className={`app level-${level}${shake ? ` shake-${shake}` : ""}${boiling ? " boiling" : ""}`}>
       <Sidebar
-        workers={floor.workers}
+        projects={floor.projects}
         selectedId={floor.selectedId}
         tokens={sum.tokens}
         costUsd={sum.costUsd}
         score={stats.score}
         combo={stats.combo}
         heat={heat}
-        onSelect={(workerId) => dispatch({ type: "select", workerId })}
-        onHireClaude={hireClaude}
-        onHireChat={hireChat}
+        onSelect={(projectId) => dispatch({ type: "select", projectId })}
+        onOpen={() => setOpeningProject(true)}
         onSettings={() => setSettingsOpen(true)}
       />
+      <span className="ragebar" aria-hidden />
       <main className="main" style={{ "--heat": heat / 100 } as CSSProperties}>
+        {levelUp && (
+          <div key={levelUp.id} className={`levelup level-${levelUp.level}`} role="status">
+            {LEVELS[levelUp.level]?.arrive}
+          </div>
+        )}
         <Furnace heat={readHeat} />
         <ScorePops pops={pops} />
         {boiling && (
@@ -319,92 +313,100 @@ export default function App() {
         {selected ? (
           <>
             <header className="head">
-              <Avatar provider={selected.provider} fired={selected.fired} size={36} />
+              <Avatar provider={selected.provider} fired={!selected.foreman} size={36} />
               <div className="head-text">
-                <h1>
-                  Worker {selected.badge}
-                  {selected.fired && <span className="pill red">Fired</span>}
-                </h1>
+                <h1>{folderName(selected.folder)}</h1>
                 <p title={selected.folder}>
-                  {selected.provider === "claude"
-                    ? `Claude Code in ${selected.folder ?? "?"}`
-                    : `ChatGPT${settings.chatModel ? ` on ${settings.chatModel}` : ""}`}
+                  {selected.foreman ? `Foreman ${selected.foreman.badge}` : "No foreman"} · {PROVIDER_NAMES[selected.provider]} ·{" "}
+                  {selected.folder}
                 </p>
               </div>
-              {!selected.fired && (
-                <div className="head-actions">
-                  <button
-                    type="button"
-                    className={`ghost${selected.employeeOfTheMonth ? " gold" : ""}`}
-                    onClick={() => dispatch({ type: "toggleEmployeeOfTheMonth", workerId: selected.id })}
-                    aria-pressed={selected.employeeOfTheMonth}
-                  >
-                    ★ Employee of the month
-                  </button>
+              <div className="head-actions">
+                {selected.foreman && (
                   <button type="button" className="fire" onClick={() => setFiring(selected)}>
-                    Fire
+                    Fire foreman
                   </button>
-                </div>
-              )}
+                )}
+                {!isWorking(selected) && (
+                  <button type="button" className="ghost" onClick={() => dispatch({ type: "close", projectId: selected.id })}>
+                    Close floor
+                  </button>
+                )}
+              </div>
             </header>
+            {level >= 2 && (
+              <div className={`ticker level-${level}`} aria-hidden>
+                <div className="ticker-track">
+                  {[0, 1].map((copy) => (
+                    <span key={copy}>
+                      {SHOUTS.map((line) => (
+                        <span key={line}>{line}</span>
+                      ))}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
             <Messages
-              worker={selected}
-              onPromote={(replyId, cardId) => {
-                dispatch({ type: "promote", workerId: selected.id, replyId, cardId });
-                award([EVENT_POINTS.promote], EVENT_POINTS.promote.points);
-              }}
+              project={selected}
+              shownCrew={crewReply?.id}
+              onShowCrew={(replyId) => setShownCrew((s) => ({ ...s, [selected.id]: replyId }))}
             />
-            {selected.fired ? (
-              <p className="cleared">Worker {selected.badge} has cleared their desk.</p>
-            ) : (
+            {selected.foreman ? (
               <Composer
-                key={selected.id}
-                provider={selected.provider}
+                key={`${selected.id}:${selected.foreman.badge}`}
                 level={level}
-                onLevel={setLevel}
-                autoDial={autoDial}
-                onAutoDial={setAutoDial}
                 heat={heat}
                 onAngryKey={(anger) => heatUp(anger * HEAT_PER_ANGRY_KEY)}
                 working={isWorking(selected)}
                 onSend={(orders) => send(selected, orders)}
                 onShutUp={() => void shutUp(selected)}
               />
+            ) : (
+              <div className="no-foreman">
+                <p>Nobody's running this floor.</p>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => dispatch({ type: "hireForeman", projectId: selected.id, foreman: newForeman() })}
+                >
+                  Hire a new foreman
+                </button>
+              </div>
             )}
           </>
         ) : (
           <div className="empty">
             <Megaphone />
-            <h1>Nobody's on the clock.</h1>
-            <p>Hire a worker, then tell them what to do. Turn the dial up if they need motivating.</p>
-            <div className="hire-cards">
-              <button type="button" className="hire-card claude" onClick={hireClaude}>
-                <Avatar provider="claude" size={40} />
-                <span>
-                  <b>Hire Claude Code</b>
-                  <small>Clocks into a project folder and builds things.</small>
-                </span>
-              </button>
-              <button type="button" className="hire-card chatgpt" onClick={hireChat}>
-                <Avatar provider="chatgpt" size={40} />
-                <span>
-                  <b>Hire ChatGPT</b>
-                  <small>Answers on the chat desk through the OpenAI API.</small>
-                </span>
-              </button>
-            </div>
+            <h1>The floor is empty.</h1>
+            <p>Open a project and pick a foreman. You yell at the foreman; the foreman hires the crew.</p>
+            <ForemanChoices onPick={(provider) => void pickProject(provider)} />
           </div>
         )}
       </main>
-      <SettingsDialog
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        settings={settings}
-        onChange={setSettings}
-        keySource={keySource}
-        onKeySource={onKeySource}
-      />
-      <FireDialog worker={firing} onClose={() => setFiring(undefined)} onFire={(w, replace) => void fire(w, replace)} />
+      {selected && (
+        <CrewPanel
+          project={selected}
+          reply={crewReply}
+          onDismiss={(employeeId) => {
+            const target = crewTarget(selected);
+            if (!target) return;
+            dispatch({ type: "dismiss", target, employeeId });
+            award([EVENT_POINTS.dismiss], EVENT_POINTS.dismiss.points);
+            heatUp(DISMISS_HEAT);
+          }}
+          onPromote={(employeeId) => {
+            const target = crewTarget(selected);
+            if (!target) return;
+            const wasPromoted = crewReply?.crew.find((e) => e.id === employeeId)?.promoted;
+            dispatch({ type: "promote", target, employeeId });
+            if (!wasPromoted) award([EVENT_POINTS.promote], EVENT_POINTS.promote.points);
+          }}
+        />
+      )}
+      <OpenDialog open={openingProject} onClose={() => setOpeningProject(false)} onPick={(p) => void pickProject(p)} />
+      <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} settings={settings} onChange={setSettings} />
+      <FireDialog project={firing} onClose={() => setFiring(undefined)} onFire={(p, replace) => void fire(p, replace)} />
     </div>
   );
 }

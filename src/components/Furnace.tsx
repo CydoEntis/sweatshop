@@ -3,8 +3,9 @@ import { onBurst, prefersReducedMotion, type Burst } from "../lib/fx";
 
 /** Keeps the effect cheap on slower web views (Linux's especially): never more than this many at once. */
 const MAX_PARTICLES = 280;
-const EMBERS_FROM = 30;
-const FLAMES_FROM = 70;
+/** Embers start at Livid, flames at Unhinged (see LEVEL_FROM in heat.ts). */
+const EMBERS_FROM = 50;
+const FLAMES_FROM = 80;
 const IDLE_CHECK_MS = 250;
 
 type Kind = "ember" | "flame" | "spark" | "steam";

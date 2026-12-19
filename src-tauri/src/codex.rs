@@ -1,0 +1,586 @@
+//! Runs the user's own `codex` program as the foreman for one order, through its app server,
+//! which (unlike `codex exec`) reports every helper agent the foreman hires and what each does.
+
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use std::process::Stdio;
+use std::time::Duration;
+
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tauri::State;
+use tauri::ipc::Channel;
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, Lines};
+use tokio::process::{ChildStdin, ChildStdout};
+
+use crate::claude::check_folder;
+use crate::events::{CrewOutcome, Finish, PermissionMode, WorkEvent, finish, send, shorten};
+use crate::jobs::Jobs;
+use crate::{programs, validate};
+
+const STDERR_TAIL_CHARS: usize = 600;
+const INSTALL_HINT: &str =
+    "Install Codex (npm install -g @openai/codex) and run `codex login` once in a terminal.";
+/// How long a stopped foreman gets to wind down before its process is killed.
+const STOP_GRACE: Duration = Duration::from_secs(4);
+
+fn sandbox(mode: PermissionMode) -> &'static str {
+    match mode {
+        PermissionMode::AcceptEdits => "workspace-write",
+        PermissionMode::Plan => "read-only",
+        PermissionMode::BypassPermissions => "danger-full-access",
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodexRun {
+    job_id: String,
+    folder: String,
+    prompt: String,
+    /// The foreman's Codex thread, after its first order.
+    thread_id: Option<String>,
+    model: Option<String>,
+    permission_mode: PermissionMode,
+}
+
+#[tauri::command]
+pub async fn codex_run(
+    jobs: State<'_, Jobs>,
+    run: CodexRun,
+    on_event: Channel<WorkEvent>,
+) -> Result<(), String> {
+    validate::job_id(&run.job_id)?;
+    validate::prompt(&run.prompt)?;
+    if let Some(id) = &run.thread_id {
+        validate::session_id(id)?;
+    }
+    if let Some(model) = &run.model {
+        validate::model(model)?;
+    }
+    let folder = check_folder(&run.folder)?;
+    let mut cancel = jobs.register(&run.job_id)?;
+    let outcome = drive(&folder, &run, &on_event, &mut cancel).await;
+    jobs.finish(&run.job_id);
+    finish(&on_event, outcome)
+}
+
+/// JSON-RPC over the app server's stdin and stdout, one message per line.
+struct Rpc {
+    stdin: ChildStdin,
+    lines: Lines<BufReader<ChildStdout>>,
+    next_id: u64,
+}
+
+impl Rpc {
+    async fn write(&mut self, message: Value) -> Result<(), String> {
+        let mut line = message.to_string();
+        line.push('\n');
+        self.stdin
+            .write_all(line.as_bytes())
+            .await
+            .map_err(|e| format!("couldn't talk to codex: {e}"))
+    }
+
+    async fn read(&mut self) -> Result<Value, String> {
+        loop {
+            let line = self
+                .lines
+                .next_line()
+                .await
+                .map_err(|e| format!("couldn't read codex's output: {e}"))?
+                .ok_or("codex stopped unexpectedly")?;
+            // The app server speaks one JSON message per line; a blank line carries nothing.
+            if let Ok(message) = serde_json::from_str::<Value>(&line) {
+                return Ok(message);
+            }
+        }
+    }
+
+    fn request_message(&mut self, method: &str, params: Value) -> (u64, Value) {
+        let id = self.next_id;
+        self.next_id += 1;
+        (
+            id,
+            json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }),
+        )
+    }
+}
+
+/// Where everything the app server says, other than answers to requests, ends up.
+struct Listener<'a> {
+    crew: Translator,
+    on_event: &'a Channel<WorkEvent>,
+}
+
+impl Listener<'_> {
+    /// Forwards a notification to the window, or returns the reply a server request needs.
+    fn hear(&mut self, message: Value) -> Result<Option<Value>, String> {
+        if message.get("id").is_some() && message.get("method").is_some() {
+            return Ok(Some(decline(&message)));
+        }
+        if let Some(method) = message.get("method").and_then(Value::as_str) {
+            for event in self.crew.handle(method, &message["params"]) {
+                send(self.on_event, event)?;
+            }
+        }
+        Ok(None)
+    }
+}
+
+/// Sends a request and waits for its answer; everything else that arrives meanwhile goes
+/// to the listener.
+async fn call(
+    rpc: &mut Rpc,
+    method: &str,
+    params: Value,
+    other: &mut Listener<'_>,
+) -> Result<Value, String> {
+    let (id, message) = rpc.request_message(method, params);
+    rpc.write(message).await?;
+    loop {
+        let message = rpc.read().await?;
+        if message.get("method").is_none() && message.get("id").and_then(Value::as_u64) == Some(id)
+        {
+            if let Some(error) = message.get("error") {
+                let detail = error["message"].as_str().unwrap_or("unknown error");
+                return Err(format!("codex refused {method}: {detail}"));
+            }
+            return Ok(message["result"].clone());
+        }
+        if let Some(reply) = other.hear(message)? {
+            rpc.write(reply).await?;
+        }
+    }
+}
+
+/// The app server asks before risky actions; the foreman runs with approvals off, so any
+/// request that still arrives is declined rather than left hanging.
+fn decline(request: &Value) -> Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": request["id"],
+        "error": { "code": -32601, "message": "Sweatshop doesn't answer this request" },
+    })
+}
+
+async fn drive(
+    folder: &Path,
+    run: &CodexRun,
+    on_event: &Channel<WorkEvent>,
+    cancel: &mut tokio::sync::oneshot::Receiver<()>,
+) -> Result<Finish, String> {
+    let program =
+        programs::find("codex").ok_or_else(|| programs::not_found("codex", INSTALL_HINT))?;
+    let mut child = programs::command(&program)
+        .current_dir(folder)
+        .arg("app-server")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| format!("couldn't start Codex ({}): {e}", program.display()))?;
+
+    let mut stderr = child.stderr.take().ok_or("codex has no stderr")?;
+    let stderr_task = tokio::spawn(async move {
+        let mut buf = String::new();
+        // Only the tail is shown; a read error leaves whatever was read so far.
+        let _ = stderr.read_to_string(&mut buf).await;
+        buf
+    });
+    let mut rpc = Rpc {
+        stdin: child.stdin.take().ok_or("codex has no stdin")?,
+        lines: BufReader::new(child.stdout.take().ok_or("codex has no stdout")?).lines(),
+        next_id: 1,
+    };
+
+    let mut listener = Listener {
+        crew: Translator::default(),
+        on_event,
+    };
+
+    let outcome = async {
+        let client = json!({ "name": "sweatshop", "title": "Sweatshop", "version": env!("CARGO_PKG_VERSION") });
+        call(&mut rpc, "initialize", json!({ "clientInfo": client, "capabilities": null }), &mut listener).await?;
+        rpc.write(json!({ "jsonrpc": "2.0", "method": "initialized" })).await?;
+
+        let mut settings = json!({
+            "cwd": folder.to_string_lossy(),
+            "approvalPolicy": "never",
+            "sandbox": sandbox(run.permission_mode),
+        });
+        if let Some(model) = &run.model {
+            settings["model"] = json!(model);
+        }
+        let started = match &run.thread_id {
+            Some(id) => {
+                settings["threadId"] = json!(id);
+                call(&mut rpc, "thread/resume", settings, &mut listener).await?
+            }
+            None => call(&mut rpc, "thread/start", settings, &mut listener).await?,
+        };
+        let thread = started["thread"]["id"].as_str().ok_or("codex didn't say which thread it opened")?.to_owned();
+        send(on_event, WorkEvent::Session { id: thread.clone() })?;
+        listener.crew.main = Some(thread.clone());
+
+        let input = json!([{ "type": "text", "text": run.prompt, "text_elements": [] }]);
+        let turn = call(&mut rpc, "turn/start", json!({ "threadId": thread, "input": input }), &mut listener).await?;
+        let turn_id = turn["turn"]["id"].as_str().unwrap_or_default().to_owned();
+
+        loop {
+            if let Some(ended) = listener.crew.ended.take() {
+                return ended.map(|()| Finish::Done);
+            }
+            tokio::select! {
+                _ = &mut *cancel => {
+                    let (_, stop) = rpc.request_message("turn/interrupt", json!({ "threadId": thread, "turnId": turn_id }));
+                    rpc.write(stop).await?;
+                    // Give the crew a moment to put their tools down, then stop the server either way.
+                    let _ = tokio::time::timeout(STOP_GRACE, async {
+                        while let Ok(message) = rpc.read().await {
+                            if listener.hear(message).is_err() || listener.crew.ended.is_some() {
+                                break;
+                            }
+                        }
+                    })
+                    .await;
+                    return Ok(Finish::Cancelled);
+                }
+                message = rpc.read() => {
+                    if let Some(reply) = listener.hear(message?)? {
+                        rpc.write(reply).await?;
+                    }
+                }
+            }
+        }
+    }
+    .await;
+
+    // The app server keeps running after a turn; this run is over, so it goes.
+    let _ = child.kill().await;
+    let stderr_text = stderr_task.await.unwrap_or_default();
+    outcome.map_err(|e| {
+        let tail = programs::tail(stderr_text.trim(), STDERR_TAIL_CHARS);
+        if tail.is_empty() {
+            e
+        } else {
+            format!("{e}\n{tail}")
+        }
+    })
+}
+
+/// Turns the app server's notifications into window events: the foreman's words and work,
+/// and each helper it hires, what they do and how they finish.
+#[derive(Default)]
+pub struct Translator {
+    main: Option<String>,
+    crew: HashSet<String>,
+    finished: HashSet<String>,
+    last_words: HashMap<String, String>,
+    ended: Option<Result<(), String>>,
+}
+
+/// "read_note" or "/team/read_note" becomes "Read note".
+fn task_name(path: &str) -> String {
+    let last = path
+        .rsplit('/')
+        .find(|s| !s.is_empty())
+        .unwrap_or("Helping out");
+    let words = last.replace(['_', '-'], " ");
+    let mut chars = words.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => "Helping out".into(),
+    }
+}
+
+/// Codex runs every command through a shell (`/usr/bin/bash -lc '…'`, `powershell.exe -Command …`);
+/// the work log shows only the command itself.
+fn unwrap_shell(command: &str) -> &str {
+    const WRAPPERS: [&str; 4] = [" -lc ", " -c ", " -Command ", " /c "];
+    let Some((shell, inner)) = WRAPPERS.iter().find_map(|w| command.split_once(w)) else {
+        return command;
+    };
+    if shell.contains(' ') {
+        return command;
+    }
+    let inner = inner.trim();
+    inner
+        .strip_prefix('\'')
+        .and_then(|s| s.strip_suffix('\''))
+        .or_else(|| inner.strip_prefix('"').and_then(|s| s.strip_suffix('"')))
+        .unwrap_or(inner)
+}
+
+/// What a command, an edit or a tool call amounts to, as a work log line.
+fn describe(item: &Value) -> Option<String> {
+    match item["type"].as_str()? {
+        "commandExecution" => Some(format!(
+            "Command · {}",
+            shorten(unwrap_shell(item["command"].as_str().unwrap_or_default()))
+        )),
+        "fileChange" => {
+            let paths: Vec<&str> = item["changes"]
+                .as_array()?
+                .iter()
+                .filter_map(|c| c["path"].as_str())
+                .collect();
+            Some(format!("Edit · {}", shorten(&paths.join(", "))))
+        }
+        "mcpToolCall" => Some(format!(
+            "{} · {}",
+            item["tool"].as_str().unwrap_or("tool"),
+            item["server"].as_str().unwrap_or("")
+        )),
+        "webSearch" => Some(format!(
+            "Search · {}",
+            shorten(item["query"].as_str().unwrap_or_default())
+        )),
+        _ => None,
+    }
+}
+
+impl Translator {
+    fn crew_done(&mut self, id: &str, outcome: CrewOutcome) -> Option<WorkEvent> {
+        if !self.crew.contains(id) || !self.finished.insert(id.to_owned()) {
+            return None;
+        }
+        Some(WorkEvent::CrewDone {
+            id: id.to_owned(),
+            outcome,
+            summary: self.last_words.remove(id),
+        })
+    }
+
+    pub fn handle(&mut self, method: &str, params: &Value) -> Vec<WorkEvent> {
+        let thread = params["threadId"].as_str().unwrap_or_default();
+        let is_main = self.main.as_deref() == Some(thread);
+        let is_crew = self.crew.contains(thread);
+        let item = &params["item"];
+        let mut events = Vec::new();
+        match method {
+            "item/agentMessage/delta" if is_main => {
+                if let Some(delta) = params["delta"].as_str() {
+                    events.push(WorkEvent::Text {
+                        text: delta.to_owned(),
+                    });
+                }
+            }
+            "item/started" | "item/completed" if is_main && item["type"] == "subAgentActivity" => {
+                let id = item["agentThreadId"].as_str().unwrap_or_default();
+                match item["kind"].as_str() {
+                    Some("started") if !id.is_empty() && self.crew.insert(id.to_owned()) => {
+                        events.push(WorkEvent::Hire {
+                            id: id.to_owned(),
+                            task: task_name(item["agentPath"].as_str().unwrap_or_default()),
+                        });
+                    }
+                    Some("completed") => events.extend(self.crew_done(id, CrewOutcome::Done)),
+                    Some("interrupted") => events.extend(self.crew_done(id, CrewOutcome::Stopped)),
+                    _ => {}
+                }
+            }
+            "item/started" if is_main => {
+                if item["type"] == "agentMessage" {
+                    events.push(WorkEvent::Paragraph);
+                } else if let Some(detail) = describe(item) {
+                    let name = detail.split(" · ").next().unwrap_or("Tool").to_owned();
+                    events.push(WorkEvent::Tool { name, detail });
+                }
+            }
+            "item/started" if is_crew => {
+                if let Some(detail) = describe(item) {
+                    events.push(WorkEvent::CrewAction {
+                        id: thread.to_owned(),
+                        detail,
+                    });
+                }
+            }
+            "item/completed" if is_crew && item["type"] == "agentMessage" => {
+                if let Some(text) = item["text"].as_str().filter(|t| !t.trim().is_empty()) {
+                    self.last_words.insert(thread.to_owned(), text.to_owned());
+                }
+            }
+            "turn/completed" if is_crew => {
+                let outcome = match params["turn"]["status"].as_str() {
+                    Some("failed") => CrewOutcome::Failed,
+                    Some("interrupted") => CrewOutcome::Stopped,
+                    _ => CrewOutcome::Done,
+                };
+                events.extend(self.crew_done(thread, outcome));
+            }
+            "turn/completed" if is_main => {
+                let turn = &params["turn"];
+                self.ended = Some(match turn["status"].as_str() {
+                    Some("failed") => Err(turn["error"]["message"]
+                        .as_str()
+                        .unwrap_or("Codex couldn't finish the order")
+                        .to_owned()),
+                    _ => Ok(()),
+                });
+                // Anyone still on the clock when the foreman finishes has been sent home.
+                let open: Vec<String> = self.crew.difference(&self.finished).cloned().collect();
+                for id in open {
+                    events.extend(self.crew_done(&id, CrewOutcome::Stopped));
+                }
+            }
+            "thread/tokenUsage/updated" => {
+                if let Some(tokens) = params["tokenUsage"]["last"]["totalTokens"].as_u64() {
+                    events.push(WorkEvent::Usage {
+                        tokens,
+                        cost_usd: None,
+                    });
+                }
+            }
+            "error" if is_main && params["willRetry"] != true => {
+                let message = params["error"]["message"]
+                    .as_str()
+                    .unwrap_or("Codex reported an error");
+                events.push(WorkEvent::Error {
+                    message: message.to_owned(),
+                });
+            }
+            _ => {}
+        }
+        events
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MAIN: &str = "main-thread";
+    const HELPER: &str = "helper-thread";
+
+    fn foreman() -> Translator {
+        Translator {
+            main: Some(MAIN.into()),
+            ..Translator::default()
+        }
+    }
+
+    fn hire(t: &mut Translator) -> Vec<WorkEvent> {
+        let item = json!({ "type": "subAgentActivity", "id": "call_1", "kind": "started", "agentThreadId": HELPER, "agentPath": "/root/read_note" });
+        t.handle("item/started", &json!({ "threadId": MAIN, "item": item }))
+    }
+
+    #[test]
+    fn a_started_helper_is_hired_once() {
+        let mut t = foreman();
+        assert_eq!(
+            hire(&mut t),
+            vec![WorkEvent::Hire {
+                id: HELPER.into(),
+                task: "Read note".into()
+            }]
+        );
+        assert!(hire(&mut t).is_empty());
+    }
+
+    #[test]
+    fn only_the_foremans_words_reach_the_reply() {
+        let mut t = foreman();
+        hire(&mut t);
+        let main = t.handle(
+            "item/agentMessage/delta",
+            &json!({ "threadId": MAIN, "delta": "hi" }),
+        );
+        assert_eq!(main, vec![WorkEvent::Text { text: "hi".into() }]);
+        assert!(
+            t.handle(
+                "item/agentMessage/delta",
+                &json!({ "threadId": HELPER, "delta": "x" })
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_helpers_command_goes_on_their_card() {
+        let mut t = foreman();
+        hire(&mut t);
+        let item =
+            json!({ "type": "commandExecution", "command": "/usr/bin/bash -lc 'cat note.txt'" });
+        assert_eq!(
+            t.handle("item/started", &json!({ "threadId": HELPER, "item": item })),
+            vec![WorkEvent::CrewAction {
+                id: HELPER.into(),
+                detail: "Command · cat note.txt".into()
+            }]
+        );
+    }
+
+    #[test]
+    fn a_helper_finishes_with_its_last_words() {
+        let mut t = foreman();
+        hire(&mut t);
+        let said = json!({ "type": "agentMessage", "text": "It says hello" });
+        t.handle(
+            "item/completed",
+            &json!({ "threadId": HELPER, "item": said }),
+        );
+        let done = t.handle(
+            "turn/completed",
+            &json!({ "threadId": HELPER, "turn": { "status": "completed" } }),
+        );
+        assert_eq!(
+            done,
+            vec![WorkEvent::CrewDone {
+                id: HELPER.into(),
+                outcome: CrewOutcome::Done,
+                summary: Some("It says hello".into())
+            }]
+        );
+        assert!(
+            t.handle(
+                "turn/completed",
+                &json!({ "threadId": HELPER, "turn": { "status": "completed" } })
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn the_foreman_finishing_sends_the_rest_home() {
+        let mut t = foreman();
+        hire(&mut t);
+        let events = t.handle(
+            "turn/completed",
+            &json!({ "threadId": MAIN, "turn": { "status": "interrupted" } }),
+        );
+        assert_eq!(
+            events,
+            vec![WorkEvent::CrewDone {
+                id: HELPER.into(),
+                outcome: CrewOutcome::Stopped,
+                summary: None
+            }]
+        );
+        assert_eq!(t.ended, Some(Ok(())));
+    }
+
+    #[test]
+    fn a_failed_turn_ends_with_its_reason() {
+        let mut t = foreman();
+        t.handle("turn/completed", &json!({ "threadId": MAIN, "turn": { "status": "failed", "error": { "message": "quota" } } }));
+        assert_eq!(t.ended, Some(Err("quota".into())));
+    }
+
+    #[test]
+    fn shell_wrappers_are_dropped_from_commands() {
+        assert_eq!(
+            unwrap_shell("powershell.exe -Command \"Get-Content a.txt\""),
+            "Get-Content a.txt"
+        );
+        assert_eq!(unwrap_shell("git status -c x"), "git status -c x");
+        assert_eq!(unwrap_shell("ls"), "ls");
+    }
+
+    #[test]
+    fn task_names_read_like_a_job() {
+        assert_eq!(task_name("/root/fix_the-tests"), "Fix the tests");
+        assert_eq!(task_name(""), "Helping out");
+    }
+}

@@ -1,9 +1,12 @@
 import type { Provider } from "../lib/types";
 
-/** A hard hat in the provider's colour: every worker's face on the floor. */
-export function Avatar({ provider, fired = false, size = 32 }: { provider: Provider; fired?: boolean; size?: number }) {
+type AvatarProps = { provider: Provider; fired?: boolean; crew?: boolean; size?: number };
+
+/** A hard hat in the provider's colour; the crew wear a lighter one than the foreman. */
+export function Avatar({ provider, fired = false, crew = false, size = 32 }: AvatarProps) {
+  const classes = ["avatar", provider, fired && "fired", crew && "hand"].filter(Boolean).join(" ");
   return (
-    <span className={`avatar ${provider}${fired ? " fired" : ""}`} style={{ width: size, height: size }} aria-hidden>
+    <span className={classes} style={{ width: size, height: size }} aria-hidden>
       <svg viewBox="0 0 32 32" width={size * 0.7} height={size * 0.7}>
         <path d="M5.5 21.5C5.5 14 10 8.5 16 8.5S26.5 14 26.5 21.5z" fill="currentColor" />
         <path d="M13.5 8.9h5v12.6h-5z" fill="rgb(0 0 0 / 0.16)" />

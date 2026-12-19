@@ -1,230 +1,234 @@
-import type {
-  BossMessage,
-  Message,
-  Provider,
-  Reply,
-  SwarmCard,
-  Worker,
-  WorkEvent,
-} from "./types";
+import type { BossMessage, Employee, Foreman, ForemanMessage, Message, Project, Provider, WorkEvent } from "./types";
 
 /** Livid and above count towards the SOS easter egg. */
 const RAGE_COUNTS_FROM = 2;
-/** After this many shouted prompts a worker starts tapping SOS on the desk. */
+/** After this many shouted orders a foreman starts tapping SOS on the desk. */
 export const SOS_AFTER = 10;
 const MAX_MESSAGES_KEPT = 300;
+/** A crew member's work log keeps only its latest lines. */
+const MAX_ACTIONS_KEPT = 200;
 
-export type FloorState = { workers: Worker[]; selectedId?: string };
+export type FloorState = { projects: Project[]; selectedId?: string };
 
-export type Target = { workerId: string; replyId: string; cardId?: string };
+export type Target = { projectId: string; replyId: string };
 
 export type FloorAction =
-  | { type: "hire"; worker: Worker; notice?: string }
-  | { type: "select"; workerId: string }
-  | { type: "assign"; workerId: string; boss: BossMessage; replyId: string; cards?: number }
+  | { type: "open"; project: Project }
+  | { type: "select"; projectId: string }
+  | { type: "assign"; projectId: string; boss: BossMessage; replyId: string }
   | { type: "event"; target: Target; event: WorkEvent }
-  | { type: "notice"; workerId: string; text: string }
-  | { type: "fire"; workerId: string }
-  | { type: "promote"; workerId: string; replyId: string; cardId: string }
-  | { type: "toggleEmployeeOfTheMonth"; workerId: string }
-  | { type: "handoverSent"; workerId: string };
+  | { type: "notice"; projectId: string; text: string }
+  | { type: "fire"; projectId: string; replacement?: Foreman }
+  | { type: "hireForeman"; projectId: string; foreman: Foreman }
+  | { type: "handoverSent"; projectId: string }
+  | { type: "dismiss"; target: Target; employeeId: string }
+  | { type: "promote"; target: Target; employeeId: string }
+  | { type: "close"; projectId: string };
 
 let counter = 0;
 export const newId = (prefix: string) =>
   `${prefix}-${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-const emptyReply = (): Reply => ({ text: "", tools: [], done: false });
+export const newBadge = () => String(1000 + Math.floor(Math.random() * 9000));
 
-export function newWorker(provider: Provider, options: { folder?: string; handover?: string } = {}): Worker {
+export const newForeman = (handover?: string): Foreman => ({
+  badge: newBadge(),
+  handover,
+  handoverPending: Boolean(handover),
+  ragePrompts: 0,
+});
+
+export function newProject(folder: string, provider: Provider): Project {
   return {
-    id: newId("w"),
-    badge: String(1000 + Math.floor(Math.random() * 9000)),
+    id: newId("p"),
+    folder,
     provider,
-    folder: options.folder,
-    handover: options.handover,
-    handoverPending: provider === "claude" && Boolean(options.handover),
-    fired: false,
-    employeeOfTheMonth: false,
-    ragePrompts: 0,
+    foreman: newForeman(),
+    fired: [],
     tokens: 0,
     costUsd: 0,
     messages: [],
   };
 }
 
-function applyEvent(reply: Reply, event: WorkEvent): Reply {
+const notice = (text: string): Message => ({ kind: "notice", id: newId("n"), text });
+
+/** Anyone still working when the foreman stops has been sent home with it. */
+const sendCrewHome = (crew: Employee[]): Employee[] =>
+  crew.map((e) => (e.status === "working" ? { ...e, status: "stopped" } : e));
+
+function updateCrew(crew: Employee[], id: string, change: (e: Employee) => Employee): Employee[] {
+  return crew.map((e) => (e.id === id ? change(e) : e));
+}
+
+export function applyEvent(reply: ForemanMessage, event: WorkEvent): ForemanMessage {
   switch (event.type) {
     case "text":
       return { ...reply, text: reply.text + event.text };
     case "paragraph":
       return reply.text && !reply.text.endsWith("\n") ? { ...reply, text: reply.text + "\n\n" } : reply;
     case "tool":
-      return { ...reply, tools: [...reply.tools, { name: event.name, detail: event.detail, subagent: event.subagent }] };
+      return { ...reply, tools: [...reply.tools, { name: event.name, detail: event.detail }] };
+    case "hire":
+      if (reply.crew.some((e) => e.id === event.id)) return reply;
+      return {
+        ...reply,
+        crew: [...reply.crew, { id: event.id, badge: newBadge(), task: event.task || "Helping out", status: "working", actions: [] }],
+      };
+    case "crewAction":
+      return {
+        ...reply,
+        crew: updateCrew(reply.crew, event.id, (e) => ({ ...e, actions: [...e.actions, event.detail].slice(-MAX_ACTIONS_KEPT) })),
+      };
+    case "crewDone":
+      return {
+        ...reply,
+        crew: updateCrew(reply.crew, event.id, (e) => ({ ...e, status: event.outcome, summary: event.summary ?? e.summary })),
+      };
     case "error":
       return { ...reply, error: reply.error ? `${reply.error}\n${event.message}` : event.message };
     case "cancelled":
-      return { ...reply, done: true, interrupted: true };
+      return { ...reply, done: true, interrupted: true, crew: sendCrewHome(reply.crew) };
     case "done":
-      return { ...reply, done: true };
+      return { ...reply, done: true, crew: sendCrewHome(reply.crew) };
     case "session":
     case "usage":
       return reply;
   }
 }
 
-function updateMessage(messages: Message[], target: Target, event: WorkEvent): Message[] {
-  return messages.map((m) => {
-    if (m.id !== target.replyId) return m;
-    if (m.kind === "worker") return { ...m, ...applyEvent(m, event) };
-    if (m.kind === "swarm" && target.cardId) {
-      return {
-        ...m,
-        cards: m.cards.map((c): SwarmCard => (c.id === target.cardId ? { ...c, ...applyEvent(c, event) } : c)),
-      };
-    }
-    return m;
-  });
+function mapProject(state: FloorState, id: string, change: (p: Project) => Project): FloorState {
+  return { ...state, projects: state.projects.map((p) => (p.id === id ? change(p) : p)) };
 }
 
-function mapWorker(state: FloorState, id: string, change: (w: Worker) => Worker): FloorState {
-  return { ...state, workers: state.workers.map((w) => (w.id === id ? change(w) : w)) };
+function mapReply(project: Project, replyId: string, change: (m: ForemanMessage) => ForemanMessage): Project {
+  return {
+    ...project,
+    messages: project.messages.map((m) => (m.kind === "foreman" && m.id === replyId ? change(m) : m)),
+  };
 }
 
 const keepRecent = (messages: Message[]) => messages.slice(-MAX_MESSAGES_KEPT);
 
+const withNotice = (project: Project, text: string): Project => ({
+  ...project,
+  messages: keepRecent([...project.messages, notice(text)]),
+});
+
 export function floorReducer(state: FloorState, action: FloorAction): FloorState {
   switch (action.type) {
-    case "hire": {
-      const worker = action.notice
-        ? { ...action.worker, messages: [{ kind: "notice" as const, id: newId("n"), text: action.notice }] }
-        : action.worker;
-      return { workers: [...state.workers, worker], selectedId: worker.id };
-    }
+    case "open":
+      return { projects: [...state.projects, action.project], selectedId: action.project.id };
     case "select":
-      return { ...state, selectedId: action.workerId };
+      return { ...state, selectedId: action.projectId };
     case "assign":
-      return mapWorker(state, action.workerId, (w) => {
-        const reply: Message =
-          action.cards && action.cards > 1
-            ? {
-                kind: "swarm",
-                id: action.replyId,
-                cards: Array.from({ length: action.cards }, (_, i) => ({ id: String(i), ...emptyReply() })),
-              }
-            : { kind: "worker", id: action.replyId, ...emptyReply() };
+      return mapProject(state, action.projectId, (p) => {
+        if (!p.foreman) return p;
+        const reply: ForemanMessage = {
+          kind: "foreman",
+          id: action.replyId,
+          foremanBadge: p.foreman.badge,
+          text: "",
+          tools: [],
+          crew: [],
+          done: false,
+        };
+        const shouted = action.boss.level >= RAGE_COUNTS_FROM ? 1 : 0;
         return {
-          ...w,
-          ragePrompts: w.ragePrompts + (action.boss.level >= RAGE_COUNTS_FROM ? 1 : 0),
-          messages: keepRecent([...w.messages, action.boss, reply]),
+          ...p,
+          foreman: { ...p.foreman, ragePrompts: p.foreman.ragePrompts + shouted },
+          messages: keepRecent([...p.messages, action.boss, reply]),
         };
       });
     case "event":
-      return mapWorker(state, action.target.workerId, (w) => {
+      return mapProject(state, action.target.projectId, (p) => {
         const { event } = action;
+        const reply = p.messages.find((m): m is ForemanMessage => m.kind === "foreman" && m.id === action.target.replyId);
+        // A session belongs to the foreman who gave this reply, not to a replacement hired since.
+        const ownsSession = event.type === "session" && p.foreman && reply?.foremanBadge === p.foreman.badge;
         return {
-          ...w,
-          sessionId: event.type === "session" ? event.id : w.sessionId,
-          tokens: event.type === "usage" ? w.tokens + event.tokens : w.tokens,
-          costUsd: event.type === "usage" && event.costUsd != null ? w.costUsd + event.costUsd : w.costUsd,
-          messages: updateMessage(w.messages, action.target, event),
+          ...mapReply(p, action.target.replyId, (m) => applyEvent(m, event)),
+          foreman: ownsSession && p.foreman ? { ...p.foreman, sessionId: event.id } : p.foreman,
+          tokens: event.type === "usage" ? p.tokens + event.tokens : p.tokens,
+          costUsd: event.type === "usage" && event.costUsd != null ? p.costUsd + event.costUsd : p.costUsd,
         };
       });
     case "notice":
-      return mapWorker(state, action.workerId, (w) => ({
-        ...w,
-        messages: keepRecent([...w.messages, { kind: "notice", id: newId("n"), text: action.text }]),
-      }));
+      return mapProject(state, action.projectId, (p) => withNotice(p, action.text));
     case "fire":
-      return mapWorker(state, action.workerId, (w) => ({ ...w, fired: true, employeeOfTheMonth: false }));
-    case "promote":
-      return mapWorker(state, action.workerId, (w) => ({
-        ...w,
-        messages: w.messages.map((m) =>
-          m.kind === "swarm" && m.id === action.replyId ? { ...m, promotedId: action.cardId } : m,
-        ),
-      }));
-    case "toggleEmployeeOfTheMonth":
-      return {
-        ...state,
-        workers: state.workers.map((w) => ({
-          ...w,
-          // Only one employee of the month at a time.
-          employeeOfTheMonth: w.id === action.workerId ? !w.employeeOfTheMonth : false,
-        })),
-      };
+      return mapProject(state, action.projectId, (p) => {
+        if (!p.foreman) return p;
+        const gone = p.foreman.badge;
+        const fired: Project = { ...p, foreman: action.replacement, fired: [...p.fired, gone] };
+        const slip = withNotice(fired, `PINK SLIP: Foreman ${gone} has been let go.`);
+        if (!action.replacement) return slip;
+        const note = action.replacement.handover ? " Handover note received." : "";
+        return withNotice(slip, `Foreman ${action.replacement.badge} takes over.${note}`);
+      });
+    case "hireForeman":
+      return mapProject(state, action.projectId, (p) =>
+        p.foreman ? p : withNotice({ ...p, foreman: action.foreman }, `Foreman ${action.foreman.badge} clocks in.`),
+      );
     case "handoverSent":
-      return mapWorker(state, action.workerId, (w) => ({ ...w, handoverPending: false }));
-  }
-}
-
-const replyBusy = (m: Message) =>
-  (m.kind === "worker" && !m.done) || (m.kind === "swarm" && m.cards.some((c) => !c.done));
-
-export const isWorking = (worker: Worker) => worker.messages.some(replyBusy);
-
-/** Job ids of everything the worker still has running. */
-export function runningJobs(worker: Worker): string[] {
-  return worker.messages.flatMap((m) => {
-    if (m.kind === "worker" && !m.done) return [m.id];
-    if (m.kind === "swarm") return m.cards.filter((c) => !c.done).map((c) => jobId(m.id, c.id));
-    return [];
-  });
-}
-
-export const jobId = (replyId: string, cardId?: string) => (cardId === undefined ? replyId : `${replyId}:${cardId}`);
-
-export const showsSos = (worker: Worker) => !worker.fired && worker.ragePrompts >= SOS_AFTER;
-
-export type ChatTurn = { role: "system" | "user" | "assistant"; content: string };
-
-/** The conversation as OpenAI's chat API wants it. A swarm counts as its promoted answer. */
-export function chatHistory(worker: Worker): ChatTurn[] {
-  const turns: ChatTurn[] = worker.handover
-    ? [{ role: "system", content: `You replaced a fired worker. Their handover note:\n\n${worker.handover}` }]
-    : [];
-  for (const m of worker.messages) {
-    if (m.kind === "boss") turns.push({ role: "user", content: m.sent });
-    if (m.kind === "worker" && m.text.trim()) turns.push({ role: "assistant", content: m.text });
-    if (m.kind === "swarm") {
-      const chosen = m.cards.find((c) => c.id === m.promotedId) ?? m.cards.find((c) => c.text.trim());
-      if (chosen?.text.trim()) turns.push({ role: "assistant", content: chosen.text });
+      return mapProject(state, action.projectId, (p) =>
+        p.foreman ? { ...p, foreman: { ...p.foreman, handoverPending: false } } : p,
+      );
+    case "dismiss":
+      return mapProject(state, action.target.projectId, (p) =>
+        mapReply(p, action.target.replyId, (m) => ({
+          ...m,
+          crew: updateCrew(m.crew, action.employeeId, (e) => (e.status === "working" ? e : { ...e, dismissed: true })),
+        })),
+      );
+    case "promote":
+      return mapProject(state, action.target.projectId, (p) =>
+        mapReply(p, action.target.replyId, (m) => ({
+          ...m,
+          // One employee of the month per crew.
+          crew: m.crew.map((e) => ({ ...e, promoted: e.id === action.employeeId ? !e.promoted : false })),
+        })),
+      );
+    case "close": {
+      const projects = state.projects.filter((p) => p.id !== action.projectId);
+      const selectedId = state.selectedId === action.projectId ? projects[0]?.id : state.selectedId;
+      return { projects, selectedId };
     }
   }
-  return turns;
 }
 
-export function totals(workers: Worker[]) {
-  return workers.reduce(
-    (sum, w) => ({
-      tokens: sum.tokens + w.tokens,
-      costUsd: sum.costUsd + w.costUsd,
-      ragePrompts: sum.ragePrompts + w.ragePrompts,
-    }),
-    { tokens: 0, costUsd: 0, ragePrompts: 0 },
+/** The order the foreman is working on, if any. */
+export const runningReply = (project: Project): ForemanMessage | undefined =>
+  project.messages.find((m): m is ForemanMessage => m.kind === "foreman" && !m.done);
+
+export const isWorking = (project: Project) => runningReply(project) !== undefined;
+
+/** The latest order that hired anyone: the crew the panel shows. */
+export function latestCrew(project: Project): ForemanMessage | undefined {
+  for (let i = project.messages.length - 1; i >= 0; i--) {
+    const m = project.messages[i];
+    if (m?.kind === "foreman" && m.crew.length > 0) return m;
+  }
+  return undefined;
+}
+
+export const crewWorking = (project: Project) => runningReply(project)?.crew.filter((e) => e.status === "working").length ?? 0;
+
+export const showsSos = (project: Project) => (project.foreman?.ragePrompts ?? 0) >= SOS_AFTER;
+
+export function totals(projects: Project[]) {
+  return projects.reduce(
+    (sum, p) => ({ tokens: sum.tokens + p.tokens, costUsd: sum.costUsd + p.costUsd }),
+    { tokens: 0, costUsd: 0 },
   );
-}
-
-/** Prefers the newest plain `gpt-N` model, else the first in the list. */
-export function pickDefaultModel(models: string[]): string | undefined {
-  const plain = models
-    .map((id) => ({ id, version: /^gpt-(\d+(?:\.\d+)?)$/.exec(id)?.[1] }))
-    .filter((m): m is { id: string; version: string } => m.version !== undefined)
-    .sort((a, b) => Number(b.version) - Number(a.version));
-  return plain[0]?.id ?? models[0];
 }
 
 /** After a restart nothing is running any more, so unfinished replies are marked cut off. */
 export function restore(state: FloorState): FloorState {
-  const stop = <R extends Reply>(r: R): R => (r.done ? r : { ...r, done: true, interrupted: true });
   return {
     ...state,
-    workers: state.workers.map((w) => ({
-      ...w,
-      messages: w.messages.map((m) => {
-        if (m.kind === "worker") return stop(m);
-        if (m.kind === "swarm") return { ...m, cards: m.cards.map(stop) };
-        return m;
-      }),
+    projects: state.projects.map((p) => ({
+      ...p,
+      messages: p.messages.map((m) => (m.kind === "foreman" && !m.done ? applyEvent(m, { type: "cancelled" }) : m)),
     })),
   };
 }

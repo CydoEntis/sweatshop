@@ -1,20 +1,15 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { keysPerSecond, levelForAnger, SLAM_FROM, typingAnger } from "../lib/anger";
+import { keysPerSecond, SLAM_FROM, typingAnger } from "../lib/anger";
 import { burst, prefersReducedMotion } from "../lib/fx";
 import { LEVELS, rageify, seededPick } from "../lib/rage";
-import type { Provider, RageLevel } from "../lib/types";
+import type { RageLevel } from "../lib/types";
 
-export const SWARM_LIMITS: Record<Provider, { min: number; max: number }> = {
-  // Claude Code splits one prompt across its own subagents.
-  claude: { min: 2, max: 32 },
-  // ChatGPT swarms by sending the same prompt as separate paid requests, so the cap is lower.
-  chatgpt: { min: 2, max: 8 },
-};
+/** How many helpers a swarm order may ask the foreman to hire. Both agents cap how many run at once. */
+export const SWARM_LIMITS = { min: 2, max: 16 };
 
 /** Only the last few seconds of key presses matter for speed. */
 const KEY_LOG_SIZE = 40;
 const SLAM_MS = 90;
-const AUTO_NOTE_MS = 2200;
 
 export type Orders = {
   text: string;
@@ -28,11 +23,8 @@ export type Orders = {
 };
 
 type Props = {
-  provider: Provider;
+  /** Decided by the heat, not by the user: rage harder to climb. */
   level: RageLevel;
-  onLevel: (level: RageLevel) => void;
-  autoDial: boolean;
-  onAutoDial: (on: boolean) => void;
   heat: number;
   working: boolean;
   onSend: (orders: Orders) => void;
@@ -43,16 +35,16 @@ type Props = {
 
 const newSeed = () => Math.floor(Math.random() * 1_000_000);
 
-function Pill({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
+function Pill({ on, onClick, title, children }: { on: boolean; onClick: () => void; title?: string; children: ReactNode }) {
   return (
-    <button type="button" className={`pill-toggle${on ? " on" : ""}`} aria-pressed={on} onClick={onClick}>
+    <button type="button" className={`pill-toggle${on ? " on" : ""}`} aria-pressed={on} onClick={onClick} title={title}>
       {children}
     </button>
   );
 }
 
 export function Composer(props: Props) {
-  const { provider, level, onLevel, working, onSend, onShutUp } = props;
+  const { level, working, onSend, onShutUp } = props;
   const [text, setText] = useState("");
   const [swarmOn, setSwarmOn] = useState(false);
   const [swarmCount, setSwarmCount] = useState(4);
@@ -60,23 +52,21 @@ export function Composer(props: Props) {
   const [preview, setPreview] = useState(false);
   const [seed, setSeed] = useState(newSeed);
   const [capsLock, setCapsLock] = useState(false);
-  const [autoNote, setAutoNote] = useState<string>();
 
   const box = useRef<HTMLDivElement>(null);
   const pressed = useRef<number[]>([]);
   const peakKps = useRef(0);
   const capsUsed = useRef(false);
   const anger = useRef(0);
-  const noteTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const calmMotion = useMemo(prefersReducedMotion, []);
 
-  const limits = SWARM_LIMITS[provider];
+  const limits = SWARM_LIMITS;
   const count = Math.min(limits.max, Math.max(limits.min, swarmCount || limits.min));
   const swarm = swarmOn ? count : undefined;
   const info = LEVELS[level] ?? LEVELS[0]!;
   const previewText = useMemo(
-    () => rageify(text || "(your words go here)", level, { provider, swarm, megaCook }, seededPick(seed)),
-    [text, level, provider, swarm, megaCook, seed],
+    () => rageify(text || "(your words go here)", level, { swarm, megaCook }, seededPick(seed)),
+    [text, level, swarm, megaCook, seed],
   );
 
   const canSend = text.trim().length > 0 && !working;
@@ -128,21 +118,11 @@ export function Composer(props: Props) {
       slam(Math.min(1, next + (e.repeat ? 0.4 : 0)));
       props.onAngryKey(next);
     }
-    if (props.autoDial) {
-      const deserved = levelForAnger(next);
-      if (deserved > level) {
-        onLevel(deserved);
-        setAutoNote(`Anger detected. Dial up to ${LEVELS[deserved]?.name}.`);
-        clearTimeout(noteTimer.current);
-        noteTimer.current = setTimeout(() => setAutoNote(undefined), AUTO_NOTE_MS);
-      }
-    }
   };
 
   return (
     <div className="dock">
       <div ref={box} className={`composer level-${level}`}>
-        <span className="heat-strip" style={{ width: `${props.heat}%` }} aria-hidden />
         {preview && (
           <pre className="preview" aria-label="What gets sent">
             {previewText}
@@ -153,28 +133,31 @@ export function Composer(props: Props) {
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKeyDown}
           onKeyUp={(e) => setCapsLock(e.getModifierState("CapsLock"))}
-          placeholder={provider === "claude" ? "What gets built next?" : "What needs answering?"}
+          placeholder="Tell the foreman what gets built next"
           rows={2}
           aria-label="Your orders"
         />
         <div className="bar">
-          <div className="dial">
-            <input
-              type="range"
-              min={0}
-              max={3}
-              step={1}
-              value={level}
-              onChange={(e) => onLevel(Number(e.target.value) as RageLevel)}
-              aria-label="Rage level"
-              aria-valuetext={info.name}
-            />
-            <span className="dial-name">{info.name}</span>
+          <div
+            className="meter"
+            role="meter"
+            aria-label="Rage level"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(props.heat)}
+            aria-valuetext={info.name}
+            title="Type harder, shout more, send faster: the heat decides your rage level."
+          >
+            <span className="meter-name">{info.name}</span>
+            <span className="meter-cells">
+              {LEVELS.map((l, i) => (
+                <span key={l.name} className={`cell${i <= level ? " lit" : ""}`}>
+                  <span style={{ width: `${Math.min(100, Math.max(0, (props.heat - i * 25) * 4))}%` }} />
+                </span>
+              ))}
+            </span>
           </div>
-          <Pill on={props.autoDial} onClick={() => props.onAutoDial(!props.autoDial)}>
-            Auto dial
-          </Pill>
-          <Pill on={swarmOn} onClick={() => setSwarmOn(!swarmOn)}>
+          <Pill on={swarmOn} onClick={() => setSwarmOn(!swarmOn)} title="Order the foreman to hire a crew and split the job">
             Swarm{swarmOn && ` ×${count}`}
           </Pill>
           {swarmOn && (
@@ -197,7 +180,7 @@ export function Composer(props: Props) {
           <span className="grow" />
           {working ? (
             <button type="button" className="stop" onClick={onShutUp}>
-              {level >= 2 ? "Shut up" : "Stop"}
+              {info.stop}
             </button>
           ) : (
             <button type="button" className={`send level-${level}`} onClick={send} disabled={!canSend}>
@@ -207,12 +190,12 @@ export function Composer(props: Props) {
         </div>
       </div>
       <p className="dock-hint">
-        {autoNote ? (
-          <span className="auto-note">{autoNote}</span>
-        ) : capsLock ? (
+        {capsLock ? (
           <span className="caps-note">Caps Lock is on: cruise control for rage.</span>
         ) : (
-          <>{info.blurb} Enter sends, Shift+Enter adds a line.</>
+          <>
+            {info.blurb} {level < 3 ? "Rage harder to climb." : "Maximum rage."} Enter sends.
+          </>
         )}
       </p>
     </div>

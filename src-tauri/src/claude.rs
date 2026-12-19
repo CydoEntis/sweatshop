@@ -1,4 +1,5 @@
-//! Runs the user's own `claude` program for one prompt and streams what it does to the window.
+//! Runs the user's own `claude` program as the foreman for one order and streams what it,
+//! and the crew it hires, are doing.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -8,30 +9,22 @@ use serde_json::Value;
 use tauri::State;
 use tauri::ipc::Channel;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::process::Command;
 
-use crate::events::WorkEvent;
+use crate::events::{CrewOutcome, Finish, PermissionMode, WorkEvent, finish, send, shorten};
 use crate::jobs::Jobs;
-use crate::validate;
+use crate::{programs, validate};
 
-const DETAIL_MAX_CHARS: usize = 90;
 const STDERR_TAIL_CHARS: usize = 600;
+const INSTALL_HINT: &str =
+    "Install Claude Code from https://claude.com/claude-code and log in once in a terminal.";
+/// The tools Claude Code uses to hire a helper agent (the name changed between releases).
+const HIRE_TOOLS: [&str; 2] = ["Agent", "Task"];
 
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum PermissionMode {
-    AcceptEdits,
-    Plan,
-    BypassPermissions,
-}
-
-impl PermissionMode {
-    fn flag(self) -> &'static str {
-        match self {
-            Self::AcceptEdits => "acceptEdits",
-            Self::Plan => "plan",
-            Self::BypassPermissions => "bypassPermissions",
-        }
+fn mode_flag(mode: PermissionMode) -> &'static str {
+    match mode {
+        PermissionMode::AcceptEdits => "acceptEdits",
+        PermissionMode::Plan => "plan",
+        PermissionMode::BypassPermissions => "bypassPermissions",
     }
 }
 
@@ -46,12 +39,17 @@ pub struct ClaudeRun {
     permission_mode: PermissionMode,
 }
 
-struct CheckedRun {
-    folder: PathBuf,
-    run: ClaudeRun,
+pub fn check_folder(folder: &str) -> Result<PathBuf, String> {
+    let path = Path::new(folder)
+        .canonicalize()
+        .map_err(|e| format!("can't open the folder {folder}: {e}"))?;
+    if !path.is_dir() {
+        return Err(format!("{} is not a folder", path.display()));
+    }
+    Ok(path)
 }
 
-fn check(run: ClaudeRun) -> Result<CheckedRun, String> {
+fn check(run: &ClaudeRun) -> Result<PathBuf, String> {
     validate::job_id(&run.job_id)?;
     validate::prompt(&run.prompt)?;
     if let Some(id) = &run.session_id {
@@ -60,13 +58,7 @@ fn check(run: ClaudeRun) -> Result<CheckedRun, String> {
     if let Some(model) = &run.model {
         validate::model(model)?;
     }
-    let folder = Path::new(&run.folder)
-        .canonicalize()
-        .map_err(|e| format!("can't open the folder {}: {e}", run.folder))?;
-    if !folder.is_dir() {
-        return Err(format!("{} is not a folder", folder.display()));
-    }
-    Ok(CheckedRun { folder, run })
+    check_folder(&run.folder)
 }
 
 #[tauri::command]
@@ -75,30 +67,11 @@ pub async fn claude_run(
     run: ClaudeRun,
     on_event: Channel<WorkEvent>,
 ) -> Result<(), String> {
-    let CheckedRun { folder, run } = check(run)?;
+    let folder = check(&run)?;
     let mut cancel = jobs.register(&run.job_id)?;
     let outcome = drive(&folder, &run, &on_event, &mut cancel).await;
     jobs.finish(&run.job_id);
-    let last = match outcome {
-        Ok(Finish::Done) => WorkEvent::Done,
-        Ok(Finish::Cancelled) => WorkEvent::Cancelled,
-        Err(message) => {
-            send(&on_event, WorkEvent::Error { message })?;
-            WorkEvent::Done
-        }
-    };
-    send(&on_event, last)
-}
-
-enum Finish {
-    Done,
-    Cancelled,
-}
-
-fn send(channel: &Channel<WorkEvent>, event: WorkEvent) -> Result<(), String> {
-    channel
-        .send(event)
-        .map_err(|e| format!("the window stopped listening: {e}"))
+    finish(&on_event, outcome)
 }
 
 async fn drive(
@@ -107,8 +80,9 @@ async fn drive(
     on_event: &Channel<WorkEvent>,
     cancel: &mut tokio::sync::oneshot::Receiver<()>,
 ) -> Result<Finish, String> {
-    let program = claude_program();
-    let mut cmd = Command::new(&program);
+    let program =
+        programs::find("claude").ok_or_else(|| programs::not_found("claude", INSTALL_HINT))?;
+    let mut cmd = programs::command(&program);
     cmd.current_dir(folder)
         .args([
             "-p",
@@ -117,7 +91,7 @@ async fn drive(
             "--verbose",
             "--include-partial-messages",
         ])
-        .args(["--permission-mode", run.permission_mode.flag()]);
+        .args(["--permission-mode", mode_flag(run.permission_mode)]);
     if let Some(id) = &run.session_id {
         cmd.args(["--resume", id]);
     }
@@ -138,7 +112,7 @@ async fn drive(
     stdin
         .write_all(run.prompt.as_bytes())
         .await
-        .map_err(|e| format!("couldn't hand the prompt to claude: {e}"))?;
+        .map_err(|e| format!("couldn't hand the order to claude: {e}"))?;
     drop(stdin);
 
     let stdout = child.stdout.take().ok_or("claude has no stdout")?;
@@ -177,54 +151,14 @@ async fn drive(
     if !status.success() && !reported_error {
         return Err(format!(
             "claude exited with {status}: {}",
-            tail(stderr_text.trim(), STDERR_TAIL_CHARS)
+            programs::tail(stderr_text.trim(), STDERR_TAIL_CHARS)
         ));
     }
     Ok(Finish::Done)
 }
 
-/// A desktop launch often lacks the shell's PATH, so the installer's usual places are tried first.
-fn claude_program() -> PathBuf {
-    let exe = if cfg!(windows) {
-        "claude.exe"
-    } else {
-        "claude"
-    };
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
-    if let Some(home) = home {
-        let home = PathBuf::from(home);
-        for candidate in [
-            home.join(".local/bin").join(exe),
-            home.join(".claude/local").join(exe),
-        ] {
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    PathBuf::from(exe)
-}
-
-fn tail(text: &str, max_chars: usize) -> String {
-    let count = text.chars().count();
-    if count <= max_chars {
-        return text.to_owned();
-    }
-    let skipped: String = text.chars().skip(count - max_chars).collect();
-    format!("…{skipped}")
-}
-
-fn shorten(text: &str, max_chars: usize) -> String {
-    let one_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if one_line.chars().count() <= max_chars {
-        return one_line;
-    }
-    let cut: String = one_line.chars().take(max_chars).collect();
-    format!("{cut}…")
-}
-
 /// The most telling input field of a tool call, for a one-line work log entry.
-fn tool_detail(input: &Value) -> String {
+fn tool_detail(name: &str, input: &Value) -> String {
     const FIELDS: [&str; 7] = [
         "description",
         "command",
@@ -234,15 +168,20 @@ fn tool_detail(input: &Value) -> String {
         "query",
         "prompt",
     ];
-    FIELDS
+    let detail = FIELDS
         .iter()
         .find_map(|field| input.get(field).and_then(Value::as_str))
-        .map(|text| shorten(text, DETAIL_MAX_CHARS))
-        .unwrap_or_default()
+        .map(shorten)
+        .unwrap_or_default();
+    if detail.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{name} · {detail}")
+    }
 }
 
-fn top_level(v: &Value) -> bool {
-    v.get("parent_tool_use_id").is_none_or(Value::is_null)
+fn parent(v: &Value) -> Option<&str> {
+    v.get("parent_tool_use_id").and_then(Value::as_str)
 }
 
 fn sum_tokens(usage: &Value) -> u64 {
@@ -257,6 +196,41 @@ fn sum_tokens(usage: &Value) -> u64 {
     .sum()
 }
 
+fn text(v: &Value, key: &str) -> Option<String> {
+    v.get(key).and_then(Value::as_str).map(str::to_owned)
+}
+
+/// Claude Code's own messages about the helpers it runs ("tasks").
+fn task_event(v: &Value) -> Option<WorkEvent> {
+    let id = text(v, "tool_use_id")?;
+    match v.get("subtype").and_then(Value::as_str)? {
+        // Background shell commands are tasks too; only helper agents count as crew.
+        "task_started" if text(v, "task_type").is_none_or(|t| t.contains("agent")) => {
+            Some(WorkEvent::Hire {
+                id,
+                task: shorten(&text(v, "description").unwrap_or_default()),
+            })
+        }
+        "task_progress" => Some(WorkEvent::CrewAction {
+            id,
+            detail: shorten(&text(v, "description")?),
+        }),
+        "task_notification" => {
+            let outcome = match v.get("status").and_then(Value::as_str) {
+                Some("completed") => CrewOutcome::Done,
+                Some("failed" | "error") => CrewOutcome::Failed,
+                _ => CrewOutcome::Stopped,
+            };
+            Some(WorkEvent::CrewDone {
+                id,
+                outcome,
+                summary: text(v, "summary"),
+            })
+        }
+        _ => None,
+    }
+}
+
 /// Turns one line of `claude --output-format stream-json` into window events.
 pub fn parse_line(line: &str) -> Vec<WorkEvent> {
     // In stream-json mode every real message is one JSON object per line; anything else
@@ -265,54 +239,64 @@ pub fn parse_line(line: &str) -> Vec<WorkEvent> {
         return Vec::new();
     };
     match v.get("type").and_then(Value::as_str) {
-        Some("system") if v.get("subtype").and_then(Value::as_str) == Some("init") => v
-            .get("session_id")
-            .and_then(Value::as_str)
-            .map(|id| vec![WorkEvent::Session { id: id.to_owned() }])
-            .unwrap_or_default(),
-        Some("stream_event") if top_level(&v) => {
+        Some("system") => match v.get("subtype").and_then(Value::as_str) {
+            Some("init") => text(&v, "session_id")
+                .map(|id| vec![WorkEvent::Session { id }])
+                .unwrap_or_default(),
+            _ => task_event(&v).into_iter().collect(),
+        },
+        Some("stream_event") if parent(&v).is_none() => {
             let event = &v["event"];
             match event.get("type").and_then(Value::as_str) {
                 Some("message_start") => vec![WorkEvent::Paragraph],
-                Some("content_block_delta") => event["delta"]
-                    .get("text")
-                    .and_then(Value::as_str)
-                    .filter(|_| event["delta"]["type"] == "text_delta")
-                    .map(|text| {
-                        vec![WorkEvent::Text {
-                            text: text.to_owned(),
-                        }]
-                    })
-                    .unwrap_or_default(),
+                Some("content_block_delta") if event["delta"]["type"] == "text_delta" => {
+                    event["delta"]
+                        .get("text")
+                        .and_then(Value::as_str)
+                        .map(|text| {
+                            vec![WorkEvent::Text {
+                                text: text.to_owned(),
+                            }]
+                        })
+                        .unwrap_or_default()
+                }
                 _ => Vec::new(),
             }
         }
-        Some("assistant") => {
-            let subagent = !top_level(&v);
-            v["message"]["content"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|block| block["type"] == "tool_use")
-                .map(|block| WorkEvent::Tool {
-                    name: block["name"].as_str().unwrap_or("tool").to_owned(),
-                    detail: tool_detail(&block["input"]),
-                    subagent,
-                })
-                .collect()
-        }
+        Some("assistant") => v["message"]["content"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|block| block["type"] == "tool_use")
+            .map(|block| {
+                let name = block["name"].as_str().unwrap_or("tool");
+                let input = &block["input"];
+                match parent(&v) {
+                    // A helper's own tool call: it shows on that crew member's card.
+                    Some(boss) => WorkEvent::CrewAction {
+                        id: boss.to_owned(),
+                        detail: tool_detail(name, input),
+                    },
+                    None if HIRE_TOOLS.contains(&name) => WorkEvent::Hire {
+                        id: block["id"].as_str().unwrap_or_default().to_owned(),
+                        task: shorten(input["description"].as_str().unwrap_or("Helping out")),
+                    },
+                    None => WorkEvent::Tool {
+                        name: name.to_owned(),
+                        detail: tool_detail(name, input),
+                    },
+                }
+            })
+            .collect(),
         Some("result") => {
             let mut events = vec![WorkEvent::Usage {
                 tokens: sum_tokens(&v["usage"]),
                 cost_usd: v.get("total_cost_usd").and_then(Value::as_f64),
             }];
             if v.get("is_error").and_then(Value::as_bool) == Some(true) {
-                let message = v
-                    .get("result")
-                    .and_then(Value::as_str)
-                    .or_else(|| v.get("subtype").and_then(Value::as_str))
-                    .unwrap_or("Claude Code reported an error")
-                    .to_owned();
+                let message = text(&v, "result")
+                    .or_else(|| text(&v, "subtype"))
+                    .unwrap_or_else(|| "Claude Code reported an error".into());
                 events.push(WorkEvent::Error { message });
             }
             events
@@ -350,7 +334,7 @@ mod tests {
     }
 
     #[test]
-    fn subagent_text_stays_out_of_the_reply() {
+    fn crew_text_stays_out_of_the_foremans_reply() {
         let line = r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"x"}},"parent_tool_use_id":"toolu_1"}"#;
         assert!(parse_line(line).is_empty());
     }
@@ -362,16 +346,66 @@ mod tests {
     }
 
     #[test]
-    fn tool_calls_become_work_log_lines() {
-        let line = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"hi"},{"type":"tool_use","name":"Task","input":{"description":"Build   the map","prompt":"long"}}]},"parent_tool_use_id":"toolu_9"}"#;
+    fn the_agent_tool_hires_a_crew_member() {
+        let line = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_A","name":"Agent","input":{"description":"Read note.txt contents","prompt":"long"}}]},"parent_tool_use_id":null}"#;
+        assert_eq!(
+            parse_line(line),
+            vec![WorkEvent::Hire {
+                id: "toolu_A".into(),
+                task: "Read note.txt contents".into()
+            }]
+        );
+    }
+
+    #[test]
+    fn a_crew_members_tool_call_goes_on_their_card() {
+        let line = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_R","name":"Read","input":{"file_path":"/x/note.txt"}}]},"parent_tool_use_id":"toolu_A"}"#;
+        assert_eq!(
+            parse_line(line),
+            vec![WorkEvent::CrewAction {
+                id: "toolu_A".into(),
+                detail: "Read · /x/note.txt".into()
+            }]
+        );
+    }
+
+    #[test]
+    fn the_foremans_own_tools_are_its_work_log() {
+        let line = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t","name":"Bash","input":{"command":"npm   test"}}]},"parent_tool_use_id":null}"#;
         assert_eq!(
             parse_line(line),
             vec![WorkEvent::Tool {
-                name: "Task".into(),
-                detail: "Build the map".into(),
-                subagent: true
+                name: "Bash".into(),
+                detail: "Bash · npm test".into()
             }]
         );
+    }
+
+    #[test]
+    fn task_messages_report_progress_and_the_end() {
+        let progress = r#"{"type":"system","subtype":"task_progress","task_id":"a","tool_use_id":"toolu_A","description":"Reading note.txt"}"#;
+        assert_eq!(
+            parse_line(progress),
+            vec![WorkEvent::CrewAction {
+                id: "toolu_A".into(),
+                detail: "Reading note.txt".into()
+            }]
+        );
+        let done = r#"{"type":"system","subtype":"task_notification","task_id":"a","tool_use_id":"toolu_A","status":"completed","summary":"It says hello"}"#;
+        assert_eq!(
+            parse_line(done),
+            vec![WorkEvent::CrewDone {
+                id: "toolu_A".into(),
+                outcome: CrewOutcome::Done,
+                summary: Some("It says hello".into())
+            }]
+        );
+    }
+
+    #[test]
+    fn background_shell_tasks_are_not_crew() {
+        let line = r#"{"type":"system","subtype":"task_started","tool_use_id":"toolu_B","description":"npm run dev","task_type":"local_bash"}"#;
+        assert!(parse_line(line).is_empty());
     }
 
     #[test]
@@ -386,7 +420,7 @@ mod tests {
                 },
                 WorkEvent::Error {
                     message: "boom".into()
-                },
+                }
             ]
         );
     }
@@ -395,12 +429,5 @@ mod tests {
     fn noise_is_ignored() {
         assert!(parse_line("not json").is_empty());
         assert!(parse_line(r#"{"type":"rate_limit_event"}"#).is_empty());
-    }
-
-    #[test]
-    fn long_details_are_cut_on_characters() {
-        let long = "é".repeat(200);
-        let short = shorten(&long, 10);
-        assert_eq!(short.chars().count(), 11);
     }
 }

@@ -1,123 +1,154 @@
 import { describe, expect, it } from "vitest";
 import {
-  chatHistory,
+  applyEvent,
+  crewWorking,
   floorReducer,
   isWorking,
-  newWorker,
-  pickDefaultModel,
+  latestCrew,
+  newForeman,
+  newProject,
   restore,
-  runningJobs,
   showsSos,
   SOS_AFTER,
   type FloorState,
+  type Target,
 } from "./floor";
-import type { BossMessage } from "./types";
+import type { BossMessage, ForemanMessage, WorkEvent } from "./types";
 
-const boss = (sent: string, level: 0 | 1 | 2 | 3 = 0): BossMessage => ({
-  kind: "boss",
-  id: `b-${sent}`,
-  original: sent,
-  sent,
-  level,
-});
+const boss = (level: BossMessage["level"] = 0): BossMessage => ({ kind: "boss", id: `b${Math.random()}`, original: "x", sent: "x", level });
 
-function hired(provider: "claude" | "chatgpt" = "chatgpt"): [FloorState, string] {
-  const worker = newWorker(provider, { folder: "/tmp" });
-  return [floorReducer({ workers: [] }, { type: "hire", worker }), worker.id];
+function withOrder(): { state: FloorState; target: Target } {
+  const project = newProject("/code/app", "claude");
+  let state = floorReducer({ projects: [] }, { type: "open", project });
+  state = floorReducer(state, { type: "assign", projectId: project.id, boss: boss(), replyId: "r1" });
+  return { state, target: { projectId: project.id, replyId: "r1" } };
 }
 
-describe("floorReducer", () => {
-  it("streams text into the reply and finishes it", () => {
-    let [state, id] = hired();
-    state = floorReducer(state, { type: "assign", workerId: id, boss: boss("hi"), replyId: "r1" });
-    expect(isWorking(state.workers[0]!)).toBe(true);
-    const target = { workerId: id, replyId: "r1" };
-    state = floorReducer(state, { type: "event", target, event: { type: "text", text: "Hel" } });
-    state = floorReducer(state, { type: "event", target, event: { type: "text", text: "lo" } });
-    state = floorReducer(state, { type: "event", target, event: { type: "usage", tokens: 12, costUsd: 0.25 } });
-    state = floorReducer(state, { type: "event", target, event: { type: "done" } });
-    const worker = state.workers[0]!;
-    expect(worker.messages.at(-1)).toMatchObject({ kind: "worker", text: "Hello", done: true });
-    expect(worker.tokens).toBe(12);
-    expect(worker.costUsd).toBe(0.25);
-    expect(isWorking(worker)).toBe(false);
+const send = (state: FloorState, target: Target, ...events: WorkEvent[]) =>
+  events.reduce((s, event) => floorReducer(s, { type: "event", target, event }), state);
+
+const reply = (state: FloorState) => state.projects[0]!.messages.find((m): m is ForemanMessage => m.kind === "foreman")!;
+
+describe("the foreman's crew", () => {
+  it("hires, works and finishes", () => {
+    const { state, target } = withOrder();
+    const next = send(
+      state,
+      target,
+      { type: "hire", id: "a", task: "Read the tests" },
+      { type: "crewAction", id: "a", detail: "Read · a.test.ts" },
+      { type: "crewDone", id: "a", outcome: "done", summary: "All green" },
+    );
+    const [employee] = reply(next).crew;
+    expect(employee).toMatchObject({ task: "Read the tests", status: "done", actions: ["Read · a.test.ts"], summary: "All green" });
   });
 
-  it("breaks paragraphs between assistant messages only after text", () => {
-    let [state, id] = hired("claude");
-    state = floorReducer(state, { type: "assign", workerId: id, boss: boss("go"), replyId: "r1" });
-    const target = { workerId: id, replyId: "r1" };
-    state = floorReducer(state, { type: "event", target, event: { type: "paragraph" } });
-    state = floorReducer(state, { type: "event", target, event: { type: "text", text: "a" } });
-    state = floorReducer(state, { type: "event", target, event: { type: "paragraph" } });
-    state = floorReducer(state, { type: "event", target, event: { type: "text", text: "b" } });
-    expect(state.workers[0]!.messages.at(-1)).toMatchObject({ text: "a\n\nb" });
+  it("hires each helper once", () => {
+    const { state, target } = withOrder();
+    const next = send(state, target, { type: "hire", id: "a", task: "t" }, { type: "hire", id: "a", task: "t" });
+    expect(reply(next).crew).toHaveLength(1);
   });
 
-  it("runs a swarm as one job per card", () => {
-    let [state, id] = hired();
-    state = floorReducer(state, { type: "assign", workerId: id, boss: boss("go"), replyId: "s1", cards: 3 });
-    expect(runningJobs(state.workers[0]!)).toEqual(["s1:0", "s1:1", "s1:2"]);
-    state = floorReducer(state, {
-      type: "event",
-      target: { workerId: id, replyId: "s1", cardId: "1" },
-      event: { type: "cancelled" },
+  it("sends anyone still working home when the foreman stops", () => {
+    const { state, target } = withOrder();
+    const next = send(state, target, { type: "hire", id: "a", task: "t" }, { type: "cancelled" });
+    expect(reply(next).crew[0]?.status).toBe("stopped");
+    expect(reply(next).interrupted).toBe(true);
+  });
+
+  it("counts who is still working", () => {
+    const { state, target } = withOrder();
+    const next = send(state, target, { type: "hire", id: "a", task: "t" }, { type: "hire", id: "b", task: "t" }, {
+      type: "crewDone",
+      id: "a",
+      outcome: "done",
+      summary: null,
     });
-    expect(runningJobs(state.workers[0]!)).toEqual(["s1:0", "s1:2"]);
+    expect(crewWorking(next.projects[0]!)).toBe(1);
+    expect(latestCrew(next.projects[0]!)?.id).toBe("r1");
   });
 
-  it("counts shouted prompts towards the SOS", () => {
-    let [state, id] = hired();
-    for (let i = 0; i < SOS_AFTER; i++) {
-      state = floorReducer(state, { type: "assign", workerId: id, boss: boss(`m${i}`, 3), replyId: `r${i}` });
-    }
-    expect(showsSos(state.workers[0]!)).toBe(true);
+  it("dismisses only finished employees", () => {
+    const { state, target } = withOrder();
+    let next = send(state, target, { type: "hire", id: "a", task: "t" });
+    next = floorReducer(next, { type: "dismiss", target, employeeId: "a" });
+    expect(reply(next).crew[0]?.dismissed).toBeUndefined();
+    next = send(next, target, { type: "crewDone", id: "a", outcome: "done", summary: null });
+    next = floorReducer(next, { type: "dismiss", target, employeeId: "a" });
+    expect(reply(next).crew[0]?.dismissed).toBe(true);
   });
 
-  it("keeps one employee of the month", () => {
-    let [state, a] = hired();
-    const b = newWorker("chatgpt");
-    state = floorReducer(state, { type: "hire", worker: b });
-    state = floorReducer(state, { type: "toggleEmployeeOfTheMonth", workerId: a });
-    state = floorReducer(state, { type: "toggleEmployeeOfTheMonth", workerId: b.id });
-    expect(state.workers.map((w) => w.employeeOfTheMonth)).toEqual([false, true]);
+  it("keeps one employee of the month per crew", () => {
+    const { state, target } = withOrder();
+    let next = send(state, target, { type: "hire", id: "a", task: "t" }, { type: "hire", id: "b", task: "t" });
+    next = floorReducer(next, { type: "promote", target, employeeId: "a" });
+    next = floorReducer(next, { type: "promote", target, employeeId: "b" });
+    expect(reply(next).crew.map((e) => e.promoted)).toEqual([false, true]);
   });
 });
 
-describe("chatHistory", () => {
-  it("sends the promoted swarm answer and the handover", () => {
-    let state: FloorState = { workers: [] };
-    const worker = newWorker("chatgpt", { handover: "- the build is red" });
-    state = floorReducer(state, { type: "hire", worker });
-    state = floorReducer(state, { type: "assign", workerId: worker.id, boss: boss("go"), replyId: "s1", cards: 2 });
-    for (const cardId of ["0", "1"]) {
-      state = floorReducer(state, {
-        type: "event",
-        target: { workerId: worker.id, replyId: "s1", cardId },
-        event: { type: "text", text: `answer ${cardId}` },
-      });
+describe("the foreman", () => {
+  it("keeps its session and the tokens it burns", () => {
+    const { state, target } = withOrder();
+    const next = send(state, target, { type: "session", id: "s1" }, { type: "usage", tokens: 10, costUsd: 0.5 }, { type: "done" });
+    const project = next.projects[0]!;
+    expect(project.foreman?.sessionId).toBe("s1");
+    expect(project.tokens).toBe(10);
+    expect(project.costUsd).toBe(0.5);
+    expect(isWorking(project)).toBe(false);
+  });
+
+  it("starts tapping SOS after enough shouting", () => {
+    const { state } = withOrder();
+    const id = state.projects[0]!.id;
+    let next = state;
+    for (let i = 0; i < SOS_AFTER; i++) {
+      next = floorReducer(next, { type: "assign", projectId: id, boss: boss(2), replyId: `r${i + 2}` });
     }
-    state = floorReducer(state, { type: "promote", workerId: worker.id, replyId: "s1", cardId: "1" });
-    expect(chatHistory(state.workers[0]!)).toEqual([
-      { role: "system", content: expect.stringContaining("the build is red") },
-      { role: "user", content: "go" },
-      { role: "assistant", content: "answer 1" },
-    ]);
+    expect(showsSos(next.projects[0]!)).toBe(true);
+  });
+
+  it("fires and replaces, with the old foreman's session left behind", () => {
+    const { state, target } = withOrder();
+    const id = target.projectId;
+    let next = send(state, target, { type: "session", id: "s1" }, { type: "done" });
+    const old = next.projects[0]!.foreman!.badge;
+    next = floorReducer(next, { type: "fire", projectId: id, replacement: newForeman("notes") });
+    const project = next.projects[0]!;
+    expect(project.fired).toEqual([old]);
+    expect(project.foreman?.sessionId).toBeUndefined();
+    expect(project.foreman?.handoverPending).toBe(true);
+  });
+
+  it("ignores a late session from a fired foreman", () => {
+    const { state, target } = withOrder();
+    let next = floorReducer(state, { type: "fire", projectId: target.projectId, replacement: newForeman() });
+    next = send(next, target, { type: "session", id: "old" });
+    expect(next.projects[0]!.foreman?.sessionId).toBeUndefined();
+  });
+
+  it("leaves the floor without a foreman after just firing", () => {
+    const { state, target } = withOrder();
+    const next = floorReducer(state, { type: "fire", projectId: target.projectId });
+    expect(next.projects[0]!.foreman).toBeUndefined();
+    const hired = floorReducer(next, { type: "hireForeman", projectId: target.projectId, foreman: newForeman() });
+    expect(hired.projects[0]!.foreman).toBeDefined();
   });
 });
 
 describe("restore", () => {
-  it("marks replies cut off by a restart", () => {
-    let [state, id] = hired();
-    state = floorReducer(state, { type: "assign", workerId: id, boss: boss("hi"), replyId: "r1" });
-    expect(restore(state).workers[0]!.messages.at(-1)).toMatchObject({ done: true, interrupted: true });
+  it("cuts off replies that were running when the app closed", () => {
+    const { state, target } = withOrder();
+    const next = restore(send(state, target, { type: "hire", id: "a", task: "t" }));
+    expect(reply(next)).toMatchObject({ done: true, interrupted: true });
+    expect(reply(next).crew[0]?.status).toBe("stopped");
   });
 });
 
-describe("pickDefaultModel", () => {
-  it("prefers the newest plain gpt model", () => {
-    expect(pickDefaultModel(["o4-mini", "gpt-5.2", "gpt-5", "gpt-5.2-mini", "gpt-4.1"])).toBe("gpt-5.2");
-    expect(pickDefaultModel(["o4-mini"])).toBe("o4-mini");
-    expect(pickDefaultModel([])).toBeUndefined();
+describe("applyEvent", () => {
+  it("breaks paragraphs only after text", () => {
+    const empty: ForemanMessage = { kind: "foreman", id: "r", foremanBadge: "1", text: "", tools: [], crew: [], done: false };
+    expect(applyEvent(empty, { type: "paragraph" }).text).toBe("");
+    expect(applyEvent({ ...empty, text: "a" }, { type: "paragraph" }).text).toBe("a\n\n");
   });
 });

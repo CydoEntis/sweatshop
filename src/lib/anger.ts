@@ -1,5 +1,3 @@
-import type { RageLevel } from "./types";
-
 /** Key presses older than this no longer count towards typing speed. */
 export const SPEED_WINDOW_MS = 1500;
 /** Keys a second that count as typing as fast as anyone can. */
@@ -40,11 +38,3 @@ export function typingAnger({ text, kps, capsLock }: Typing): number {
 
 /** Anger above which typing visibly slams the composer. */
 export const SLAM_FROM = 0.3;
-
-/** The dial level the typing deserves; the auto dial only ever turns up to it. */
-export function levelForAnger(anger: number): RageLevel {
-  if (anger >= 0.75) return 3;
-  if (anger >= 0.5) return 2;
-  if (anger >= 0.3) return 1;
-  return 0;
-}

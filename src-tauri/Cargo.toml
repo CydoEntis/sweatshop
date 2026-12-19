@@ -1,7 +1,7 @@
 [package]
 name = "sweatshop"
 version = "0.1.0"
-description = "A desktop app for rage prompting Claude Code and ChatGPT"
+description = "A desktop app for rage prompting a Claude Code or Codex foreman and its crew"
 edition = "2024"
 rust-version = "1.90"
 
@@ -18,5 +18,3 @@ tauri-plugin-dialog = "2.8.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt", "sync", "process", "io-util", "time"] }
-reqwest = { version = "0.13", features = ["json", "stream"] }
-futures-util = "0.3"

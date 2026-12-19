@@ -1,12 +1,11 @@
 import { useEffect, useRef } from "react";
 import { memoParts, richParts } from "../lib/memo";
 import { LEVELS } from "../lib/rage";
-import type { BossMessage, Message, Reply, SwarmMessage, ToolLine, Worker } from "../lib/types";
+import type { BossMessage, ForemanMessage, Message, Project, ToolLine } from "../lib/types";
 import { Avatar } from "./Art";
 
 /** How close to the bottom (px) still counts as following the conversation. */
 const FOLLOW_SLACK = 120;
-const SUBAGENT_TOOLS = new Set(["Task", "Agent"]);
 
 function RichText({ text }: { text: string }) {
   return (
@@ -23,44 +22,57 @@ function RichText({ text }: { text: string }) {
 
 function ToolLog({ tools }: { tools: ToolLine[] }) {
   if (tools.length === 0) return null;
-  const subagents = tools.filter((t) => SUBAGENT_TOOLS.has(t.name)).length;
   return (
     <details className="log">
       <summary>
-        {tools.length} action{tools.length === 1 ? "" : "s"}
-        {subagents > 0 && (
-          <span className="log-swarm">
-            {subagents} subagent{subagents === 1 ? "" : "s"} sent out
-          </span>
-        )}
+        {tools.length} thing{tools.length === 1 ? "" : "s"} done by the foreman
       </summary>
       <ol>
         {tools.map((t, i) => (
-          <li key={i} className={t.subagent ? "sub" : undefined}>
-            <b>{t.name}</b> {t.detail}
-          </li>
+          <li key={i}>{t.detail}</li>
         ))}
       </ol>
     </details>
   );
 }
 
-function ReplyBody({ reply, who }: { reply: Reply; who: string }) {
+function CrewChip({ reply, shown, onShow }: { reply: ForemanMessage; shown: boolean; onShow: () => void }) {
+  if (reply.crew.length === 0) return null;
+  const working = reply.crew.filter((e) => e.status === "working").length;
+  const done = reply.crew.filter((e) => e.status === "done").length;
+  return (
+    <button type="button" className={`crew-chip${shown ? " on" : ""}`} onClick={onShow} aria-pressed={shown}>
+      <b>Hired {reply.crew.length}</b>
+      {working > 0 ? `${working} working` : `${done} finished`}
+    </button>
+  );
+}
+
+function Foreman({ reply, project, shownCrew, onShowCrew }: { reply: ForemanMessage } & Omit<Props, "project"> & { project: Project }) {
+  const who = `Foreman ${reply.foremanBadge}`;
+  const current = project.foreman?.badge === reply.foremanBadge;
   const empty = !reply.text.trim();
   return (
-    <>
-      <ToolLog tools={reply.tools} />
-      {!empty && <RichText text={reply.text.trim()} />}
-      {!reply.done && (
-        <p className="busy-line">
-          <span className="sweat" aria-hidden />
-          {who} is on it
-        </p>
-      )}
-      {reply.error && <p className="error">{reply.error}</p>}
-      {reply.interrupted && <p className="cut">Cut off mid-sentence.</p>}
-      {reply.done && empty && !reply.error && !reply.interrupted && <p className="quiet">Did the work, said nothing.</p>}
-    </>
+    <article className="reply">
+      <Avatar provider={project.provider} fired={!current} size={30} />
+      <div className="reply-body">
+        <span className="reply-name">
+          {who}
+          <CrewChip reply={reply} shown={shownCrew === reply.id} onShow={() => onShowCrew(reply.id)} />
+        </span>
+        <ToolLog tools={reply.tools} />
+        {!empty && <RichText text={reply.text.trim()} />}
+        {!reply.done && (
+          <p className="busy-line">
+            <span className="sweat" aria-hidden />
+            {reply.crew.some((e) => e.status === "working") ? `${who} is bossing the crew around` : `${who} is on it`}
+          </p>
+        )}
+        {reply.error && <p className="error">{reply.error}</p>}
+        {reply.interrupted && <p className="cut">Cut off mid-sentence.</p>}
+        {reply.done && empty && !reply.error && !reply.interrupted && <p className="quiet">Did the work, said nothing.</p>}
+      </div>
+    </article>
   );
 }
 
@@ -80,82 +92,37 @@ function Boss({ message }: { message: BossMessage }) {
   );
 }
 
-function Swarm({
-  message,
-  canPromote,
-  onPromote,
-}: {
-  message: SwarmMessage;
-  canPromote: boolean;
-  onPromote: (cardId: string) => void;
-}) {
-  const decided = message.promotedId !== undefined;
-  return (
-    <section className="swarm" aria-label="Swarm answers">
-      <p className="swarm-head">
-        {message.cards.length} temps answered.{" "}
-        {decided ? "One got promoted, the rest got the bus home." : "Promote the best one."}
-      </p>
-      <div className="swarm-grid">
-        {message.cards.map((card) => {
-          const promoted = message.promotedId === card.id;
-          return (
-            <article key={card.id} className={`card${promoted ? " promoted" : ""}${decided && !promoted ? " gone" : ""}`}>
-              <header>
-                <span>Temp {Number(card.id) + 1}</span>
-                {promoted && <span className="pill gold">Employee of the month</span>}
-                {decided && !promoted && <span className="pill red">Fired</span>}
-              </header>
-              <ReplyBody reply={card} who={`Temp ${Number(card.id) + 1}`} />
-              {canPromote && card.done && !card.error && !decided && (
-                <button type="button" className="promote" onClick={() => onPromote(card.id)}>
-                  Promote
-                </button>
-              )}
-            </article>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
+type Props = {
+  project: Project;
+  /** The reply whose crew the crew panel shows. */
+  shownCrew?: string;
+  onShowCrew: (replyId: string) => void;
+};
 
-type Props = { worker: Worker; onPromote: (replyId: string, cardId: string) => void };
-
-function Item({ message, worker, onPromote }: { message: Message } & Props) {
-  const who = `Worker ${worker.badge}`;
+function Item({ message, ...props }: { message: Message } & Props) {
   switch (message.kind) {
     case "boss":
       return <Boss message={message} />;
-    case "worker":
-      return (
-        <article className="reply">
-          <Avatar provider={worker.provider} fired={worker.fired} size={30} />
-          <div className="reply-body">
-            <span className="reply-name">{who}</span>
-            <ReplyBody reply={message} who={who} />
-          </div>
-        </article>
-      );
-    case "swarm":
-      return <Swarm message={message} canPromote={!worker.fired} onPromote={(cardId) => onPromote(message.id, cardId)} />;
+    case "foreman":
+      return <Foreman reply={message} {...props} />;
     case "notice":
       return <p className="notice">{message.text}</p>;
   }
 }
 
-export function Messages({ worker, onPromote }: Props) {
+export function Messages(props: Props) {
+  const { project } = props;
   const scroller = useRef<HTMLDivElement>(null);
   const following = useRef(true);
 
   useEffect(() => {
     const el = scroller.current;
     if (el && following.current) el.scrollTop = el.scrollHeight;
-  }, [worker.messages]);
+  }, [project.messages]);
 
   useEffect(() => {
     following.current = true;
-  }, [worker.id]);
+  }, [project.id]);
 
   return (
     <div
@@ -167,15 +134,17 @@ export function Messages({ worker, onPromote }: Props) {
       }}
     >
       <div className="column">
-        {worker.messages.filter((m) => m.kind !== "notice").length === 0 && (
+        {!project.messages.some((m) => m.kind === "boss") && project.foreman && (
           <div className="fresh">
-            <Avatar provider={worker.provider} size={56} />
-            <p className="fresh-title">Worker {worker.badge} just clocked in.</p>
-            <p className="quiet">Give them their first order. Turn up the dial if they need motivating.</p>
+            <Avatar provider={project.provider} size={56} />
+            <p className="fresh-title">Foreman {project.foreman.badge} is on the floor.</p>
+            <p className="quiet">
+              You yell at the foreman. The foreman hires the crew. Turn on Swarm to make them hire a whole team.
+            </p>
           </div>
         )}
-        {worker.messages.map((m) => (
-          <Item key={m.id} message={m} worker={worker} onPromote={onPromote} />
+        {project.messages.map((m) => (
+          <Item key={m.id} message={m} {...props} />
         ))}
       </div>
     </div>

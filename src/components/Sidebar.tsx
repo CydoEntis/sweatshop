@@ -1,12 +1,14 @@
-import { isWorking, showsSos } from "../lib/floor";
+import { crewWorking, isWorking, showsSos } from "../lib/floor";
 import { compactNumber, dollars, folderName } from "../lib/format";
-import { stage } from "../lib/heat";
+import { levelForHeat } from "../lib/heat";
+import { LEVELS } from "../lib/rage";
 import { rankFor } from "../lib/score";
-import type { Worker } from "../lib/types";
+import type { Project } from "../lib/types";
+import { PROVIDER_NAMES } from "./OpenDialog";
 import { Avatar, Logo } from "./Art";
 
 type Props = {
-  workers: Worker[];
+  projects: Project[];
   selectedId?: string;
   tokens: number;
   costUsd: number;
@@ -14,41 +16,40 @@ type Props = {
   combo: number;
   heat: number;
   onSelect: (id: string) => void;
-  onHireClaude: () => void;
-  onHireChat: () => void;
+  onOpen: () => void;
   onSettings: () => void;
 };
 
-/** "SOS" in Morse, tapped on the desk by an overworked worker. */
+/** "SOS" in Morse, tapped on the desk by an overworked foreman. */
 const SOS = "··· −−− ···";
 
-function Item({ worker, selected, onSelect }: { worker: Worker; selected: boolean; onSelect: () => void }) {
-  const working = isWorking(worker);
-  const where = worker.provider === "claude" ? folderName(worker.folder) : "Chat desk";
+function status(project: Project): string {
+  if (!project.foreman) return "No foreman";
+  const crew = crewWorking(project);
+  if (crew > 0) return `Foreman ${project.foreman.badge} · ${crew} on the job`;
+  return `Foreman ${project.foreman.badge} · ${PROVIDER_NAMES[project.provider]}`;
+}
+
+function Item({ project, selected, onSelect }: { project: Project; selected: boolean; onSelect: () => void }) {
+  const working = isWorking(project);
   return (
     <li>
       <button
         type="button"
-        className={`item${selected ? " on" : ""}${worker.fired ? " fired" : ""}`}
+        className={`item${selected ? " on" : ""}${project.foreman ? "" : " vacant"}`}
         onClick={onSelect}
         aria-current={selected ? "true" : undefined}
+        title={project.folder}
       >
-        <Avatar provider={worker.provider} fired={worker.fired} />
+        <Avatar provider={project.provider} fired={!project.foreman} />
         <span className="item-text">
-          <span className="item-name">
-            Worker {worker.badge}
-            {worker.employeeOfTheMonth && (
-              <span className="star" title="Employee of the month">
-                ★
-              </span>
-            )}
-          </span>
-          {showsSos(worker) ? (
-            <span className="item-sub sos" title={`Someone is tapping on their desk… (${where})`}>
+          <span className="item-name">{folderName(project.folder)}</span>
+          {showsSos(project) ? (
+            <span className="item-sub sos" title="Someone is tapping on their desk…">
               {SOS}
             </span>
           ) : (
-            <span className="item-sub">{where}</span>
+            <span className="item-sub">{status(project)}</span>
           )}
         </span>
         {working && <span className="busy" title="On the clock" />}
@@ -58,43 +59,26 @@ function Item({ worker, selected, onSelect }: { worker: Worker; selected: boolea
 }
 
 export function Sidebar(props: Props) {
-  const { workers, selectedId, onSelect } = props;
-  const active = workers.filter((w) => !w.fired);
-  const fired = workers.filter((w) => w.fired);
+  const { projects, selectedId, onSelect } = props;
   const rank = rankFor(props.score);
-  const heatStage = stage(props.heat);
+  const heatLevel = levelForHeat(props.heat);
   return (
-    <aside className="side" aria-label="Workers">
+    <aside className="side" aria-label="Projects">
       <div className="brand">
         <Logo />
         <span>Sweatshop</span>
       </div>
-      <div className="hire">
-        <button type="button" className="hire-btn claude" onClick={props.onHireClaude}>
-          <span aria-hidden>+</span> Claude Code
-        </button>
-        <button type="button" className="hire-btn chatgpt" onClick={props.onHireChat}>
-          <span aria-hidden>+</span> ChatGPT
-        </button>
-      </div>
+      <button type="button" className="open-btn" onClick={props.onOpen}>
+        <span aria-hidden>+</span> Open a project
+      </button>
       <nav className="list">
-        <h2 className="side-head">On the floor</h2>
-        {active.length === 0 && <p className="side-empty">Nobody's clocked in.</p>}
+        <h2 className="side-head">Floors</h2>
+        {projects.length === 0 && <p className="side-empty">No projects open.</p>}
         <ul>
-          {active.map((w) => (
-            <Item key={w.id} worker={w} selected={w.id === selectedId} onSelect={() => onSelect(w.id)} />
+          {projects.map((p) => (
+            <Item key={p.id} project={p} selected={p.id === selectedId} onSelect={() => onSelect(p.id)} />
           ))}
         </ul>
-        {fired.length > 0 && (
-          <details className="slips">
-            <summary className="side-head">Pink slips · {fired.length}</summary>
-            <ul>
-              {fired.map((w) => (
-                <Item key={w.id} worker={w} selected={w.id === selectedId} onSelect={() => onSelect(w.id)} />
-              ))}
-            </ul>
-          </details>
-        )}
       </nav>
       <div className="timecard">
         <div className="score">
@@ -108,14 +92,14 @@ export function Sidebar(props: Props) {
             <span style={{ width: `${rank.progress * 100}%` }} />
           </span>
         </div>
-        <div className={`gauge stage-${heatStage.name.toLowerCase()}`}>
+        <div className={`gauge level-${heatLevel}`}>
           <span className="gauge-label">
-            Pressure <b>{heatStage.name}</b>
+            Heat <b>{LEVELS[heatLevel]?.name}</b>
           </span>
           <span
             className="gauge-bar"
             role="meter"
-            aria-label="Pressure"
+            aria-label="Heat"
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={Math.round(props.heat)}
@@ -124,7 +108,7 @@ export function Sidebar(props: Props) {
           </span>
         </div>
         <div className="timecard-row">
-          <span title="Tokens the providers reported, fired workers included">
+          <span title="Tokens the agents reported, crews and fired foremen included">
             {compactNumber(props.tokens)} tokens burned
           </span>
           {props.costUsd > 0 && (

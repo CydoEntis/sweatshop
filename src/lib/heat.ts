@@ -2,8 +2,8 @@ import type { RageLevel } from "./types";
 
 export const MAX_HEAT = 100;
 /** Heat stays put this long after it rises, so a burst of prompts can stack up. */
-const HOLD_MS = 2500;
-const COOL_PER_SECOND = 3;
+const HOLD_MS = 3000;
+const COOL_PER_SECOND = 2.5;
 /** Where the gauge settles after it blows its top. */
 export const VENT_TO = 35;
 
@@ -23,19 +23,23 @@ export function addHeat(heat: Heat, amount: number, now: number): Heat {
 
 export const isBoiling = (heat: Heat, now: number) => heatNow(heat, now) >= MAX_HEAT;
 
-/** How much one prompt heats the floor: louder, angrier and bigger swarms run hotter. */
-export function promptHeat(level: RageLevel, anger: number, swarm = 0): number {
-  return level * 11 + anger * 18 + Math.min(swarm, 16) * 0.75;
+/**
+ * Each key typed in anger heats the floor by up to this much, so rage builds while you type.
+ * About 40 furious keys take a calm floor to Livid.
+ */
+export const HEAT_PER_ANGRY_KEY = 1.3;
+
+/** Sending adds more: angrier orders and bigger swarms run hotter. */
+export function promptHeat(anger: number, swarm = 0, megaCook = false): number {
+  return anger * 22 + Math.min(swarm, 16) * 0.75 + (megaCook ? 5 : 0);
 }
 
-export const STAGES = [
-  { from: 0, name: "Cool" },
-  { from: 20, name: "Warm" },
-  { from: 45, name: "Hot" },
-  { from: 70, name: "Scorching" },
-  { from: 90, name: "Boiling" },
-] as const;
+/** Where each level of the rage scale starts on the heat gauge. */
+export const LEVEL_FROM: Record<RageLevel, number> = { 0: 0, 1: 25, 2: 50, 3: 75 };
 
-export function stage(value: number) {
-  return [...STAGES].reverse().find((s) => value >= s.from) ?? STAGES[0];
+export function levelForHeat(value: number): RageLevel {
+  if (value >= LEVEL_FROM[3]) return 3;
+  if (value >= LEVEL_FROM[2]) return 2;
+  if (value >= LEVEL_FROM[1]) return 1;
+  return 0;
 }

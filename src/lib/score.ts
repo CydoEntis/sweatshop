@@ -28,7 +28,8 @@ export const LEVEL_POINTS: Record<RageLevel, Bonus> = {
 
 export const EVENT_POINTS = {
   shutUp: { label: "Shut up bonus", points: 200 },
-  fire: { label: "Pink slip", points: 500 },
+  fire: { label: "Foreman fired", points: 500 },
+  dismiss: { label: "Pink slip", points: 100 },
   promote: { label: "Promotion", points: 150 },
   boil: { label: "Boiling point", points: 1000 },
 } as const satisfies Record<string, Bonus>;

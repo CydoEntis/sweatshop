@@ -1,8 +1,9 @@
 import type { FloorState } from "./floor";
 import type { Settings } from "./types";
 
-const FLOOR_KEY = "sweatshop.floor.v1";
-const SETTINGS_KEY = "sweatshop.settings.v1";
+/** v2: projects with a foreman and crew. Saves from the old worker floor are left alone. */
+const FLOOR_KEY = "sweatshop.floor.v2";
+const SETTINGS_KEY = "sweatshop.settings.v2";
 const STATS_KEY = "sweatshop.stats.v1";
 
 export type Stats = {
@@ -21,8 +22,8 @@ export const loadStats = (): Stats => ({ ...NO_STATS, ...read<Partial<Stats>>(ST
 export const saveStats = (stats: Stats) => localStorage.setItem(STATS_KEY, JSON.stringify(stats));
 
 export const DEFAULT_SETTINGS: Settings = {
-  chatModel: "",
   claudeModel: "",
+  codexModel: "",
   permissionMode: "acceptEdits",
 };
 
@@ -40,7 +41,7 @@ function read<T>(key: string): T | undefined {
 
 export function loadFloor(): FloorState {
   const saved = read<FloorState>(FLOOR_KEY);
-  return saved && Array.isArray(saved.workers) ? saved : { workers: [] };
+  return saved && Array.isArray(saved.projects) ? saved : { projects: [] };
 }
 
 export const saveFloor = (state: FloorState) => localStorage.setItem(FLOOR_KEY, JSON.stringify(state));

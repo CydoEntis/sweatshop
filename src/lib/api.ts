@@ -1,19 +1,15 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import type { ChatTurn } from "./floor";
-import type { PermissionMode, WorkEvent } from "./types";
+import type { PermissionMode, Provider, WorkEvent } from "./types";
 
-export type KeySource = "env" | "saved" | "none";
-
-export type ClaudeRun = {
+export type Run = {
   jobId: string;
   folder: string;
   prompt: string;
+  /** The foreman's session (Claude Code) or thread (Codex), after its first order. */
   sessionId?: string;
   model?: string;
   permissionMode: PermissionMode;
 };
-
-export type ChatRun = { jobId: string; model: string; messages: ChatTurn[] };
 
 function channel(onEvent: (event: WorkEvent) => void) {
   const ch = new Channel<WorkEvent>();
@@ -21,18 +17,14 @@ function channel(onEvent: (event: WorkEvent) => void) {
   return ch;
 }
 
-/** Resolves once the job has finished; its events arrive through `onEvent` before that. */
-export const runClaude = (run: ClaudeRun, onEvent: (event: WorkEvent) => void) =>
-  invoke<void>("claude_run", { run, onEvent: channel(onEvent) });
-
-export const runChat = (run: ChatRun, onEvent: (event: WorkEvent) => void) =>
-  invoke<void>("chat_stream", { run, onEvent: channel(onEvent) });
+/** Resolves once the order has finished; its events arrive through `onEvent` before that. */
+export function runForeman(provider: Provider, run: Run, onEvent: (event: WorkEvent) => void) {
+  if (provider === "claude") return invoke<void>("claude_run", { run, onEvent: channel(onEvent) });
+  const { sessionId, ...rest } = run;
+  return invoke<void>("codex_run", { run: { ...rest, threadId: sessionId }, onEvent: channel(onEvent) });
+}
 
 export const stopJob = (jobId: string) => invoke<boolean>("stop_job", { jobId });
-export const listModels = () => invoke<string[]>("list_models");
-export const keyStatus = () => invoke<KeySource>("key_status");
-export const saveKey = (key: string) => invoke<KeySource>("save_key", { key });
-export const clearKey = () => invoke<KeySource>("clear_key");
 
 /** Tauri rejects with the command's error string; anything else is shown as best it can be. */
 export const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
