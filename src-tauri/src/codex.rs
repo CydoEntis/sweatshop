@@ -52,6 +52,34 @@ pub struct CodexRun {
     /// Another computer to run on, over ssh; None runs here.
     #[serde(default)]
     machine: Option<Machine>,
+    /// Skills the order calls by name, as `skills/list` reported them.
+    #[serde(default)]
+    skills: Vec<SkillRef>,
+    /// A side question (/btw): a throwaway, read-only fork of the thread.
+    #[serde(default)]
+    side: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SkillRef {
+    name: String,
+    path: String,
+}
+
+/// Longest skill path accepted from the window.
+const MAX_SKILL_PATH: usize = 1024;
+
+fn check_skills(skills: &[SkillRef]) -> Result<(), String> {
+    for skill in skills {
+        validate::skill_name(&skill.name)?;
+        if skill.path.is_empty()
+            || skill.path.len() > MAX_SKILL_PATH
+            || skill.path.contains(['\n', '\r', '\0'])
+        {
+            return Err("invalid skill path".into());
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -68,6 +96,7 @@ pub async fn codex_run(
     if let Some(model) = &run.model {
         validate::model(model)?;
     }
+    check_skills(&run.skills)?;
     let folder = Place::open(&run.folder, run.machine.clone())?;
     images::check(&run.images)?;
     let mut cancel = jobs.register(&run.job_id)?;
@@ -225,6 +254,99 @@ pub async fn codex_models() -> Result<Vec<CodexModel>, String> {
     Ok(parse_models(&asked?))
 }
 
+/// A skill the user's Codex offers in a folder.
+#[derive(Debug, serde::Serialize)]
+pub struct CodexSkill {
+    name: String,
+    desc: String,
+    path: String,
+}
+
+/// Asks the user's Codex which skills it offers in this folder (theirs, the project's, its own).
+#[tauri::command]
+pub async fn codex_skills(
+    folder: String,
+    machine: Option<Machine>,
+) -> Result<Vec<CodexSkill>, String> {
+    let place = Place::open(&folder, machine)?;
+    let mut cmd = match &place {
+        Place::Here(dir) => {
+            let program = programs::find("codex")
+                .ok_or_else(|| programs::not_found("codex", INSTALL_HINT))?;
+            let mut cmd = programs::command(&program);
+            cmd.current_dir(dir).arg("app-server");
+            cmd
+        }
+        Place::There(machine, dir) => remote::agent(
+            machine,
+            dir,
+            "codex-skills",
+            "codex",
+            &["app-server".to_owned()],
+        )?,
+    };
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| format!("couldn't start Codex: {e}"))?;
+    let mut rpc = Rpc {
+        stdin: child.stdin.take().ok_or("codex has no stdin")?,
+        lines: BufReader::new(child.stdout.take().ok_or("codex has no stdout")?).lines(),
+        next_id: 1,
+    };
+    let mut quiet = Listener {
+        crew: Translator::default(),
+        on_event: None,
+    };
+    let asked = tokio::time::timeout(MODELS_TIMEOUT, async {
+        let client = json!({ "name": "sweatshop", "title": "Sweatshop", "version": env!("CARGO_PKG_VERSION") });
+        call(&mut rpc, "initialize", json!({ "clientInfo": client, "capabilities": null }), &mut quiet).await?;
+        rpc.write(json!({ "jsonrpc": "2.0", "method": "initialized" })).await?;
+        call(&mut rpc, "skills/list", json!({ "cwds": [place.shown()] }), &mut quiet).await
+    })
+    .await
+    .map_err(|_| "Codex took too long to list its skills".to_owned());
+    let _ = child.kill().await;
+    if let Some(machine) = place.machine() {
+        remote::stop_agent(machine, "codex-skills").await;
+    }
+    Ok(parse_skills(&asked??))
+}
+
+fn parse_skills(list: &Value) -> Vec<CodexSkill> {
+    let mut out: Vec<CodexSkill> = Vec::new();
+    let skills = list["data"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|entry| entry["skills"].as_array().into_iter().flatten());
+    for s in skills {
+        let (Some(name), Some(path)) = (s["name"].as_str(), s["path"].as_str()) else {
+            continue;
+        };
+        // The same skill can sit in more than one folder; the first one Codex lists wins.
+        if s["enabled"] == false
+            || validate::skill_name(name).is_err()
+            || out.iter().any(|o| o.name == name)
+        {
+            continue;
+        }
+        let desc = s["shortDescription"]
+            .as_str()
+            .or_else(|| s["description"].as_str())
+            .unwrap_or_default();
+        out.push(CodexSkill {
+            name: name.to_owned(),
+            desc: shorten(desc),
+            path: path.to_owned(),
+        });
+    }
+    out
+}
+
 fn parse_models(list: &Value) -> Vec<CodexModel> {
     list["data"]
         .as_array()
@@ -320,15 +442,26 @@ async fn drive(
         let mut settings = json!({
             "cwd": folder.shown(),
             "approvalPolicy": "never",
-            "sandbox": sandbox(run.permission_mode),
+            "sandbox": if run.side { "read-only" } else { sandbox(run.permission_mode) },
         });
+        if run.side {
+            settings["ephemeral"] = json!(true);
+        }
         if let Some(model) = &run.model {
             settings["model"] = json!(model);
         }
         let started = match &run.thread_id {
             Some(id) => {
                 settings["threadId"] = json!(id);
-                call(&mut rpc, "thread/resume", settings, &mut listener).await?
+                // A side question works on a copy, so the foreman's thread never sees it.
+                let method = if run.side {
+                    // Codex refuses an ephemeral fork that would send back the whole history.
+                    settings["excludeTurns"] = json!(true);
+                    "thread/fork"
+                } else {
+                    "thread/resume"
+                };
+                call(&mut rpc, method, settings, &mut listener).await?
             }
             None => call(&mut rpc, "thread/start", settings, &mut listener).await?,
         };
@@ -336,7 +469,12 @@ async fn drive(
         send(on_event, WorkEvent::Session { id: thread.clone() })?;
         listener.crew.main = Some(thread.clone());
 
-        let mut input = vec![json!({ "type": "text", "text": run.prompt, "text_elements": [] })];
+        let mut input: Vec<Value> = run
+            .skills
+            .iter()
+            .map(|s| json!({ "type": "skill", "name": s.name, "path": s.path }))
+            .collect();
+        input.push(json!({ "type": "text", "text": run.prompt, "text_elements": [] }));
         for path in &pictures {
             input.push(json!({ "type": "localImage", "path": path }));
         }
@@ -656,6 +794,28 @@ impl Translator {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn skills_drop_duplicates_disabled_and_bad_names() {
+        let list = json!({ "data": [{ "cwd": "/p", "errors": [], "skills": [
+            { "name": "hello", "path": "/p/.agents/skills/hello/SKILL.md", "enabled": true, "description": "Says hello" },
+            { "name": "hello", "path": "/p/.codex/skills/hello/SKILL.md", "enabled": true, "description": "again" },
+            { "name": "off", "path": "/x", "enabled": false, "description": "" },
+            { "name": "bad name", "path": "/y", "enabled": true, "description": "" },
+            { "name": "review-agent", "path": "/z", "enabled": true, "description": "long", "shortDescription": "Review" },
+        ]}]});
+        let names: Vec<_> = parse_skills(&list)
+            .into_iter()
+            .map(|s| (s.name, s.desc))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("hello".to_owned(), "Says hello".to_owned()),
+                ("review-agent".to_owned(), "Review".to_owned())
+            ]
+        );
+    }
 
     const MAIN: &str = "main-thread";
     const HELPER: &str = "helper-thread";

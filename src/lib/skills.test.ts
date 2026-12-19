@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { department, parseCommand, SKILLS, suggest } from "./skills";
+import { department, parseAgentCommand, parseCommand, SKILLS, suggest, suggestAgent } from "./skills";
 
 const skill = (id: string) => SKILLS.find((s) => s.id === id);
 
@@ -25,5 +25,21 @@ describe("skills", () => {
     expect(department("Fix the crash on start")).toBe("Fixes");
     expect(department("Restyle the layout")).toBe("Design");
     expect(department("Add caching")).toBe("Build");
+  });
+});
+
+describe("agent skills", () => {
+  const skills = [{ name: "code-review" }, { name: "anthropic-skills:pdf" }, { name: "review-agent", path: "/s/SKILL.md" }];
+
+  it("suggests by prefix first, then by any match", () => {
+    expect(suggestAgent("/rev", skills).map((s) => s.name)).toEqual(["review-agent", "code-review"]);
+    expect(suggestAgent("/", skills)).toHaveLength(3);
+    expect(suggestAgent("/code-review now", skills)).toEqual([]);
+  });
+
+  it("calls a skill only by its exact name, with the rest as arguments", () => {
+    expect(parseAgentCommand("/Code-Review  the auth\nmodule", skills)).toEqual({ skill: skills[0], args: "the auth\nmodule" });
+    expect(parseAgentCommand("/anthropic-skills:pdf", skills)?.args).toBe("");
+    expect(parseAgentCommand("/code", skills)).toBeUndefined();
   });
 });

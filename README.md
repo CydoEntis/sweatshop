@@ -57,6 +57,15 @@ Type `/` in the message box.
 | `/departments` | tags helpers by team, guessed from their tasks |
 | `/scrap` | puts every file back as it was before your last order (git projects only) |
 | `/cleanhouse` | pink-slips the crew and fires the foreman |
+| `/btw question` | asks the foreman something on the side, even mid-order: a copy of its session with no tools answers, and nothing joins the chat |
+
+Below Sweatshop's own, the menu lists the agent's skills for the project's folder: your skills,
+the project's and your plugins' for Claude Code (plus `/compact`, `/context`, `/usage`, `/init`,
+`/recap` and `/security-review`), and the skills `codex` reports for Codex. `/code-review the auth
+module` runs that skill with the rest of the line as its input. Claude Code's interactive commands
+(`/model`, `/config`, `/clear` and the like) aren't offered: Sweatshop has its own controls for
+those. Listing Claude Code's commands runs its free `/context` command once per folder; nothing is
+sent to the model.
 
 Firing the foreman (the **Fire** chip, or `/cleanhouse`) asks them for a handover note first;
 the next foreman gets it with your next order.

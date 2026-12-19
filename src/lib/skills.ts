@@ -1,3 +1,5 @@
+import type { AgentSkill } from "./types";
+
 export type SkillId =
   | "swarm"
   | "maxswarm"
@@ -10,7 +12,8 @@ export type SkillId =
   | "warning"
   | "departments"
   | "scrap"
-  | "cleanhouse";
+  | "cleanhouse"
+  | "btw";
 
 export type Skill = {
   id: SkillId;
@@ -37,6 +40,7 @@ export const SKILLS: readonly Skill[] = [
   { id: "departments", name: "Departments", cmd: "/departments", cost: 4, mod: false, desc: "Crew grouped into teams", icon: "M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z" },
   { id: "scrap", name: "Scrap it", cmd: "/scrap", cost: 10, mod: false, desc: "Undo the last shift's changes", icon: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" },
   { id: "cleanhouse", name: "Clean house", cmd: "/cleanhouse", cost: 25, mod: false, desc: "Fire the foreman and the whole crew", icon: "M15 3l-4 8M6 11h10l-1.5 10h-7zM9.5 15v3M12.5 15v3" },
+  { id: "btw", name: "By the way", cmd: "/btw", cost: 0, mod: false, desc: "Side question; the foreman keeps working", icon: "M4 5h16v11H9l-5 4zM12 8v3M12 13.5v.5" },
 ];
 
 /** The skills a half-typed `/command` could mean. */
@@ -59,6 +63,25 @@ export function parseCommand(draft: string, highlighted?: Skill): Command | "unk
   const skill = SKILLS.find((s) => s.cmd === `/${name.toLowerCase()}`) ?? highlighted;
   if (!skill) return "unknown";
   return { skill, count: count ? Number(count) : undefined, rest: rest.trim() };
+}
+
+/** The agent's own skills a half-typed `/command` could mean. */
+export function suggestAgent(draft: string, skills: readonly AgentSkill[]): AgentSkill[] {
+  const m = /^\/([\w:.-]*)$/.exec(draft.trimEnd());
+  if (!m) return [];
+  const query = (m[1] ?? "").toLowerCase();
+  const starts = skills.filter((s) => s.name.toLowerCase().startsWith(query));
+  const within = skills.filter((s) => !s.name.toLowerCase().startsWith(query) && s.name.toLowerCase().includes(query));
+  return [...starts, ...within];
+}
+
+/** `/code-review the auth module` calls the agent's own skill, when the agent has one by that name. */
+export function parseAgentCommand(draft: string, skills: readonly AgentSkill[]): { skill: AgentSkill; args: string } | undefined {
+  const m = /^\/([\w:.-]+)(?:\s+([\s\S]*))?$/.exec(draft.trim());
+  if (!m) return undefined;
+  const name = (m[1] ?? "").toLowerCase();
+  const skill = skills.find((s) => s.name.toLowerCase() === name);
+  return skill && { skill, args: (m[2] ?? "").trim() };
 }
 
 /** Departments, guessed from what a helper was asked to do. */

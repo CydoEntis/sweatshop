@@ -22,6 +22,8 @@ use crate::{images, programs, validate};
 const STDERR_TAIL_CHARS: usize = 600;
 const INSTALL_HINT: &str =
     "Install Claude Code from https://claude.com/claude-code and log in once in a terminal.";
+/// The model name on a message Claude Code wrote itself, without asking the model.
+const SYNTHETIC: &str = "<synthetic>";
 /// The tools Claude Code uses to hire a helper agent (the name changed between releases).
 const HIRE_TOOLS: [&str; 2] = ["Agent", "Task"];
 
@@ -49,6 +51,10 @@ pub struct ClaudeRun {
     /// Another computer to run on, over ssh; None runs here.
     #[serde(default)]
     machine: Option<Machine>,
+    /// A side question (/btw): a throwaway copy of the session, with no tools, that leaves
+    /// the foreman's own session as it was.
+    #[serde(default)]
+    side: bool,
 }
 
 pub fn check_folder(folder: &str) -> Result<PathBuf, String> {
@@ -102,6 +108,21 @@ fn args(run: &ClaudeRun, with_pictures: bool) -> Vec<String> {
     .to_vec();
     if let Some(id) = &run.session_id {
         args.extend(["--resume".to_owned(), id.clone()]);
+        if run.side {
+            args.push("--fork-session".to_owned());
+        }
+    }
+    if run.side {
+        // No tools and no MCP servers: it answers from what the session already knows.
+        args.extend(
+            [
+                "--no-session-persistence",
+                "--tools",
+                "",
+                "--strict-mcp-config",
+            ]
+            .map(str::to_owned),
+        );
     }
     if let Some(model) = &run.model {
         args.extend(["--model".to_owned(), model.clone()]);
@@ -208,6 +229,116 @@ async fn drive(
         ));
     }
     Ok(Finish::Done)
+}
+
+/// Built-in commands that do something useful without a terminal; the rest (model, config,
+/// clear and the like) belong to Claude Code's own screen.
+const HEADLESS_COMMANDS: [&str; 6] = [
+    "compact",
+    "context",
+    "usage",
+    "init",
+    "recap",
+    "security-review",
+];
+/// A local command, answered without asking the model, so listing the commands costs nothing.
+const PROBE: &str = "/context";
+const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(25);
+
+/// The skills and commands Claude Code offers in this folder: the user's, the project's and
+/// the plugins' skills, plus the built-ins that work here.
+#[tauri::command]
+pub async fn claude_commands(
+    folder: String,
+    machine: Option<Machine>,
+) -> Result<Vec<String>, String> {
+    let place = Place::open(&folder, machine)?;
+    let args: Vec<String> = [
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--no-session-persistence",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    let mut cmd = match &place {
+        Place::Here(dir) => {
+            let program = programs::find("claude")
+                .ok_or_else(|| programs::not_found("claude", INSTALL_HINT))?;
+            let mut cmd = programs::command(&program);
+            cmd.current_dir(dir).args(&args);
+            cmd
+        }
+        Place::There(machine, dir) => {
+            remote::agent(machine, dir, "claude-commands", "claude", &args)?
+        }
+    };
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| format!("couldn't start Claude Code: {e}"))?;
+    let mut stdin = child.stdin.take().ok_or("claude has no stdin")?;
+    stdin
+        .write_all(PROBE.as_bytes())
+        .await
+        .map_err(|e| format!("couldn't ask claude for its commands: {e}"))?;
+    drop(stdin);
+    let mut lines = BufReader::new(child.stdout.take().ok_or("claude has no stdout")?).lines();
+    let found = tokio::time::timeout(PROBE_TIMEOUT, async {
+        while let Some(line) = lines
+            .next_line()
+            .await
+            .map_err(|e| format!("couldn't read claude's output: {e}"))?
+        {
+            let Ok(value) = serde_json::from_str::<Value>(&line) else {
+                continue;
+            };
+            if value["type"] == "system" && value["subtype"] == "init" {
+                return Ok(commands_from_init(&value));
+            }
+        }
+        Err("Claude Code ended without listing its commands".to_owned())
+    })
+    .await
+    .map_err(|_| "Claude Code took too long to list its commands".to_owned());
+    // The answer is in; the probe itself is of no use.
+    let _ = child.kill().await;
+    if let Some(machine) = place.machine() {
+        remote::stop_agent(machine, "claude-commands").await;
+    }
+    found?
+}
+
+fn commands_from_init(init: &Value) -> Vec<String> {
+    let names = |key: &str| -> Vec<String> {
+        init[key]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect()
+    };
+    let terminal_only = names("terminal_slash_commands");
+    let all = names("slash_commands");
+    let mut out: Vec<String> = Vec::new();
+    let builtins = all
+        .iter()
+        .filter(|n| HEADLESS_COMMANDS.contains(&n.as_str()))
+        .cloned();
+    for name in names("skills").into_iter().chain(builtins) {
+        if validate::skill_name(&name).is_ok()
+            && !name.starts_with("__")
+            && !terminal_only.contains(&name)
+            && !out.contains(&name)
+        {
+            out.push(name);
+        }
+    }
+    out
 }
 
 /// One user message for `--input-format stream-json`: the order's text, then its pictures.
@@ -460,6 +591,17 @@ pub fn parse_line(line: &str) -> Vec<WorkEvent> {
             helper_message(&v, parent(&v).unwrap_or_default())
         }
         Some("user") => helper_tokens(&v).into_iter().collect(),
+        // A local command (/context, /usage, /compact) answers without the model, so nothing
+        // streams: its whole answer arrives in one message.
+        Some("assistant") if v["message"]["model"] == SYNTHETIC => v["message"]["content"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|block| block["text"].as_str())
+            .map(|text| WorkEvent::Text {
+                text: text.to_owned(),
+            })
+            .collect(),
         Some("assistant") => v["message"]["content"]
             .as_array()
             .into_iter()
@@ -501,6 +643,59 @@ pub fn parse_line(line: &str) -> Vec<WorkEvent> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn commands_are_skills_plus_the_builtins_that_work_without_a_terminal() {
+        let init = serde_json::json!({
+            "type": "system", "subtype": "init",
+            "slash_commands": ["clear", "compact", "model", "code-review", "doctor", "__secret", "plan-pull"],
+            "skills": ["code-review", "plan-pull", "anthropic-skills:pdf", "bad name", "doctor"],
+            "terminal_slash_commands": ["doctor"],
+        });
+        assert_eq!(
+            commands_from_init(&init),
+            [
+                "code-review",
+                "plan-pull",
+                "anthropic-skills:pdf",
+                "compact"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_side_question_forks_the_session_and_has_no_tools() {
+        let run: ClaudeRun = serde_json::from_value(serde_json::json!({
+            "jobId": "btw-1", "folder": ".", "prompt": "q", "sessionId": "s1",
+            "permissionMode": "acceptEdits", "side": true,
+        }))
+        .unwrap();
+        let args = args(&run, false);
+        let at = |flag: &str| args.iter().position(|a| a == flag);
+        assert!(at("--fork-session").is_some());
+        assert!(at("--no-session-persistence").is_some());
+        assert_eq!(args[at("--tools").unwrap() + 1], "");
+        let plain: ClaudeRun = serde_json::from_value(serde_json::json!({
+            "jobId": "r1", "folder": ".", "prompt": "q", "sessionId": "s1", "permissionMode": "acceptEdits",
+        }))
+        .unwrap();
+        assert!(!args_has(&plain, "--fork-session") && !args_has(&plain, "--tools"));
+    }
+
+    #[test]
+    fn a_local_commands_answer_comes_through_whole() {
+        let line = r#"{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"Context usage: 5%"}]},"parent_tool_use_id":null}"#;
+        assert_eq!(
+            parse_line(line),
+            vec![WorkEvent::Text {
+                text: "Context usage: 5%".into()
+            }]
+        );
+    }
+
+    fn args_has(run: &ClaudeRun, flag: &str) -> bool {
+        args(run, false).iter().any(|a| a == flag)
+    }
 
     #[test]
     fn init_reports_the_session() {

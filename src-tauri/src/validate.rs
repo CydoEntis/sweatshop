@@ -3,6 +3,7 @@
 const MAX_JOB_ID: usize = 128;
 const MAX_MODEL: usize = 96;
 const MAX_SESSION_ID: usize = 64;
+const MAX_SKILL_NAME: usize = 96;
 pub const MAX_PROMPT_CHARS: usize = 200_000;
 
 pub fn job_id(id: &str) -> Result<(), String> {
@@ -52,6 +53,20 @@ pub fn prompt(text: &str) -> Result<(), String> {
         return Err(format!("the prompt is over {MAX_PROMPT_CHARS} characters"));
     }
     Ok(())
+}
+
+/// A skill or command name as the agent reports it: `code-review`, `plugin:skill`, `v1.2`.
+pub fn skill_name(name: &str) -> Result<(), String> {
+    let ok = !name.is_empty()
+        && name.len() <= MAX_SKILL_NAME
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ':' | '.'));
+    if ok {
+        Ok(())
+    } else {
+        Err("invalid skill name".into())
+    }
 }
 
 #[cfg(test)]

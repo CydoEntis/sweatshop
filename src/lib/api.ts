@@ -1,5 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import type { Effort, Machine, PermissionMode, Provider, WorkEvent } from "./types";
+import type { AgentSkill, Effort, Machine, PermissionMode, Provider, WorkEvent } from "./types";
 
 /** How the backend reaches another computer: ssh to this host. Undefined means this computer. */
 export type Remote = { host: string; port?: number };
@@ -16,7 +16,28 @@ export type Run = {
   permissionMode: PermissionMode;
   images: string[];
   machine?: Remote;
+  /** Codex skills the order calls; Claude Code reads its skill from the prompt's first line. */
+  skills?: { name: string; path: string }[];
+  /** A side question (/btw): a throwaway copy of the session with no tools. */
+  side?: boolean;
 };
+
+/** What Claude Code's built-in commands do, for the menu; skills bring no description. */
+const CLAUDE_BUILTINS: Record<string, string> = {
+  compact: "Squash the chat history to free up context",
+  context: "How full the context window is",
+  usage: "How much of your plan's limits you've used",
+  init: "Write a CLAUDE.md for this project",
+  recap: "Recap the session so far",
+  "security-review": "Security review of the pending changes",
+};
+
+/** The skills and commands the agent offers in this folder. */
+export async function agentSkills(provider: Provider, folder: string, machine?: Remote): Promise<AgentSkill[]> {
+  if (provider === "codex") return invoke<AgentSkill[]>("codex_skills", { folder, machine });
+  const names = await invoke<string[]>("claude_commands", { folder, machine });
+  return names.map((name) => ({ name, desc: CLAUDE_BUILTINS[name] }));
+}
 
 function channel(onEvent: (event: WorkEvent) => void) {
   const ch = new Channel<WorkEvent>();

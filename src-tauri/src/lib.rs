@@ -21,6 +21,8 @@ pub fn run() {
             claude::claude_run,
             codex::codex_run,
             codex::codex_models,
+            codex::codex_skills,
+            claude::claude_commands,
             jobs::stop_job,
             accounts::accounts,
             accounts::machine_check,

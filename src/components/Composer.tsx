@@ -1,14 +1,15 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from "react";
+import { Fragment, useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from "react";
 import { errorText, imagePreview, savePaste } from "../lib/api";
 import { folderName, homePath } from "../lib/format";
 import { showCombo } from "../lib/keys";
 import { keyAnger } from "../lib/heat";
 import { LEVELS, MAX_SWARM, MIN_SWARM } from "../lib/rage";
-import { parseCommand, suggest, type Skill, type SkillId } from "../lib/skills";
-import { NO_MODS, type BranchPlan, type Keys, type Machine, type Mods, type Project, type Provider, type RageLevel, type Reply } from "../lib/types";
+import { parseAgentCommand, parseCommand, suggest, suggestAgent, type Skill, type SkillId } from "../lib/skills";
+import { NO_MODS, type AgentSkill, type BranchPlan, type Keys, type Machine, type Mods, type Project, type Provider, type RageLevel, type Reply } from "../lib/types";
 import { Dock } from "./Dock";
+import { Markdown } from "./Markdown";
 import { AgentLogo, AngryFlame, FolderMark, ICON, PROVIDERS, Stroke } from "./Icons";
 import { modelLabel } from "../lib/models";
 import { ModelPicker } from "./ModelPicker";
@@ -21,7 +22,16 @@ const MAX_IMAGES = 6;
 /** Pictures go with the order itself; any other dropped file is copied into the project. */
 const PICTURE = /\.(png|jpe?g|gif|webp)$/i;
 
-export type Outgoing = { words: string; keys: number[]; mods: Mods; images: string[] };
+/** `skill` is the agent's own skill the order calls, with `args` the words after its name. */
+export type Outgoing = { words: string; keys: number[]; mods: Mods; images: string[]; skill?: AgentSkill; args?: string };
+
+/** A side question (/btw) and its answer, shown over the box; it never joins the chat. */
+export type Btw = { id: string; question: string; answer: string; done: boolean; error?: string };
+
+type Opt = { kind: "sweat"; skill: Skill } | { kind: "agent"; skill: AgentSkill };
+const optCmd = (o: Opt) => (o.kind === "sweat" ? o.skill.cmd : `/${o.skill.name}`);
+/** The agent's skills shown at once; typing narrows the rest down. */
+const AGENT_SHOWN = 40;
 
 type Image = { path: string; url?: string };
 type MenuId = "folder" | "branch" | "model";
@@ -77,6 +87,11 @@ export function Composer(props: {
   /** The crew chip on a new project, when bots are on. */
   crew?: { label: string; onOpen: () => void };
   onToast: (text: string) => void;
+  /** The agent's own skills and commands in this folder, or why they couldn't be listed. */
+  agentSkills: { skills: AgentSkill[]; error?: string; loading?: boolean };
+  btw?: Btw;
+  onBtw: (question: string) => void;
+  onCloseBtw: () => void;
   sendKey: Keys["send"];
   shutUpKey: string;
 }) {
@@ -96,7 +111,11 @@ export function Composer(props: {
   const raging = caps && focused;
   const area = useRef<HTMLTextAreaElement>(null);
 
-  const list = suggest(draft);
+  const sweat = suggest(draft);
+  const agentLabel = PROVIDERS[project.provider].label;
+  const agentOpts = suggestAgent(draft, props.agentSkills.skills).filter((a) => !sweat.some((s) => s.cmd === `/${a.name}`));
+  const list: Opt[] = [...sweat.map((skill) => ({ kind: "sweat" as const, skill })), ...agentOpts.slice(0, AGENT_SHOWN).map((skill) => ({ kind: "agent" as const, skill }))];
+  const menuOpen = list.length > 0 || (draft === "/" && Boolean(props.agentSkills.error || props.agentSkills.loading));
   const sendLabel = props.sendKey === "modEnter" ? showCombo("Mod+Enter") : "Enter";
   const fresh = project.fresh;
   // A fired foreman's finished crew stays on the Floor, not over the new foreman's message box.
@@ -155,8 +174,8 @@ export function Composer(props: {
     }
   }
 
-  async function send(words: string, withMods: Mods) {
-    const sent = await props.onSend({ words, keys: keys.current, mods: withMods, images: images.map((i) => i.path) });
+  async function send(words: string, withMods: Mods, agent?: { skill: AgentSkill; args: string }) {
+    const sent = await props.onSend({ words, keys: keys.current, mods: withMods, images: images.map((i) => i.path), skill: agent?.skill, args: agent?.args });
     if (!sent) return;
     setDraft("");
     saved.current = "";
@@ -165,18 +184,30 @@ export function Composer(props: {
     keys.current = [];
   }
 
-  function submit(chosen?: Skill) {
+  function submit(chosen?: Opt) {
     const text = draft.trim();
     if (!text) return;
-    const command = parseCommand(text, chosen ?? list[highlight]);
+    const picked = chosen ?? list[highlight];
     const first = text.split(/\s/)[0] ?? "";
+    const exact = parseCommand(text);
+    if (!exact) return void send(text, mods);
+    // Sweatshop's own skills first, then the agent's by exact name, then whatever the menu shows.
+    const agent = exact === "unknown" ? parseAgentCommand(text, props.agentSkills.skills) : undefined;
+    if (agent) return void send(text, mods, agent);
+    if (exact === "unknown" && picked?.kind === "agent") return void send(text, mods, { skill: picked.skill, args: text.slice(first.length).trim() });
+    const command = exact === "unknown" && picked?.kind === "sweat" ? parseCommand(text, picked.skill) : exact;
     // `/src/app.ts is broken` is an order about a path, not a skill.
     if (command === "unknown" && first.indexOf("/", 1) > 0) return void send(text, mods);
-    if (command === "unknown") return props.onToast(`No skill called ${first}.`);
-    if (!command) return void send(text, mods);
+    if (command === "unknown" || !command) return props.onToast(`No skill called ${first}.`);
+    const { skill, count, rest } = command;
+    if (skill.id === "btw") {
+      if (!rest) return props.onToast("Type your question after /btw.");
+      setDraft("");
+      setHighlight(0);
+      return props.onBtw(rest);
+    }
     setDraft("");
     setHighlight(0);
-    const { skill, count, rest } = command;
     if (!skill.mod) return props.onSkill(skill.id);
     toggleMod(skill, count);
     // `/swarm 6 add caching` turns the swarm on and sends the order in one go.
@@ -196,8 +227,8 @@ export function Composer(props: {
       }
       if (e.key === "Tab") {
         e.preventDefault();
-        const skill = list[highlight];
-        if (skill) setDraft(`${skill.cmd} `);
+        const opt = list[highlight];
+        if (opt) setDraft(`${optCmd(opt)} `);
         return;
       }
     }
@@ -358,31 +389,37 @@ export function Composer(props: {
             <div className="dim">Pick a project and branch above the box, or choose No project and just chat.</div>
           </div>
         )}
+        {props.btw && <BtwCard btw={props.btw} onClose={props.onCloseBtw} onToast={props.onToast} />}
         <div ref={props.boxRef} className={`box ${props.boxClass}${dragging ? " dropping" : ""}`} style={{ borderColor: raging ? CAPS_BORDER : ["#463D33", "#FF9F1CB3", "#FF5A1F", "#FF1F3D"][level], boxShadow: raging ? `${GLOW[level]}, ${CAPS_GLOW}` : GLOW[level] }}>
           {dragging && (
             <div className="drop-hint" aria-hidden>
               <strong>Drop it.</strong> Pictures go with your order; other files are copied into {project.root ? (project.machine ? `the folder on ${project.machine.name}` : "the project folder") : "the project once you pick one"}.
             </div>
           )}
-          {list.length > 0 && (
+          {menuOpen && (
             <div className="pop-menu skills-menu" role="listbox" aria-label="Skills">
-              {list.map((s, i) => (
-                <div
-                  key={s.id}
-                  role="option"
-                  aria-selected={i === highlight}
-                  className={`skill-opt${i === highlight ? " on" : ""}`}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    submit(s);
-                  }}
-                >
-                  <Stroke d={s.icon} size={15} />
-                  <span className="mono strong cmd">{s.cmd}</span>
-                  <span className="dim small ellipsis grow">{s.desc}</span>
-                  <span className="mono heat-cost">+{s.cost}°</span>
-                </div>
+              {list.map((o, i) => (
+                <Fragment key={`${o.kind}:${optCmd(o)}`}>
+                  {o.kind === "agent" && list[i - 1]?.kind !== "agent" && <span className="skills-head">{agentLabel} skills</span>}
+                  <div
+                    role="option"
+                    aria-selected={i === highlight}
+                    className={`skill-opt${i === highlight ? " on" : ""}`}
+                    ref={i === highlight ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      submit(o);
+                    }}
+                  >
+                    {o.kind === "sweat" ? <Stroke d={o.skill.icon} size={15} /> : <AgentLogo provider={project.provider} size={15} />}
+                    <span className="mono strong cmd">{optCmd(o)}</span>
+                    <span className="dim small ellipsis grow">{o.kind === "sweat" ? o.skill.desc : o.skill.desc ?? `${agentLabel}'s own skill`}</span>
+                    {o.kind === "sweat" && o.skill.cost > 0 && <span className="mono heat-cost">+{o.skill.cost}°</span>}
+                  </div>
+                </Fragment>
               ))}
+              {draft === "/" && props.agentSkills.loading && <span className="skills-note">Asking {agentLabel} for its skills…</span>}
+              {draft === "/" && props.agentSkills.error && <span className="skills-note">Couldn't list {agentLabel}'s skills: {props.agentSkills.error}</span>}
               <span className="hint">↑↓ choose · Tab completes · Enter uses · Esc closes</span>
             </div>
           )}
@@ -569,6 +606,25 @@ const GLOW = [
 ];
 
 /** Under the box once the foreman clocked in: which agent, where, and on what branch. These are fixed for the project. */
+function BtwCard({ btw, onClose, onToast }: { btw: Btw; onClose: () => void; onToast: (text: string) => void }) {
+  return (
+    <div className="btw-card msgin" role="dialog" aria-label="Side question">
+      <div className="btw-head">
+        <span className="btw-tag">/btw</span>
+        <span className="strong ellipsis grow">{btw.question}</span>
+        <button type="button" className="close" aria-label="Close the side question" onClick={onClose}>
+          ×
+        </button>
+      </div>
+      <div className="btw-body scrolly">
+        {btw.answer ? <Markdown text={btw.answer} onCopied={onToast} /> : !btw.error && <span className="dim">Thinking…</span>}
+        {btw.error && <div className="btw-error">{btw.error}</div>}
+      </div>
+      <div className="tiny dim2">{btw.done ? "Not added to the chat. The foreman never saw this." : "Answering from what the foreman knows, without touching anything…"}</div>
+    </div>
+  );
+}
+
 function WorkingOn({ project, swarm }: { project: Project; swarm: number }) {
   const where = project.bot ? `Chat with ${project.name}` : project.noProject ? "No project" : project.machine ? project.root : homePath(project.root);
   const branch = project.noProject || !project.isRepo ? undefined : project.branch.mode === "stay" ? project.currentBranch : project.branch.branch;

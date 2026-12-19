@@ -2,7 +2,7 @@ import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialo
 import { homeDir } from "@tauri-apps/api/path";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Chat } from "./components/Chat";
-import { Composer, type Outgoing } from "./components/Composer";
+import { Composer, type Btw, type Outgoing } from "./components/Composer";
 import { ContextMenu, type MenuAt, type MenuEntry } from "./components/ContextMenu";
 import { Confirm, TokensDialog } from "./components/Dialogs";
 import { PERMISSIONS, SettingsDialog, type SettingsTab } from "./components/Settings";
@@ -15,7 +15,7 @@ import { BannerWord, BonusPops, EmptyFloor, POP_STAGGER_MS, ShoutWord, type Bann
 import { EFFORTS, modelLabel, modelName } from "./lib/models";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
-import { botHome, downloadFile, errorText, gitChanged, gitCheckpoint, gitClone, gitInfo, gitPrepare, gitScrap, remoteOf, runForeman, scratchDir, sendFiles, stopJob } from "./lib/api";
+import { agentSkills, botHome, downloadFile, errorText, gitChanged, gitCheckpoint, gitClone, gitInfo, gitPrepare, gitScrap, remoteOf, runForeman, scratchDir, sendFiles, stopJob } from "./lib/api";
 import { burnRate, canSlip, currentShift, findHelper, projectTokens } from "./lib/crew";
 import { foremanName, helperTag } from "./lib/names";
 import { card, floorReducer, freshProject, isBlankDraft, isBusy, lastOrder, newId, projectLabel, recapOf, restore, runningReply, shiftCount, sys } from "./lib/floor";
@@ -30,7 +30,7 @@ import { blankBot, afterReply, botPreamble, NOTES_FILE, withPreamble, type Bot, 
 import { activeTeam, MAX_ROUNDS, parseAssignments, pmPreamble, reportsPrompt, taskPrompt, type Assignment, type Report, type Team } from "./lib/team";
 import { play, type Sound } from "./lib/sound";
 import { loadBots, loadFloor, loadCloneInto, loadRecent, loadSettings, loadStats, rememberFolder, rememberFolderOn, saveBots, saveCloneInto, saveFloor, saveSettings, saveStats, type Stats } from "./lib/storage";
-import type { BranchPlan, Machine, Order, Project, Provider, RageLevel, Reply, Settings, WorkEvent } from "./lib/types";
+import type { AgentSkill, BranchPlan, Machine, Order, Project, Provider, RageLevel, Reply, Settings, WorkEvent } from "./lib/types";
 
 /** Streaming updates arrive many times a second; saving waits for a quiet moment. */
 const SAVE_DELAY_MS = 600;
@@ -481,6 +481,85 @@ export default function App() {
     [patch, latest],
   );
 
+  // ——— The agent's own skills, and side questions ———
+
+  /** Skills by agent, machine and folder: each agent is asked once per place. */
+  const [skillLists, setSkillLists] = useState<Record<string, { skills: AgentSkill[]; error?: string; loading?: boolean }>>({});
+  const skillPlace = (p: Project) => {
+    const folder = p.noProject || !p.root ? cloneInto : p.folder || p.root;
+    return { folder, key: `${p.provider}|${p.machine?.id ?? ""}|${folder}` };
+  };
+  const skillsFor = (p: Project) => {
+    const place = skillPlace(p);
+    return skillLists[place.key] ?? { skills: [], loading: Boolean(place.folder) };
+  };
+  const selectedPlace = selected && skillPlace(selected);
+  useEffect(() => {
+    if (!selected || !selectedPlace?.folder || skillLists[selectedPlace.key]) return;
+    const { key, folder } = selectedPlace;
+    setSkillLists((all) => ({ ...all, [key]: { skills: [], loading: true } }));
+    agentSkills(selected.provider, folder, remoteOf(selected.machine)).then(
+      (skills) => setSkillLists((all) => ({ ...all, [key]: { skills } })),
+      (e: unknown) => setSkillLists((all) => ({ ...all, [key]: { skills: [], error: errorText(e) } })),
+    );
+  }, [selectedPlace?.key]); // a new place is the only reason to ask again
+
+  const [btws, setBtws] = useState<Record<string, Btw>>({});
+  const patchBtw = (projectId: string, id: string, change: (b: Btw) => Btw) =>
+    setBtws((all) => {
+      const b = all[projectId];
+      return b && b.id === id ? { ...all, [projectId]: change(b) } : all;
+    });
+
+  /** A side question: a no-tools copy of the foreman's session answers it; the chat never sees it. */
+  const askBtw = useCallback(
+    async (projectId: string, question: string) => {
+      const p = latest(projectId);
+      if (!p?.foreman || p.fresh || !p.folder) return showToast("Send your first order, then /btw can ask about it.");
+      const old = btws[projectId];
+      if (old && !old.done) await stopJob(old.id).catch(() => false);
+      const id = newId("btw");
+      setBtws((all) => ({ ...all, [projectId]: { id, question, answer: "", done: false } }));
+      // Without a session yet (a Codex thread starts with the first order), the chat itself is the context.
+      const recap = p.foreman.sessionId ? "" : recapOf(p.messages);
+      const prompt = `${recap ? `${recap}\n\n---\n\n` : ""}A quick side question from the boss. Answer it briefly from what you already know. Don't start any work, and don't mention this note.\n\n${question}`;
+      await runForeman(
+        p.provider,
+        {
+          jobId: id,
+          folder: p.folder,
+          prompt,
+          sessionId: p.foreman.sessionId,
+          model: p.model || undefined,
+          effort: p.effort,
+          permissionMode: settingsRef.current.permissionMode,
+          images: [],
+          machine: remoteOf(p.machine),
+          side: true,
+        },
+        (event) => {
+          if (event.type === "text") patchBtw(projectId, id, (b) => ({ ...b, answer: b.answer + event.text }));
+          else if (event.type === "paragraph") patchBtw(projectId, id, (b) => (b.answer && !b.answer.endsWith("\n\n") ? { ...b, answer: `${b.answer}\n\n` } : b));
+          else if (event.type === "error") patchBtw(projectId, id, (b) => ({ ...b, error: b.error ? `${b.error}\n${event.message}` : event.message }));
+        },
+      ).catch((e: unknown) => patchBtw(projectId, id, (b) => ({ ...b, error: errorText(e) })));
+      patchBtw(projectId, id, (b) => ({ ...b, done: true }));
+    },
+    [btws, latest, showToast],
+  );
+
+  const closeBtw = useCallback(
+    (projectId: string) => {
+      const b = btws[projectId];
+      if (b && !b.done) void stopJob(b.id).catch(() => false);
+      setBtws((all) => {
+        const { [projectId]: _gone, ...rest } = all;
+        return rest;
+      });
+    },
+    [btws],
+  );
+
   /** Puts a bot team on a project, or takes it back to the standard crew; a started project's new crew gets a recap. */
   const setCrew = useCallback(
     (projectId: string, team: Team | undefined) => {
@@ -770,7 +849,7 @@ export default function App() {
   );
 
   const runOrder = useCallback(
-    async (projectId: string, reply: Reply, folder: string, prompt: string, images: string[]): Promise<string> => {
+    async (projectId: string, reply: Reply, folder: string, prompt: string, images: string[], skills?: { name: string; path: string }[]): Promise<string> => {
       const p = latest(projectId);
       if (!p?.foreman) return "";
       const team = p.team ? activeTeam(p.team, botsRef.current) : undefined;
@@ -790,7 +869,7 @@ export default function App() {
         if (event.type === "hire" && floorRef.current.selectedId === projectId) sfx("clock");
         dispatch({ type: "event", projectId, replyId: reply.id, event, now: Date.now() });
       };
-      const runPm = (words: string, pictures: string[]) => {
+      const runPm = (words: string, pictures: string[], called?: { name: string; path: string }[]) => {
         const now = latest(projectId) ?? p;
         return runForeman(
           now.provider,
@@ -804,6 +883,7 @@ export default function App() {
             permissionMode: settingsRef.current.permissionMode,
             images: pictures,
             machine: remoteOf(now.machine),
+            skills: called,
           },
           onEvent,
         ).catch((error: unknown) => {
@@ -813,7 +893,7 @@ export default function App() {
         });
       };
       const whole = (async () => {
-        await runPm(prompt, images);
+        await runPm(prompt, images, skills);
         if (!team) return;
         for (let round = 1; round <= MAX_ROUNDS && !cancelled && !stoppedTeams.current.has(reply.id); round++) {
           const { assignments, unknown } = parseAssignments(roundText, team.bots);
@@ -925,7 +1005,10 @@ export default function App() {
       const bonuses = orderBonuses(lv, reading, mods);
       const total = bonuses.reduce((sum, b) => sum + b.points, 0) * mult;
       const added = addedLines(lv, mods);
-      const sent = buildPrompt(words, added);
+      // The agent's own skill: its name leads the prompt for Claude Code, and travels beside it
+      // for Codex; either way the words after the name are what the skill works on.
+      const skill = out.skill;
+      const sent = buildPrompt(skill ? (out.args ?? "") : words, added);
       let prompt = sent;
       if (foreman.handoverPending && foreman.handover) {
         prompt = foreman.recap ? withRecap(foreman.handover, sent) : withHandover(foreman.handover, sent);
@@ -937,6 +1020,8 @@ export default function App() {
         const notes = p.machine ? undefined : await botHome(team.pm.id).then(notesFile, () => undefined);
         prompt = withPreamble(pmPreamble(team.pm, team.bots, notes), prompt);
       }
+      if (skill && p.provider === "claude") prompt = prompt.trim() ? `/${skill.name}\n\n${prompt}` : `/${skill.name}`;
+      const codexSkills = skill && p.provider === "codex" && skill.path ? [{ name: skill.name, path: skill.path }] : undefined;
       // A snapshot of the folder before the order, so /scrap can put it back.
       const checkpoint = p.isRepo && !p.noProject ? await gitCheckpoint(folder, remoteOf(p.machine)).catch(() => null) : null;
 
@@ -977,7 +1062,7 @@ export default function App() {
       if (heatNow >= MAX_HEAT) boil(p.id);
       else setHeat(p.id, heatNow);
       const tokensBefore = p.tokens;
-      void runOrder(p.id, reply, folder, prompt, out.images).then(() => {
+      void runOrder(p.id, reply, folder, prompt, out.images, codexSkills).then(() => {
         if (checkpoint) void listChanged(p.id, reply.id, folder, checkpoint);
         if (bot) {
           const spent = (latest(p.id)?.tokens ?? tokensBefore) - tokensBefore;
@@ -1490,6 +1575,10 @@ export default function App() {
                     onBranch={(plan: BranchPlan) => patch(selected.id, { branch: plan })}
                     crew={!selected.bot ? { label: selected.team ? `Bot team · ${selected.foreman?.badge ?? "PM"}` : "Standard crew", onOpen: () => setModal("crew") } : undefined}
                     onToast={showToast}
+                    agentSkills={skillsFor(selected)}
+                    btw={btws[selected.id]}
+                    onBtw={(question) => void askBtw(selected.id, question)}
+                    onCloseBtw={() => closeBtw(selected.id)}
                     sendKey={settings.keys.send}
                     shutUpKey={settings.keys.shutUp}
                   />

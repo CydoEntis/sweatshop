@@ -1,6 +1,9 @@
 import type { BotLook } from "./bots";
 import type { Team } from "./team";
 export type Provider = "claude" | "codex";
+
+/** A skill or command of the agent's own (not Sweatshop's), as it reports it. Codex needs the path. */
+export type AgentSkill = { name: string; desc?: string; path?: string };
 export type RageLevel = 0 | 1 | 2 | 3;
 export type Effort = "low" | "medium" | "high" | "max";
 export type PermissionMode = "acceptEdits" | "plan" | "bypassPermissions";
