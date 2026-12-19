@@ -67,6 +67,21 @@ Codex is driven through `codex app-server`, the only Codex interface that report
 helpers a foreman starts; it is marked experimental by OpenAI and may change between Codex
 releases.
 
+## Bots (optional)
+
+Turn on **Bots** in Settings to add the Hiring Hall at the foot of the sidebar. A bot is a saved
+character: a look, a personality, which agent it runs on, and a record (orders, tokens burned,
+times fired). Eight starter bots come with it, and **Build a bot** makes your own.
+
+**Chat** opens a conversation with the bot. It runs in the bot's own folder in Sweatshop's data
+folder, so a chat can't touch your projects. The first message of each session tells the agent who
+it is playing and where its notes file (`NOTES.md` in that folder) is; the bot reads the notes and
+adds to them, so it remembers you between chats. The personality changes how a bot talks, not the
+quality or safety of its work.
+
+**Fire** sends a bot to the Fired pile; it can't chat until you **Rehire** it, and **Fire for good**
+removes it (its old chats stay readable). The standard crew is unchanged with bots on or off.
+
 ## Other machines
 
 Settings → Machines adds a computer you reach with ssh, or one listed in your `~/.ssh/config`.

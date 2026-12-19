@@ -8,12 +8,13 @@ import { Confirm, TokensDialog } from "./components/Dialogs";
 import { PERMISSIONS, SettingsDialog, type SettingsTab } from "./components/Settings";
 import { FloorDrawer } from "./components/FloorDrawer";
 import { HelperSession } from "./components/HelperSession";
+import { HiringHall } from "./components/HiringHall";
 import { PROVIDERS } from "./components/Icons";
 import { BannerWord, BonusPops, EmptyFloor, POP_STAGGER_MS, ShoutWord, type Banner, type Pops, type Shout } from "./components/Overlays";
 import { EFFORTS, modelLabel, modelName } from "./lib/models";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
-import { downloadFile, errorText, gitChanged, gitCheckpoint, gitClone, gitInfo, gitPrepare, gitScrap, remoteOf, runForeman, scratchDir, sendFiles, stopJob } from "./lib/api";
+import { botHome, downloadFile, errorText, gitChanged, gitCheckpoint, gitClone, gitInfo, gitPrepare, gitScrap, remoteOf, runForeman, scratchDir, sendFiles, stopJob } from "./lib/api";
 import { burnRate, canSlip, currentShift, findHelper, projectTokens } from "./lib/crew";
 import { foremanName, helperTag } from "./lib/names";
 import { card, floorReducer, freshProject, isBlankDraft, isBusy, lastOrder, newId, projectLabel, recapOf, restore, runningReply, shiftCount, sys } from "./lib/floor";
@@ -24,8 +25,9 @@ import { cool, FIRE_HEAT, heatAfterOrder, keyHeat, levelForHeat, MAX_HEAT, messa
 import { addedLines, buildPrompt, HANDOVER_PROMPT, LEVELS, MAX_SWARM, withHandover, withRecap } from "./lib/rage";
 import { multiplier, nextStreak, orderBonuses, POINTS, STREAK_FROM, STREAK_WINDOW_MS, type Bonus } from "./lib/score";
 import { SKILLS, type SkillId } from "./lib/skills";
+import { afterReply, botPreamble, NOTES_FILE, withPreamble, type Bot, type BotStatus } from "./lib/bots";
 import { play, type Sound } from "./lib/sound";
-import { loadFloor, loadCloneInto, loadRecent, loadSettings, loadStats, rememberFolder, rememberFolderOn, saveCloneInto, saveFloor, saveSettings, saveStats, type Stats } from "./lib/storage";
+import { loadBots, loadFloor, loadCloneInto, loadRecent, loadSettings, loadStats, rememberFolder, rememberFolderOn, saveBots, saveCloneInto, saveFloor, saveSettings, saveStats, type Stats } from "./lib/storage";
 import type { BranchPlan, Machine, Order, Project, Provider, RageLevel, Reply, Settings, WorkEvent } from "./lib/types";
 
 /** Streaming updates arrive many times a second; saving waits for a quiet moment. */
@@ -66,7 +68,7 @@ const MAIN_BG = [
 const VIGNETTE = ["none", "inset 0 0 0 1px #FF9F1C14", "inset 0 0 80px #FF5A1F26", "inset 0 0 140px #FF1F3D40", "inset 0 0 180px #FF1F3D66"] as const;
 const TOP_BAR = ["3px", "4px", "6px", "8px", "8px"] as const;
 
-type ModalId = "fire" | "clean" | "scrap" | "settings" | "tokens";
+type ModalId = "fire" | "clean" | "scrap" | "settings" | "tokens" | "hall";
 type FireOptions = { auto?: boolean; clean?: boolean };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -83,6 +85,10 @@ export default function App() {
   const [heats, setHeats] = useState<Record<string, number>>({});
   const [now, setNow] = useState(Date.now);
   const [modal, setModal] = useState<ModalId>();
+  const [bots, setBots] = useState<Bot[]>(loadBots);
+  const botsRef = useRef(bots);
+  botsRef.current = bots;
+  useEffect(() => saveBots(bots), [bots]);
   /** The project waiting on "Close it?". */
   const [closing, setClosing] = useState<string>();
   /** The project whose name is being edited in the sidebar. */
@@ -484,6 +490,55 @@ export default function App() {
     setFloorOpen(false);
   }, []);
 
+  // ——— Bots ———
+
+  /** Opens the chat with a bot, starting one the first time. */
+  const chatWithBot = useCallback((botId: string) => {
+    const bot = botsRef.current.find((b) => b.id === botId);
+    if (!bot) return;
+    const open = floorRef.current.projects.find((p) => p.bot === botId);
+    if (open) dispatch({ type: "select", projectId: open.id });
+    else {
+      const fresh = freshProject();
+      dispatch({
+        type: "add",
+        project: { ...fresh, bot: bot.id, name: bot.name, provider: bot.provider, model: bot.model, effort: bot.effort, foreman: fresh.foreman ? { ...fresh.foreman, badge: bot.name } : fresh.foreman },
+      });
+    }
+    setModal(undefined);
+    setFloorOpen(false);
+  }, []);
+
+  const saveBot = useCallback((bot: Bot) => {
+    setBots((all) => (all.some((b) => b.id === bot.id) ? all.map((b) => (b.id === bot.id ? bot : b)) : [...all, bot]));
+    // An open chat shows the bot's new name; the personality reaches the agent in its next session.
+    floorRef.current.projects.filter((p) => p.bot === bot.id).forEach((p) => dispatch({ type: "patch", projectId: p.id, patch: { name: bot.name } }));
+  }, []);
+
+  const setBotStatus = useCallback(
+    (botId: string, status: BotStatus) => {
+      const bot = botsRef.current.find((b) => b.id === botId);
+      if (!bot || bot.status === status) return;
+      setBots((all) => all.map((b) => (b.id === botId ? { ...b, status, record: status === "fired" ? { ...b.record, fired: b.record.fired + 1 } : b.record } : b)));
+      if (status === "fired") {
+        shoutWord("FIRED", "#FF1F3D");
+        sfx("stamp");
+        showToast(`${bot.name}: "${bot.lines.fired}"`);
+      } else if (bot.status === "fired") showToast(`${bot.name}: "${bot.lines.rehired}"`);
+      else if (status === "bench") showToast(`${bot.name}: "${bot.lines.hired}"`);
+    },
+    [sfx, shoutWord, showToast],
+  );
+
+  const forgetBot = useCallback(
+    (botId: string) => {
+      const bot = botsRef.current.find((b) => b.id === botId);
+      setBots((all) => all.filter((b) => b.id !== botId));
+      if (bot) showToast(`${bot.name} is gone for good. Their old chats stay readable.`);
+    },
+    [showToast],
+  );
+
   const pickFolder = useCallback(
     async (projectId: string, path: string, machine?: Machine) => {
       try {
@@ -628,14 +683,15 @@ export default function App() {
   /** Puts a fresh project on its branch (or in a scratch folder) before its first order. */
   const clockIn = useCallback(
     async (p: Project): Promise<string | undefined> => {
-      if (!p.noProject && !p.root) {
+      if (!p.noProject && !p.root && !p.bot) {
         showToast("Pick a folder first, or choose No project.");
         return undefined;
       }
       let folder = p.root;
       let note: string | undefined;
       try {
-        if (p.noProject) folder = await scratchDir(remoteOf(p.machine));
+        if (p.bot) folder = await botHome(p.bot);
+        else if (p.noProject) folder = await scratchDir(remoteOf(p.machine));
         else if (p.isRepo && p.branch.mode !== "stay") {
           if (!p.branch.branch.trim()) {
             showToast("Give the branch a name first.");
@@ -650,16 +706,16 @@ export default function App() {
         return undefined;
       }
       const where = p.noProject ? "no project, just chat" : note ?? (p.isRepo ? `on ${p.currentBranch ?? "the current branch"}` : "not a git repository");
-      patch(p.id, { fresh: false, folder, draft: undefined, ...(p.renamed ? {} : { name: p.noProject ? "scratch chat" : folderName(p.root) }) });
+      patch(p.id, { fresh: false, folder, draft: undefined, ...(p.renamed || p.bot ? {} : { name: p.noProject ? "scratch chat" : folderName(p.root) }) });
       const effort = EFFORTS.find((e) => e.id === p.effort)?.name.toLowerCase();
       const on = p.machine ? ` on ${p.machine.name}` : "";
-      dispatch({ type: "say", projectId: p.id, message: sys(`${p.noProject ? "Scratch chat" : p.root}${on} · ${where} · ${clock()}`) });
+      dispatch({ type: "say", projectId: p.id, message: sys(p.bot ? `Chat with ${p.name} · ${clock()}` : `${p.noProject ? "Scratch chat" : p.root}${on} · ${where} · ${clock()}`) });
       dispatch({
         type: "say",
         projectId: p.id,
-        message: sys(`Foreman ${p.foreman?.badge} clocked in on ${PROVIDERS[p.provider].label} ${modelName(p)}${effort ? `, ${effort} reasoning` : ""}`),
+        message: sys(`${p.bot ? "" : "Foreman "}${p.foreman?.badge} clocked in on ${PROVIDERS[p.provider].label} ${modelName(p)}${effort ? `, ${effort} reasoning` : ""}`),
       });
-      bannerWord("TIME TO CLOCK IN", `Foreman ${p.foreman?.badge} is on the floor`);
+      bannerWord("TIME TO CLOCK IN", `${p.bot ? "" : "Foreman "}${p.foreman?.badge} is on the floor`);
       return folder;
     },
     [bannerWord, patch, showToast],
@@ -671,6 +727,11 @@ export default function App() {
       if (!start?.foreman || isBusy(start) || busyFiring[start.id]) return false;
       const words = out.words.trim();
       if (!words) return false;
+      const bot = start.bot ? botsRef.current.find((b) => b.id === start.bot) : undefined;
+      if (start.bot && (!bot || bot.status === "fired")) {
+        showToast(bot ? `${bot.name} is fired. Rehire them in the Hiring Hall to talk again.` : "That bot was fired for good.");
+        return false;
+      }
       const folder = start.fresh ? await clockIn(start) : start.folder;
       if (!folder) return false;
       const p = latest(start.id) ?? start;
@@ -695,6 +756,8 @@ export default function App() {
         prompt = foreman.recap ? withRecap(foreman.handover, sent) : withHandover(foreman.handover, sent);
         dispatch({ type: "foreman", projectId: p.id, foreman: { ...foreman, handoverPending: false } });
       }
+      // A new session doesn't know who it's playing: the bot's personality and notes go first.
+      if (bot && !foreman.sessionId) prompt = withPreamble(botPreamble(bot, `${folder}${folder.includes("\\") ? "\\" : "/"}${NOTES_FILE}`), prompt);
       // A snapshot of the folder before the order, so /scrap can put it back.
       const checkpoint = p.isRepo && !p.noProject ? await gitCheckpoint(folder, remoteOf(p.machine)).catch(() => null) : null;
 
@@ -734,8 +797,13 @@ export default function App() {
       award(bonuses, mult, true);
       if (heatNow >= MAX_HEAT) boil(p.id);
       else setHeat(p.id, heatNow);
+      const tokensBefore = p.tokens;
       void runOrder(p.id, reply, folder, prompt, out.images).then(() => {
         if (checkpoint) void listChanged(p.id, reply.id, folder, checkpoint);
+        if (bot) {
+          const spent = (latest(p.id)?.tokens ?? tokensBefore) - tokensBefore;
+          setBots((all) => all.map((b) => (b.id === bot.id ? { ...b, record: afterReply(b.record, spent) } : b)));
+        }
       });
       return true;
     },
@@ -843,6 +911,12 @@ export default function App() {
     async (projectId: string, opts: FireOptions = {}) => {
       const p = latest(projectId);
       if (!p?.foreman || busyFiring[projectId]) return;
+      // Firing a bot fires the bot itself: it goes to the Fired pile instead of being replaced.
+      if (p.bot) {
+        setModal(undefined);
+        setBotStatus(p.bot, "fired");
+        return;
+      }
       setBusyFiring((b) => ({ ...b, [projectId]: true }));
       setModal(undefined);
       const old = p.foreman;
@@ -884,7 +958,7 @@ export default function App() {
       sfx("ding");
       setBusyFiring((b) => ({ ...b, [projectId]: false }));
     },
-    [addHeat, award, busyFiring, flashOnce, latest, patch, quakeAll, runOrder, sfx, shoutWord],
+    [addHeat, award, busyFiring, flashOnce, latest, patch, quakeAll, runOrder, setBotStatus, sfx, shoutWord],
   );
   fireRef.current = fire;
 
@@ -1152,6 +1226,7 @@ export default function App() {
             }}
             onAddMachine={() => openSettings("machines")}
             onSettings={() => openSettings("general")}
+            hall={settings.bots ? { bots, onOpen: () => setModal("hall") } : undefined}
           />
           <main
             className="main"
@@ -1167,7 +1242,7 @@ export default function App() {
               <div className="main-row">
                 <div className="chat-col">
                   {!selected.fresh && (
-                    <Chat project={selected} accent={accent} shakeClass="" stopAbove={composerHeight + CHAT_GAP} onOpenHelper={(id) => openHelper(selected.id, id)} onDownload={(top, path) => void download(selected.id, top, path)} onToast={showToast} />
+                    <Chat project={selected} accent={accent} shakeClass="" stopAbove={composerHeight + CHAT_GAP} onOpenHelper={(id) => openHelper(selected.id, id)} onDownload={(top, path) => void download(selected.id, top, path)} onToast={showToast} face={selected.bot ? bots.find((b) => b.id === selected.bot)?.look : undefined} />
                   )}
                   <Composer
                     key={selected.id}
@@ -1321,6 +1396,9 @@ export default function App() {
           }}
           onClose={() => setModal(undefined)}
         />
+      )}
+      {modal === "hall" && (
+        <HiringHall bots={bots} onSave={saveBot} onChat={chatWithBot} onStatus={setBotStatus} onForget={forgetBot} onClose={() => setModal(undefined)} />
       )}
       {modal === "tokens" && (
         <TokensDialog

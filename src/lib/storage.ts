@@ -1,3 +1,4 @@
+import { readRoster, STARTER_BOTS, type Bot } from "./bots";
 import type { FloorState } from "./floor";
 import type { Keys, Settings } from "./types";
 
@@ -35,6 +36,7 @@ export const DEFAULT_SETTINGS: Settings = {
   keys: DEFAULT_KEYS,
   machines: [],
   copyOnSelect: true,
+  bots: false,
 };
 
 function read<T>(key: string): T | undefined {
@@ -57,6 +59,11 @@ function write(key: string, value: unknown) {
     console.warn(`Sweatshop: couldn't save ${key}`, error);
   }
 }
+
+const BOTS_KEY = "sweatshop.bots.v1";
+/** The roster; a first launch starts with the starter bots. */
+export const loadBots = (): Bot[] => readRoster(read<unknown>(BOTS_KEY)) ?? STARTER_BOTS;
+export const saveBots = (bots: Bot[]) => write(BOTS_KEY, bots);
 
 export const loadStats = (): Stats => ({ ...NO_STATS, ...read<Partial<Stats>>(STATS_KEY) });
 export const saveStats = (stats: Stats) => write(STATS_KEY, stats);

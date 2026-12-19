@@ -161,6 +161,8 @@ export type Project = {
   /** The folder the boss picked, before any worktree. */
   root: string;
   noProject: boolean;
+  /** A chat with this bot: it runs in the bot's own folder, as the bot. */
+  bot?: string;
   provider: Provider;
   /** Empty means the provider's own default. */
   model: string;
@@ -217,4 +219,6 @@ export type Settings = {
   machines: Machine[];
   /** Selecting text outside the message box copies it, like a terminal. */
   copyOnSelect: boolean;
+  /** Bots: saved characters to chat with. Off keeps Sweatshop to the standard crew. */
+  bots: boolean;
 };

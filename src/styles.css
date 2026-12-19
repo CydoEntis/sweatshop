@@ -4152,3 +4152,316 @@ button.trow:hover {
   background: #ff9f1c59;
   color: #fff;
 }
+
+/* ——— Bots: the Hiring Hall, bot cards and the builder ——— */
+.btn-hot,
+.btn-cream,
+.btn-line {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.btn-hot {
+  background: var(--orange);
+  color: #1a0f05;
+}
+.btn-hot:hover {
+  background: #ffb347;
+}
+.btn-cream {
+  background: var(--ink);
+  color: #14100c;
+}
+.btn-cream:hover {
+  background: #fff;
+}
+.btn-cream:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.btn-line {
+  border: 1px solid var(--line2);
+  color: var(--ink2);
+}
+.btn-line:hover {
+  border-color: var(--dim2);
+  color: var(--ink);
+}
+.btn-line.danger {
+  color: #ff6b57;
+}
+.btn-line.danger:hover {
+  border-color: #ff6b5788;
+}
+.hall-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.hall-title {
+  font-size: 24px;
+  color: var(--ink);
+}
+.hall-filters {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+.hall-filters button {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--dim);
+}
+.hall-filters button.on {
+  background: var(--ink);
+  color: #14100c;
+}
+.hall-filters button.on .dim2 {
+  color: #5a4f43;
+}
+.hall-empty {
+  padding: 60px 0;
+}
+.hall-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+.bot-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line2);
+  border-radius: 14px;
+  background: #13100d;
+}
+.bot-card.fired .bot-art svg {
+  filter: grayscale(1) brightness(0.6);
+}
+.bot-tag {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  z-index: 1;
+  font-size: 11px;
+  font-weight: 800;
+}
+.bot-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 60%, #2a1d12, #13100d 70%);
+  padding-top: 10px;
+}
+.bot-art svg {
+  border-radius: 8px;
+}
+.fired-stamp {
+  position: absolute;
+  inset: auto 0 40% 0;
+  margin: auto;
+  width: max-content;
+  padding: 2px 12px;
+  border: 3px solid #ff1f3d;
+  border-radius: 6px;
+  color: #ff1f3d;
+  font: italic 900 28px/1 "Inter Variable", Inter, sans-serif;
+  transform: rotate(-12deg);
+  background: #0a090899;
+}
+.bot-name {
+  font-size: 19px;
+  color: var(--ink);
+}
+.bot-line {
+  min-height: 2.6em;
+}
+.bot-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--dim);
+}
+.bot-status .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dim2);
+}
+.bot-status.st-bench {
+  color: #6fd6a8;
+}
+.bot-status.st-bench .dot {
+  background: #6fd6a8;
+}
+.bot-status.st-fired {
+  color: #ff6b57;
+}
+.bot-status.st-fired .dot {
+  background: #ff6b57;
+}
+.bot-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  font-size: 10.5px;
+  color: var(--dim2);
+  text-align: center;
+}
+.bot-stats span {
+  display: flex;
+  flex-direction: column;
+}
+.bot-stats b {
+  font-size: 13px;
+  color: var(--ink);
+}
+.bot-stats .bad b {
+  color: #ff6b57;
+}
+.bot-portrait.round {
+  border-radius: 50%;
+}
+.bot-flicker {
+  animation: bot-flicker 2.4s steps(1, end) infinite;
+}
+@keyframes bot-flicker {
+  40% {
+    opacity: 0.3;
+  }
+  44% {
+    opacity: 1;
+  }
+}
+.still .bot-flicker {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bot-flicker {
+    animation: none;
+  }
+}
+.builder-cols {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 24px;
+}
+.builder-art {
+  position: relative;
+  border: 1px solid var(--line2);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.builder-art svg {
+  display: block;
+}
+.builder-right {
+  min-width: 0;
+}
+.builder-right .field {
+  font-size: 13px;
+  height: 36px;
+}
+.builder-right textarea.field {
+  height: auto;
+  padding: 8px 10px;
+  resize: vertical;
+  line-height: 1.45;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chips button {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: #1c1814;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink2);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.chips button:hover {
+  background: #26201a;
+}
+.chips button.on {
+  background: var(--ink);
+  color: #14100c;
+}
+.paint-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+}
+.paint-dot.on {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 2px #0a0908 inset;
+}
+.builder-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-top: 6px;
+}
+@media (max-width: 900px) {
+  .builder-cols {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* The Hiring Hall's door at the foot of the sidebar. */
+.side-hall {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #15110e;
+  border: 1px solid var(--line);
+  text-align: left;
+}
+.side-hall:hover {
+  border-color: var(--line2);
+  background: #1a1511;
+}
+.side-hall-faces {
+  display: flex;
+}
+.side-hall-faces svg {
+  border-radius: 6px;
+  border: 1.5px solid #15110e;
+}
+.side-hall-faces svg + svg {
+  margin-left: -8px;
+}
+.side-hall-wrap {
+  padding: 8px 10px 0;
+  border-top: 1px solid var(--line);
+}
+.side-hall .disp {
+  font-size: 13.5px;
+  color: var(--ink);
+}

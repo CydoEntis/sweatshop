@@ -1,4 +1,5 @@
 mod accounts;
+mod bots;
 mod claude;
 mod clone;
 mod codex;
@@ -31,6 +32,7 @@ pub fn run() {
             git::git_scrap,
             git::git_changed,
             git::scratch_dir,
+            bots::bot_home,
             remote::ssh_hosts,
             remote::remote_dirs,
             files::send_files,

@@ -340,7 +340,9 @@ export function Composer(props: {
   const placeholder = project.foreman
     ? fresh
       ? "What needs doing? Type an order, or / for skills…"
-      : `Give Foreman ${project.foreman.badge} an order, or type / for skills…`
+      : project.bot
+        ? `Talk to ${project.foreman.badge}, or type / for skills…`
+        : `Give Foreman ${project.foreman.badge} an order, or type / for skills…`
     : "Waiting for the new foreman…";
 
   return (
@@ -556,7 +558,7 @@ const GLOW = [
 
 /** Under the box once the foreman clocked in: which agent, where, and on what branch. These are fixed for the project. */
 function WorkingOn({ project, swarm }: { project: Project; swarm: number }) {
-  const where = project.noProject ? "No project" : project.machine ? project.root : homePath(project.root);
+  const where = project.bot ? `Chat with ${project.name}` : project.noProject ? "No project" : project.machine ? project.root : homePath(project.root);
   const branch = project.noProject || !project.isRepo ? undefined : project.branch.mode === "stay" ? project.currentBranch : project.branch.branch;
   const worktree = project.branch.worktree && project.branch.mode !== "stay";
   return (

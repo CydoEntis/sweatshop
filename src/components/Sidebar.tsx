@@ -10,6 +10,8 @@ import { helperTag } from "../lib/names";
 import { LEVELS } from "../lib/rage";
 import type { Helper, Machine, Project, Reply } from "../lib/types";
 import type { MenuAt } from "./ContextMenu";
+import type { Bot } from "../lib/bots";
+import { BotPortrait } from "./BotPortrait";
 import { AngryFlame, Flame, FolderMark, HelperAvatar, ICON, PROVIDERS, StatusIcon, Stroke } from "./Icons";
 
 const MAX_NAME = 60;
@@ -53,7 +55,8 @@ function branchOf(p: Project): string | undefined {
   return p.branch.mode === "stay" ? p.currentBranch : p.branch.branch || "new branch";
 }
 const inWorktree = (p: Project) => p.branch.worktree && p.branch.mode !== "stay" && !p.noProject;
-const projectFolder = (p: Project) => (p.noProject ? "No project" : folderName(p.root) || "No folder yet");
+const HALL_FACES = 3;
+const projectFolder = (p: Project) => (p.bot ? `Chat with ${p.name}` : p.noProject ? "No project" : folderName(p.root) || "No folder yet");
 
 export function Sidebar({
   projects,
@@ -73,6 +76,7 @@ export function Sidebar({
   access,
   onAddMachine,
   onSettings,
+  hall,
 }: {
   projects: Project[];
   selectedId?: string;
@@ -95,6 +99,8 @@ export function Sidebar({
   access: Access;
   onAddMachine: () => void;
   onSettings: () => void;
+  /** The Hiring Hall's door, when bots are on. */
+  hall?: { bots: Bot[]; onOpen: () => void };
 }) {
   const [query, setQuery] = useState<string>();
   const [filter, setFilter] = useState<MachineFilter>("all");
@@ -227,6 +233,7 @@ export function Sidebar({
         })}
       </div>
 
+      {hall && <HallDoor bots={hall.bots} onOpen={hall.onOpen} />}
       <SideFoot projects={projects} machines={machines} filter={shownFilter} onFilter={setFilter} onAddMachine={onAddMachine} onSettings={onSettings} />
 
       {hovered && hover && <HoverCard project={hovered} heat={heats[hovered.id] ?? 0} now={now} access={access} top={hover.top} left={hover.left} />}
@@ -532,6 +539,31 @@ function SideFoot({
           Settings
         </button>
       </div>
+    </div>
+  );
+}
+
+/** The way into the Hiring Hall: a few faces from the bench and a count. */
+function HallDoor({ bots, onOpen }: { bots: Bot[]; onOpen: () => void }) {
+  const working = bots.filter((b) => b.status !== "fired");
+  const bench = working.filter((b) => b.status === "bench");
+  const faces = (bench.length ? bench : working).slice(0, HALL_FACES);
+  return (
+    <div className="side-hall-wrap">
+      <button type="button" className="side-hall" onClick={onOpen}>
+        <span className="side-hall-faces" aria-hidden>
+          {faces.map((b) => (
+            <BotPortrait key={b.id} look={b.look} size={24} />
+          ))}
+        </span>
+        <span className="col gap2 grow minw0">
+          <span className="disp it">Hiring Hall</span>
+          <span className="tiny dim2">
+            {bench.length} on the bench · {working.length} bots
+          </span>
+        </span>
+        <Stroke d={ICON.chevron} size={10} width={2.6} />
+      </button>
     </div>
   );
 }

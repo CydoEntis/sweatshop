@@ -5,7 +5,9 @@ import { folderName, shortPaths, withCommas } from "../lib/format";
 import { LEVELS } from "../lib/rage";
 import { department } from "../lib/skills";
 import type { Order, Project, Provider, Reply } from "../lib/types";
+import { BotPortrait } from "./BotPortrait";
 import { ForemanAvatar, HelperAvatar } from "./Icons";
+import type { BotLook } from "../lib/bots";
 import { Markdown } from "./Markdown";
 import { helperTag } from "../lib/names";
 
@@ -120,6 +122,7 @@ function ReplyBlock({
   onOpenHelper,
   onDownload,
   onToast,
+  face,
 }: {
   m: Reply;
   project: Project;
@@ -127,11 +130,13 @@ function ReplyBlock({
   onOpenHelper: (id: string) => void;
   onDownload: (top: string, path: string) => void;
   onToast: (text: string) => void;
+  /** A bot chat's portrait, in place of the factory face. */
+  face?: BotLook;
 }) {
   const [open, setOpen] = useState<Section>();
   const live = !m.done;
   if (m.handover) {
-    if (live) return <Working accent={accent} provider={m.provider ?? project.provider} text="Writing a handover note for the next foreman…" />;
+    if (live) return <Working accent={accent} provider={m.provider ?? project.provider} face={face} text="Writing a handover note for the next foreman…" />;
     return null;
   }
   const crew = m.crew;
@@ -140,12 +145,12 @@ function ReplyBlock({
   const working = count("working");
   const files = m.changed && !m.scrapped ? m.changed.files.length : 0;
   const alone = m.done && crew.length === 0 && m.asked;
-  if (live && !m.text && !crew.length && !m.tools.length) return <Working accent={accent} provider={m.provider ?? project.provider} text="Reading your order…" />;
+  if (live && !m.text && !crew.length && !m.tools.length) return <Working accent={accent} provider={m.provider ?? project.provider} face={face} text="Reading your order…" />;
   const toggle = (s: Section) => setOpen(open === s ? undefined : s);
   const crewWord = `${crew.length} helper${crew.length === 1 ? "" : "s"}${working ? ` · ${working} working` : failed ? ` · ${failed} failed` : ""}`;
   return (
     <div className="reply" title={`Foreman ${m.who}`}>
-      <ForemanAvatar provider={m.provider ?? project.provider} size={32} />
+      <Face provider={m.provider ?? project.provider} face={face} />
       <div className="reply-body">
         {(m.cut || m.scrapped || live) && (
           <div className="reply-head">
@@ -231,10 +236,21 @@ function ReplyBlock({
   );
 }
 
-function Working({ accent, provider, text }: { accent: string; provider: Provider; text: string }) {
+/** Who's talking: the bot's portrait in a bot chat, otherwise the factory face. */
+function Face({ provider, face }: { provider: Provider; face?: BotLook }) {
+  return face ? (
+    <span className="avatar foreman" style={{ width: 32, height: 32 }} aria-hidden>
+      <BotPortrait look={face} size={32} />
+    </span>
+  ) : (
+    <ForemanAvatar provider={provider} size={32} />
+  );
+}
+
+function Working({ accent, provider, face, text }: { accent: string; provider: Provider; face?: BotLook; text: string }) {
   return (
     <div className="working">
-      <ForemanAvatar provider={provider} size={32} />
+      <Face provider={provider} face={face} />
       <Dots color={accent} />
       {text}
     </div>
@@ -250,6 +266,7 @@ export const Chat = memo(function Chat({
   onOpenHelper,
   onDownload,
   onToast,
+  face,
 }: {
   project: Project;
   accent: string;
@@ -259,6 +276,8 @@ export const Chat = memo(function Chat({
   onOpenHelper: (id: string) => void;
   onDownload: (top: string, path: string) => void;
   onToast: (text: string) => void;
+  /** A bot chat's portrait, in place of the factory face. */
+  face?: BotLook;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -327,7 +346,7 @@ export const Chat = memo(function Chat({
               </div>
             )}
             {m.kind === "order" && <OrderBubble m={m} />}
-            {m.kind === "reply" && <ReplyBlock m={m} project={project} accent={accent} onOpenHelper={onOpenHelper} onDownload={onDownload} onToast={onToast} />}
+            {m.kind === "reply" && <ReplyBlock m={m} project={project} accent={accent} onOpenHelper={onOpenHelper} onDownload={onDownload} onToast={onToast} face={face} />}
           </div>
         ))}
         {project.messages.length === 0 && !project.fresh && <div className="dim centre">Give the foreman an order. They'll hire helpers, split the job, and work in parallel.</div>}

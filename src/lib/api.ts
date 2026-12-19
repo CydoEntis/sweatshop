@@ -75,6 +75,8 @@ export type RemoteDir = { path: string; home: string; isRepo: boolean; dirs: str
 export const remoteDirs = (machine: Remote, path?: string) => invoke<RemoteDir>("remote_dirs", { machine, path });
 
 export const scratchDir = (machine?: Remote) => invoke<string>("scratch_dir", { machine });
+/** A bot's own folder (made on first use), where its chats run and its notes file lives. */
+export const botHome = (id: string) => invoke<string>("bot_home", { id });
 
 export type Sent = { name: string; path: string };
 /** Copies files from this computer into the project folder, wherever it lives. */
