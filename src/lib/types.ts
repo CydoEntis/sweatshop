@@ -211,9 +211,14 @@ export type Keys = {
   newProject: string;
   shutUp: string;
   floor: string;
+  /** Starts and stops a voice order. */
+  voice: string;
   /** Enter sends and Shift+Enter is a new line, or the other way round with Ctrl/Cmd+Enter. */
   send: "enter" | "modEnter";
 };
+
+/** Voice orders: the mic button, and whether a yelled order comes out in capitals. */
+export type VoiceSettings = { on: boolean; shoutCaps: boolean };
 
 /** Another computer the boss can reach with ssh. */
 export type Machine = { id: string; name: string; host: string; port?: number };
@@ -233,6 +238,8 @@ export type Settings = {
   copyOnSelect: boolean;
   /** How the boss hears that a project or bot they aren't looking at needs them. */
   notify: Notify;
+  /** Talking orders into the message box. */
+  voice: VoiceSettings;
 };
 
 export type Notify = {

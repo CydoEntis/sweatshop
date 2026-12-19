@@ -1638,6 +1638,8 @@ export default function App() {
                     onCloseBtw={() => closeBtw(selected.id)}
                     sendKey={settings.keys.send}
                     shutUpKey={settings.keys.shutUp}
+                    voice={settings.voice.on ? { key: settings.keys.voice, shoutCaps: settings.voice.shoutCaps } : undefined}
+                    onShout={onAngryKey}
                   />
                   {pops && !reduced && settings.popups && <BonusPops pops={pops} color={accent} />}
                 </div>

@@ -42,6 +42,24 @@ flames and embers. Hitting 100 is the boiling point. Every order earns itemised 
 orders right after a reply build a streak multiplier, and ranks run from "Mildly peeved" to
 "Final boss". All motion switches off under the system's reduced-motion setting.
 
+### Voice orders
+
+The mic button in the message box (or Ctrl+Shift+M, Cmd+Shift+M on a Mac) listens until you
+press it again; hold it instead and letting go stops it. Your words land in the box for you to
+check before sending. Speech is written down on your own computer by Whisper (the `base` model,
+run in WebAssembly): nothing you say is sent anywhere. The model, about 80 MB, is downloaded from
+Hugging Face the first time and kept after that. Yelling heats the floor like Caps Lock does,
+and an order you mostly yelled comes out in capitals. Settings → General turns the mic button
+and the capitals off.
+
+## Notifications
+
+When an order ends in a project or bot chat you aren't looking at, it gets a dot in the sidebar
+(red when it failed or a helper did) and a card in the corner says so; clicking it opens the
+chat. "Has a question" means the reply's last line ends in one: the agents run without asking for
+permission, so they never stop half way to ask. While Sweatshop is in the background a system
+notification goes out and the taskbar icon flashes. Settings → General switches each one off.
+
 ## Skills
 
 Type `/` in the message box.

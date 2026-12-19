@@ -4459,7 +4459,7 @@ button.trow:hover {
   font-weight: 600;
 }
 .side-tabs button:hover {
-  color: var(--text);
+  color: var(--ink);
 }
 .side-tabs button.on {
   color: var(--ink);
@@ -4564,7 +4564,7 @@ button.trow:hover {
   font-size: 11.5px;
 }
 .crew-note:hover {
-  color: var(--text);
+  color: var(--ink);
   background: #1c1813;
 }
 
@@ -4673,4 +4673,75 @@ button.trow:hover {
 .unread-dot.needs {
   background: #ff3d3d;
   box-shadow: 0 0 8px #ff3d3daa;
+}
+
+/* ——— Voice orders: the mic button and what it's doing ——— */
+.mic-wrap {
+  display: contents;
+}
+.mic-btn {
+  --lvl: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: #1e1a16;
+  color: var(--dim2);
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+.mic-btn:hover {
+  color: var(--ink);
+}
+.mic-btn.on {
+  background: #ff2a1f;
+  color: #fff8ee;
+  /* The ring grows with the level, so the boss can see the mic hears them. */
+  box-shadow: 0 0 0 calc(2px + var(--lvl) * 7px) #ff2a1f55;
+}
+.mic-btn.busy {
+  opacity: 0.6;
+  cursor: progress;
+}
+.voice-on {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #1e1a16;
+  color: var(--dim);
+  font: 700 11.5px/1 "Inter Variable", Inter, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.voice-on.loud {
+  background: #ff2a1f1f;
+  color: #ff5a4a;
+  font-style: italic;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.voice-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ff2a1f;
+  animation: voice-blink 1s steps(2, start) infinite;
+}
+@keyframes voice-blink {
+  to {
+    visibility: hidden;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-dot {
+    animation: none;
+  }
+}
+.still .voice-dot {
+  animation: none;
 }

@@ -3,7 +3,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Fragment, useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from "react";
 import { errorText, imagePreview, savePaste } from "../lib/api";
 import { folderName, homePath } from "../lib/format";
-import { showCombo } from "../lib/keys";
+import { matches, showCombo } from "../lib/keys";
 import { keyAnger } from "../lib/heat";
 import { LEVELS, MAX_SWARM, MIN_SWARM } from "../lib/rage";
 import { parseAgentCommand, parseCommand, suggest, suggestAgent, type Skill, type SkillId } from "../lib/skills";
@@ -14,6 +14,7 @@ import { AgentLogo, AngryFlame, FolderMark, ICON, PROVIDERS, Stroke } from "./Ic
 import { modelLabel } from "../lib/models";
 import { ModelPicker } from "./ModelPicker";
 import { Pickers } from "./Pickers";
+import { MicButton, useVoice, VoiceStatus } from "./Voice";
 
 const KEY_WINDOW_MS = 3000;
 const MAX_KEYS_KEPT = 12;
@@ -94,6 +95,10 @@ export function Composer(props: {
   onCloseBtw: () => void;
   sendKey: Keys["send"];
   shutUpKey: string;
+  /** Voice orders, when they're on: the shortcut and whether a yell comes out in capitals. */
+  voice?: { key: string; shoutCaps: boolean };
+  /** Heat from yelling into the mic, sparking from the mic button. */
+  onShout: (points: number, at: { x: number; y: number }) => void;
 }) {
   const { project, level, accent, busy, shift } = props;
   const [draft, setDraft] = useState(project.draft ?? "");
@@ -110,6 +115,38 @@ export function Composer(props: {
   const [focused, setFocused] = useState(false);
   const raging = caps && focused;
   const area = useRef<HTMLTextAreaElement>(null);
+  const micRef = useRef<HTMLSpanElement>(null);
+  const voice = useVoice({
+    shoutCaps: props.voice?.shoutCaps ?? false,
+    onToast: props.onToast,
+    onShout: (points) => {
+      const box = micRef.current?.getBoundingClientRect();
+      props.onShout(points, box ? { x: box.left + box.width / 2, y: box.top } : { x: 0, y: 0 });
+    },
+    onText: (text) => {
+      const el = area.current;
+      setDraft((d) => {
+        const at = el && document.activeElement === el ? el.selectionStart : d.length;
+        const before = d.slice(0, at);
+        const after = d.slice(at);
+        const gap = before && !/\s$/.test(before) ? " " : "";
+        return `${before}${gap}${text}${after && !/^\s/.test(after) ? " " : ""}${after}`;
+      });
+      el?.focus();
+    },
+  });
+  const voiceKey = props.voice?.key;
+  const toggleVoice = voice.toggle;
+  useEffect(() => {
+    if (!voiceKey) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.repeat || !matches(e, voiceKey)) return;
+      e.preventDefault();
+      toggleVoice();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [voiceKey, toggleVoice]);
 
   const sweat = suggest(draft);
   const agentLabel = PROVIDERS[project.provider].label;
@@ -542,10 +579,16 @@ export function Composer(props: {
               </span>
             )}
             <span className="grow" />
-            {raging && (
+            <VoiceStatus state={voice.state} now={props.now} />
+            {raging && voice.state.step === "idle" && (
               <span className="rage-on" role="status">
                 <AngryFlame size={13} />
                 RAGE MODE
+              </span>
+            )}
+            {props.voice && (
+              <span ref={micRef} className="mic-wrap">
+                <MicButton voice={voice} keyLabel={showCombo(props.voice.key)} />
               </span>
             )}
             {!fresh && (

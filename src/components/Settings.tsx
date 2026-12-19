@@ -110,6 +110,23 @@ function General({ settings, onChange, onReset, onClose }: Props) {
         <input type="checkbox" checked={settings.notify.sound} onChange={() => onChange({ ...settings, notify: { ...settings.notify, sound: !settings.notify.sound } })} />
         Play a ding
       </label>
+      <h3 className="settings-sub">Voice orders</h3>
+      <label className="check">
+        <input type="checkbox" checked={settings.voice.on} onChange={() => onChange({ ...settings, voice: { ...settings.voice, on: !settings.voice.on } })} />
+        <span className="col gap2">
+          Mic button in the message box
+          <span className="small dim2">Speech is written down on this computer. The voice model (about 80 MB) downloads from Hugging Face the first time.</span>
+        </span>
+      </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          disabled={!settings.voice.on}
+          checked={settings.voice.shoutCaps}
+          onChange={() => onChange({ ...settings, voice: { ...settings.voice, shoutCaps: !settings.voice.shoutCaps } })}
+        />
+        A yelled order comes out in CAPITALS
+      </label>
       <div className="row-between">
         <button type="button" className="link warn-link" onClick={() => (armed ? (onReset(), onClose()) : setArmed(true))}>
           {armed ? "Click again: forget every project, score and setting" : "Reset to first launch"}
@@ -157,6 +174,7 @@ const ACTIONS: { id: Exclude<keyof Keys, "send">; name: string }[] = [
   { id: "newProject", name: "New project" },
   { id: "shutUp", name: "Shut up (stop the foreman and crew)" },
   { id: "floor", name: "Open or close the floor" },
+  { id: "voice", name: "Start or stop a voice order" },
 ];
 
 function Shortcuts({ keys, onKeys }: { keys: Keys; onKeys: (keys: Keys) => void }) {
