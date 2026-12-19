@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { canSlip, currentShift, grade, projectTokens, wasted } from "./crew";
-import { applyEvent, floorReducer, freshProject, isBusy, lastOrder, restore, type FloorState } from "./floor";
+import { applyEvent, floorReducer, freshProject, isBlankDraft, isBusy, lastOrder, projectLabel, restore, type FloorState } from "./floor";
 import { NO_MODS, type Order, type Reply, type WorkEvent } from "./types";
 
 const reply = (): Reply => ({ kind: "reply", id: "r1", who: "4120", text: "", tools: [], crew: [], done: false, shift: 1, title: "t" });
@@ -109,5 +109,19 @@ describe("the floor", () => {
     expect(back.projects).toHaveLength(1);
     expect(back.selectedId).toBe(id);
     expect(back.projects[0]!.messages[1]).toMatchObject({ done: true, cut: true });
+  });
+
+  it("keeps a draft that has words, a folder or a name in it", () => {
+    let s = start();
+    const typed = { ...freshProject(), draft: "fix the roads" };
+    const named = { ...freshProject(), name: "roads", renamed: true };
+    s = floorReducer(s, { type: "add", project: typed });
+    s = floorReducer(s, { type: "add", project: named });
+    s = floorReducer(s, { type: "add", project: freshProject() });
+    const back = restore(s);
+    expect(back.projects.map((p) => p.id)).toEqual([named.id, typed.id, s.projects[3]!.id]);
+    expect(isBlankDraft(typed)).toBe(false);
+    expect(projectLabel(typed)).toBe("New project");
+    expect(projectLabel(named)).toBe("roads");
   });
 });

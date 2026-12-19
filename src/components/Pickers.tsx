@@ -31,8 +31,8 @@ export function modelLabel(project: Project): string {
 
 let codexCache: Promise<CodexModel[]> | undefined;
 
-/** The model and reasoning menu, opening upward from the message box. */
-export function ModelMenu({ project, onPatch }: { project: Project; onPatch: (patch: Partial<Project>) => void }) {
+/** The agent, model and reasoning menu, opening upward from the message box. The agent can change only before the first order. */
+export function ModelMenu({ project, onPatch, onProvider }: { project: Project; onPatch: (patch: Partial<Project>) => void; onProvider?: (provider: Provider) => void }) {
   const [codex, setCodex] = useState<CodexModel[]>();
   const [problem, setProblem] = useState<string>();
   useEffect(() => {
@@ -50,7 +50,23 @@ export function ModelMenu({ project, onPatch }: { project: Project; onPatch: (pa
       : [{ id: "", name: "Default", desc: "Whatever Codex picks" }, ...(codex ?? []).map((m) => ({ id: m.id, name: m.name, desc: m.isDefault ? "Codex's default" : "" }))];
 
   return (
-    <div className="pop-menu model-menu pi" role="dialog" aria-label="Model and reasoning">
+    <div className="pop-menu model-menu pi" role="dialog" aria-label="Agent, model and reasoning" data-menu>
+      {onProvider && (
+        <>
+          <span className="menu-label">Foreman</span>
+          <div className="agent-grid">
+            {(["claude", "codex"] as const).map((p) => (
+              <button key={p} type="button" className={`agent${project.provider === p ? " on" : ""}`} aria-pressed={project.provider === p} onClick={() => onProvider(p)}>
+                <Hat provider={p} size={22} eyes={false} />
+                <span className="col">
+                  <span className="strong">{PROVIDERS[p].label}</span>
+                  <span className="tiny dim">{AGENT_LOGIN[p]}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       <span className="menu-label">Model</span>
       <div className="col">
         {models.map((m) => (
@@ -79,7 +95,10 @@ export function ModelMenu({ project, onPatch }: { project: Project; onPatch: (pa
   );
 }
 
-type ChipId = "folder" | "foreman" | "branch";
+type ChipId = "folder" | "branch";
+
+/** Which account each agent bills, so "ChatGPT" is findable even though the program is Codex. */
+const AGENT_LOGIN: Record<Provider, string> = { claude: "Claude login", codex: "ChatGPT login" };
 
 function Chip({
   label,
@@ -101,7 +120,7 @@ function Chip({
   color?: string;
 }) {
   return (
-    <div className="chip-wrap">
+    <div className="chip-wrap" data-menu>
       <button type="button" className={`chip${mono ? " mono" : ""}${open ? " open" : ""}`} style={{ color }} aria-expanded={open} onClick={onToggle}>
         <Stroke d={icon} size={14} />
         <span className="ellipsis">{label}</span>
@@ -118,21 +137,23 @@ function Chip({
 export function Pickers({
   project,
   recent,
+  open,
+  onOpen,
   onFolder,
   onBrowse,
   onNoProject,
-  onProvider,
   onBranch,
 }: {
   project: Project;
   recent: string[];
+  open?: ChipId;
+  onOpen: (id: ChipId | undefined) => void;
   onFolder: (path: string) => void;
   onBrowse: () => void;
   onNoProject: () => void;
-  onProvider: (provider: Provider) => void;
   onBranch: (plan: BranchPlan) => void;
 }) {
-  const [open, setOpen] = useState<ChipId>();
+  const setOpen = onOpen;
   const [typed, setTyped] = useState(project.root);
   useEffect(() => setTyped(project.root), [project.root]);
   const toggle = (id: ChipId) => setOpen(open === id ? undefined : id);
@@ -168,17 +189,6 @@ export function Pickers({
         <button type="button" className="menu-item strong browse" onClick={() => (onBrowse(), setOpen(undefined))}>
           Browse…
         </button>
-      </Chip>
-      <Chip label={PROVIDERS[project.provider].label} icon={ICON.hat} color={PROVIDERS[project.provider].color} open={open === "foreman"} onToggle={() => toggle("foreman")}>
-        {(["claude", "codex"] as const).map((p) => (
-          <button key={p} type="button" className={`menu-item${project.provider === p ? " on" : ""}`} aria-pressed={project.provider === p} onClick={() => (onProvider(p), setOpen(undefined))}>
-            <Hat provider={p} size={26} eyes={false} />
-            <span className="col">
-              <span className="strong">{PROVIDERS[p].label}</span>
-              <span className="dim small">{PROVIDERS[p].detail}</span>
-            </span>
-          </button>
-        ))}
       </Chip>
       {project.isRepo && !project.noProject && (
         <Chip label={branchLabel} icon={ICON.branch} mono open={open === "branch"} onToggle={() => toggle("branch")} right>

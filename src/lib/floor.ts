@@ -248,6 +248,12 @@ export function floorReducer(state: FloorState, action: FloorAction): FloorState
   }
 }
 
+/** A project nobody started and nothing was picked or typed for. */
+export const isBlankDraft = (p: Project) => p.fresh && !p.root && !p.noProject && !p.renamed && !p.draft?.trim();
+
+/** What the sidebar calls a project: drafts are "New project" until something names them. */
+export const projectLabel = (p: Project) => (p.fresh && !p.root && !p.noProject && !p.renamed ? "New project" : p.name);
+
 /** The order the foreman is working on, if any. */
 export const runningReply = (project: Project): Reply | undefined =>
   project.messages.find((m): m is Reply => m.kind === "reply" && !m.done);
@@ -269,8 +275,8 @@ export const shiftCount = (project: Project) => project.messages.filter((m) => m
 export function restore(state: FloorState): FloorState {
   const now = Date.now();
   const projects = state.projects
-    // A project nobody started holds nothing worth keeping.
-    .filter((p) => !p.fresh)
+    // A draft with nothing in it holds nothing worth keeping; one with a folder, a name or words in it stays.
+    .filter((p) => !p.fresh || !isBlankDraft(p))
     .map((p) => mapReplies(p, (r) => (r.done ? r : applyEvent(r, { type: "cancelled" }, now))));
   const selectedId = projects.some((p) => p.id === state.selectedId) ? state.selectedId : projects[0]?.id;
   return { projects, selectedId };

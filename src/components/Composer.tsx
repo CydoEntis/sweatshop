@@ -7,7 +7,7 @@ import { LEVELS, MAX_SWARM, MIN_SWARM } from "../lib/rage";
 import { parseCommand, suggest, type Skill, type SkillId } from "../lib/skills";
 import { NO_MODS, type BranchPlan, type Mods, type Project, type Provider, type RageLevel, type Reply } from "../lib/types";
 import { Dock } from "./Dock";
-import { ICON, Stroke } from "./Icons";
+import { ICON, PROVIDERS, Stroke } from "./Icons";
 import { modelLabel, ModelMenu, Pickers } from "./Pickers";
 
 const KEY_WINDOW_MS = 3000;
@@ -17,6 +17,7 @@ const DEFAULT_SWARM = 8;
 export type Outgoing = { words: string; keys: number[]; mods: Mods; images: string[] };
 
 type Image = { path: string; url?: string };
+type MenuId = "folder" | "branch" | "model";
 
 let measurer: CanvasRenderingContext2D | null | undefined;
 function textWidth(text: string): number {
@@ -59,11 +60,12 @@ export function Composer(props: {
   onToast: (text: string) => void;
 }) {
   const { project, level, accent, busy, shift } = props;
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(project.draft ?? "");
   const [mods, setMods] = useState<Mods>(NO_MODS);
   const [images, setImages] = useState<Image[]>([]);
   const [highlight, setHighlight] = useState(0);
-  const [modelOpen, setModelOpen] = useState(false);
+  /** One menu open at a time: the folder and branch pickers, or the agent and model menu. */
+  const [menu, setMenu] = useState<MenuId>();
   const [caps, setCaps] = useState(false);
   const keys = useRef<number[]>([]);
   const lastKey = useRef(0);
@@ -78,6 +80,28 @@ export function Composer(props: {
   useEffect(() => {
     area.current?.focus();
   }, [project.id]);
+
+  // Unsent words stay with the project: kept when the box loses focus and when the boss switches away.
+  const saved = useRef(project.draft ?? "");
+  const latestDraft = useRef(draft);
+  latestDraft.current = draft;
+  const onPatch = useRef(props.onPatch);
+  onPatch.current = props.onPatch;
+  const keepDraft = () => {
+    if (latestDraft.current === saved.current) return;
+    saved.current = latestDraft.current;
+    onPatch.current({ draft: latestDraft.current || undefined });
+  };
+  useEffect(() => keepDraft, []);
+
+  useEffect(() => {
+    if (!menu) return;
+    const shut = (e: PointerEvent) => {
+      if (!(e.target instanceof Element) || !e.target.closest("[data-menu]")) setMenu(undefined);
+    };
+    window.addEventListener("pointerdown", shut);
+    return () => window.removeEventListener("pointerdown", shut);
+  }, [menu]);
 
   const setModsAnd = (next: Mods, id: SkillId, on: boolean) => {
     setMods(next);
@@ -109,6 +133,7 @@ export function Composer(props: {
     const sent = await props.onSend({ words, keys: keys.current, mods: withMods, images: images.map((i) => i.path) });
     if (!sent) return;
     setDraft("");
+    saved.current = "";
     setMods(NO_MODS);
     setImages([]);
     keys.current = [];
@@ -152,9 +177,9 @@ export function Composer(props: {
       }
     }
     if (e.key === "Escape") {
-      if (modelOpen) {
+      if (menu) {
         e.stopPropagation();
-        return setModelOpen(false);
+        return setMenu(undefined);
       }
       if (draft.startsWith("/")) {
         e.stopPropagation();
@@ -248,7 +273,7 @@ export function Composer(props: {
               <span className="hint">↑↓ choose · Tab completes · Enter uses · Esc closes</span>
             </div>
           )}
-          {modelOpen && <ModelMenu project={project} onPatch={props.onPatch} />}
+          {menu === "model" && <ModelMenu project={project} onPatch={props.onPatch} onProvider={fresh ? props.onProvider : undefined} />}
           {showDock && shift && project.foreman && (
             <Dock
               shift={shift}
@@ -268,10 +293,11 @@ export function Composer(props: {
             <Pickers
               project={project}
               recent={props.recent}
+              open={menu === "folder" || menu === "branch" ? menu : undefined}
+              onOpen={setMenu}
               onFolder={props.onFolder}
               onBrowse={props.onBrowse}
               onNoProject={props.onNoProject}
-              onProvider={props.onProvider}
               onBranch={props.onBranch}
             />
           )}
@@ -302,20 +328,30 @@ export function Composer(props: {
               setHighlight(0);
             }}
             onKeyDown={onKeyDown}
+            onBlur={keepDraft}
             onKeyUp={(e) => setCaps(e.getModifierState("CapsLock"))}
           />
           <div className="box-foot">
             <button type="button" className="img-btn" aria-label="Attach pictures" title="Attach pictures" onClick={() => void pickImages()}>
               <Stroke d={ICON.image} size={17} />
             </button>
-            <button type="button" className="model-chip" aria-expanded={modelOpen} title="Model and reasoning" onClick={() => setModelOpen(!modelOpen)}>
-              <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden>
-                <path d="M12 2c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2.5-6 1 2 2 2.5 3 2.5 0-3.5-1-5.5.5-7.5z" fill="#FF9F1C" />
-              </svg>
+            <button
+              type="button"
+              className="model-chip"
+              data-menu
+              aria-expanded={menu === "model"}
+              title={fresh ? "Agent, model and reasoning" : "Model and reasoning"}
+              onClick={() => setMenu(menu === "model" ? undefined : "model")}
+            >
+              <span style={{ color: PROVIDERS[project.provider].color }}>
+                <Stroke d={ICON.hat} size={13} width={2.2} />
+              </span>
+              <span style={{ color: PROVIDERS[project.provider].color }}>{PROVIDERS[project.provider].label}</span>
+              <span className="dim">·</span>
               {modelLabel(project)}
               <Stroke d={ICON.up} size={10} width={2.5} />
             </button>
-            {tokens.length > 0 ? (
+            {tokens.length > 0 && (
               <span className="mods">
                 {tokens.map((t) => (
                   <span key={t.id} className="mono mod-token">
@@ -334,18 +370,6 @@ export function Composer(props: {
                   </span>
                 ))}
               </span>
-            ) : (
-              <button
-                type="button"
-                className="mono slash-btn"
-                title="Skills like /swarm, /review, /cleanhouse"
-                onClick={() => {
-                  setDraft("/");
-                  area.current?.focus();
-                }}
-              >
-                / skills
-              </button>
             )}
             {caps && (
               <span role="status" className="caps capsin">

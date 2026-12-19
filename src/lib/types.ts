@@ -172,6 +172,10 @@ export type Project = {
   messages: Message[];
   warned: boolean;
   depts: boolean;
+  /** What the boss was typing and hadn't sent, kept when they switch away. */
+  draft?: string;
+  /** The boss named it themselves, so picking a folder doesn't rename it. */
+  renamed?: boolean;
 };
 
 export type Settings = {

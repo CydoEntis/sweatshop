@@ -12,7 +12,7 @@ import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
 import { errorText, gitCheckpoint, gitInfo, gitPrepare, gitScrap, runForeman, scratchDir, stopJob } from "./lib/api";
 import { burnRate, canSlip, currentShift, findHelper, projectTokens } from "./lib/crew";
-import { card, floorReducer, freshProject, isBusy, lastOrder, newBadge, newId, restore, runningReply, shiftCount, sys } from "./lib/floor";
+import { card, floorReducer, freshProject, isBlankDraft, isBusy, lastOrder, newBadge, newId, projectLabel, restore, runningReply, shiftCount, sys } from "./lib/floor";
 import { clock, folderName } from "./lib/format";
 import { Fx, prefersReducedMotion } from "./lib/fx";
 import { cool, FIRE_HEAT, heatAfterOrder, keyHeat, levelForHeat, MAX_HEAT, messageLevel, messagePoints, readMessage, sendHeat, TICK_MS, VENT_AFTER_MS, VENT_TO } from "./lib/heat";
@@ -74,6 +74,8 @@ export default function App() {
   const [heats, setHeats] = useState<Record<string, number>>({});
   const [now, setNow] = useState(Date.now);
   const [modal, setModal] = useState<ModalId>();
+  /** The project waiting on "Close it?". */
+  const [closing, setClosing] = useState<string>();
   const [floorOpen, setFloorOpen] = useState(false);
   const [session, setSession] = useState<{ projectId: string; helperId: string }>();
   const [shout, setShout] = useState<Shout>();
@@ -353,6 +355,13 @@ export default function App() {
   // ——— Projects ———
 
   const newProject = useCallback(() => {
+    // An untouched draft is already waiting: go to it instead of stacking up empty ones.
+    const blank = floorRef.current.projects.find(isBlankDraft);
+    if (blank) {
+      dispatch({ type: "select", projectId: blank.id });
+      setFloorOpen(false);
+      return;
+    }
     const p = freshProject();
     dispatch({ type: "add", project: p });
     setFloorOpen(false);
@@ -361,6 +370,27 @@ export default function App() {
   }, [later]);
 
   const patch = useCallback((projectId: string, change: Partial<Project>) => dispatch({ type: "patch", projectId, patch: change }), []);
+
+  const rename = useCallback((projectId: string, name: string) => patch(projectId, { name, renamed: true }), [patch]);
+
+  const closeProject = useCallback(
+    async (projectId: string) => {
+      setClosing(undefined);
+      const p = latest(projectId);
+      const running = p && runningReply(p);
+      if (running) {
+        try {
+          await stopJob(running.id);
+          await runs.current.get(running.id);
+        } catch (e) {
+          return showToast(`Couldn't stop the foreman, so the project stays open: ${errorText(e)}`);
+        }
+      }
+      if (session?.projectId === projectId) setSession(undefined);
+      dispatch({ type: "remove", projectId });
+    },
+    [latest, session, showToast],
+  );
 
   const startChat = useCallback(() => {
     const p: Project = { ...freshProject(), noProject: true, name: "scratch chat" };
@@ -375,7 +405,7 @@ export default function App() {
         patch(projectId, {
           root: path,
           folder: path,
-          name: folderName(path),
+          ...(latest(projectId)?.renamed ? {} : { name: folderName(path) }),
           noProject: false,
           isRepo: info.isRepo,
           currentBranch: info.branch ?? undefined,
@@ -388,7 +418,7 @@ export default function App() {
         showToast(errorText(e));
       }
     },
-    [patch, showToast],
+    [latest, patch, showToast],
   );
 
   const browse = useCallback(
@@ -480,7 +510,7 @@ export default function App() {
         return undefined;
       }
       const where = p.noProject ? "no project, just chat" : note ?? (p.isRepo ? `on ${p.currentBranch ?? "the current branch"}` : "not a git repository");
-      patch(p.id, { fresh: false, folder, name: p.noProject ? "scratch chat" : folderName(p.root) });
+      patch(p.id, { fresh: false, folder, draft: undefined, ...(p.renamed ? {} : { name: p.noProject ? "scratch chat" : folderName(p.root) }) });
       const effort = EFFORTS.find((e) => e.id === p.effort)?.name.toLowerCase();
       dispatch({ type: "say", projectId: p.id, message: sys(`${p.noProject ? "Scratch chat" : p.root} · ${where} · ${clock()}`) });
       dispatch({
@@ -891,6 +921,12 @@ export default function App() {
             onSelect={(projectId) => dispatch({ type: "select", projectId })}
             onNew={newProject}
             onOpenHelper={openHelper}
+            onRename={rename}
+            onClose={(projectId) => {
+              const p = latest(projectId);
+              if (p && (isBusy(p) || p.messages.length > 0)) setClosing(projectId);
+              else void closeProject(projectId);
+            }}
           />
           <main className="main" style={{ background: MAIN_BG[stage] }}>
             {selected ? (
@@ -927,7 +963,7 @@ export default function App() {
                     onPatch={(change) => patch(selected.id, change)}
                     onFolder={(path) => void pickFolder(selected.id, path)}
                     onBrowse={() => void browse(selected.id)}
-                    onNoProject={() => patch(selected.id, { noProject: true, root: "", name: "scratch chat", isRepo: false, branches: [], currentBranch: undefined })}
+                    onNoProject={() => patch(selected.id, { noProject: true, root: "", ...(selected.renamed ? {} : { name: "scratch chat" }), isRepo: false, branches: [], currentBranch: undefined })}
                     onProvider={(provider: Provider) => patch(selected.id, { provider, model: "", effort: undefined })}
                     onBranch={(plan: BranchPlan) => patch(selected.id, { branch: plan })}
                     onToast={showToast}
@@ -1003,6 +1039,21 @@ export default function App() {
           go="Scrap it"
           onClose={() => setModal(undefined)}
           onGo={() => void scrap(selected.id)}
+        />
+      )}
+      {closing && latest(closing) && (
+        <Confirm
+          title={`Close ${projectLabel(latest(closing)!)}?`}
+          text={
+            isBusy(latest(closing)!)
+              ? "The foreman and crew are still working. They stop now, and the chat history goes with the project. Files they changed stay changed."
+              : "The chat history goes with it. Files in the folder stay as they are."
+          }
+          color="#FF6B57"
+          keep="Keep it"
+          go="Close it"
+          onClose={() => setClosing(undefined)}
+          onGo={() => void closeProject(closing)}
         />
       )}
       {modal === "settings" && (

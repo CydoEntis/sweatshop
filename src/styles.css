@@ -552,6 +552,62 @@ button:disabled {
 .menu-item.on {
   background: #2a231d;
 }
+.menu-item.danger {
+  color: #ff6b57;
+}
+.menu-item.danger:hover {
+  background: #ff6b571f;
+}
+.context-menu {
+  position: fixed;
+  z-index: 70;
+  min-width: 170px;
+}
+.agent-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.agent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 9px;
+  background: #1e1a16;
+  text-align: left;
+  min-width: 0;
+  border: 1px solid transparent;
+}
+.agent:hover {
+  background: #2a231d;
+}
+.agent.on {
+  border-color: #fff8ee66;
+  background: #2a231d;
+}
+.agent .strong {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.rename-field {
+  width: 100%;
+  font-size: 14.5px;
+  padding: 3px 6px;
+  margin: 0 0 2px -6px;
+  border-radius: 6px;
+  border: 1px solid #fff8ee66;
+  background: #0a0908;
+  color: var(--ink);
+  outline: none;
+}
+.floor-item.draft .name {
+  color: var(--dim);
+}
+.draft-line {
+  display: block;
+  font-style: italic;
+}
 .menu-item.browse {
   background: #1e1a16;
   font-size: 12.5px;
@@ -1088,8 +1144,10 @@ button:disabled {
 .composer-zone.centred {
   top: 0;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
+  /* Sits above the middle so its menus have room to open downward. */
+  padding-top: 18vh;
 }
 .composer-inner {
   max-width: 760px;
@@ -1188,19 +1246,6 @@ button:disabled {
 }
 .model-chip:hover {
   background: #2a231d;
-}
-.slash-btn {
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 6px;
-  border: 1px solid var(--line2);
-  font-size: 11.5px;
-  color: #968c7f;
-  white-space: nowrap;
-}
-.slash-btn:hover {
-  color: var(--ink2);
-  border-color: #463d33;
 }
 .mods {
   display: flex;
@@ -1409,6 +1454,8 @@ button:disabled {
 .model-menu {
   bottom: calc(100% + 10px);
   left: 50px;
+  max-height: min(480px, 70vh);
+  overflow-y: auto;
   width: 320px;
   padding: 10px;
   gap: 10px;
@@ -1502,6 +1549,12 @@ button:disabled {
   width: 320px;
   max-height: min(420px, 60vh);
   overflow-y: auto;
+}
+/* The first-order box sits mid-screen, so its menus open downward into the empty space below it. */
+.composer-zone.centred .chip-menu,
+.composer-zone.centred .model-menu {
+  bottom: auto;
+  top: calc(100% + 8px);
 }
 .chip-menu.right {
   left: auto;
