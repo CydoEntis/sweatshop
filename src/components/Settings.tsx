@@ -94,6 +94,22 @@ function General({ settings, onChange, onReset, onClose }: Props) {
         <input type="checkbox" checked={settings.copyOnSelect} onChange={() => onChange({ ...settings, copyOnSelect: !settings.copyOnSelect })} />
         Copy text as soon as you select it (outside the message box)
       </label>
+      <h3 className="settings-sub">When a project or bot you aren't looking at finishes or needs you</h3>
+      <label className="check">
+        <input type="checkbox" checked={settings.notify.inApp} onChange={() => onChange({ ...settings, notify: { ...settings.notify, inApp: !settings.notify.inApp } })} />
+        Show a card in the corner of the window
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={settings.notify.desktop} onChange={() => onChange({ ...settings, notify: { ...settings.notify, desktop: !settings.notify.desktop } })} />
+        <span className="col gap2">
+          System notification and a flashing taskbar icon
+          <span className="small dim2">Only while Sweatshop is in the background.</span>
+        </span>
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={settings.notify.sound} onChange={() => onChange({ ...settings, notify: { ...settings.notify, sound: !settings.notify.sound } })} />
+        Play a ding
+      </label>
       <div className="row-between">
         <button type="button" className="link warn-link" onClick={() => (armed ? (onReset(), onClose()) : setArmed(true))}>
           {armed ? "Click again: forget every project, score and setting" : "Reset to first launch"}

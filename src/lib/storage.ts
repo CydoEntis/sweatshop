@@ -36,6 +36,7 @@ export const DEFAULT_SETTINGS: Settings = {
   keys: DEFAULT_KEYS,
   machines: [],
   copyOnSelect: true,
+  notify: { inApp: true, desktop: true, sound: true },
 };
 
 function read<T>(key: string): T | undefined {
@@ -76,7 +77,7 @@ export const saveFloor = (state: FloorState) => write(FLOOR_KEY, state);
 /** Saves from before a setting existed get its default. */
 export function loadSettings(): Settings {
   const saved = read<Partial<Settings>>(SETTINGS_KEY) ?? {};
-  return { ...DEFAULT_SETTINGS, ...saved, keys: { ...DEFAULT_KEYS, ...saved.keys }, machines: saved.machines ?? [] };
+  return { ...DEFAULT_SETTINGS, ...saved, keys: { ...DEFAULT_KEYS, ...saved.keys }, notify: { ...DEFAULT_SETTINGS.notify, ...saved.notify }, machines: saved.machines ?? [] };
 }
 export const saveSettings = (settings: Settings) => write(SETTINGS_KEY, settings);
 

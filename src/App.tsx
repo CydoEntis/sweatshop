@@ -9,6 +9,9 @@ import { PERMISSIONS, SettingsDialog, type SettingsTab } from "./components/Sett
 import { FloorDrawer } from "./components/FloorDrawer";
 import { HelperSession } from "./components/HelperSession";
 import { HiringHall } from "./components/HiringHall";
+import { Alerts } from "./components/Alerts";
+import { alertFor, type Alert, type AlertKind } from "./lib/notify";
+import { notifyDesktop } from "./lib/desktop";
 import { CrewDialog } from "./components/CrewDialog";
 import { PROVIDERS } from "./components/Icons";
 import { BannerWord, BonusPops, EmptyFloor, POP_STAGGER_MS, ShoutWord, type Banner, type Pops, type Shout } from "./components/Overlays";
@@ -61,6 +64,9 @@ const firstLine = (text: string) => text.trim().split("\n")[0]?.trim() ?? "";
 
 /** Space between where the chat stops and the top of the message box. */
 const CHAT_GAP = 4;
+/** Alert cards shown at once, and how long each stays. */
+const MAX_ALERTS = 3;
+const ALERT_MS = 9000;
 
 /** Calm, Stern, Livid, UNHINGED, and boiling over. */
 const HEAD_BG = ["#110F0D", "#14100C", "#1A0F0A", "#22090C", "#2A070A"] as const;
@@ -119,6 +125,10 @@ export default function App() {
   const [boxShake, setBoxShake] = useState("");
   const [jolt, setJolt] = useState("");
   const [toast, setToast] = useState<string>();
+  const [alerts, setAlerts] = useState<Alert[]>([]);
+  /** Projects and bot chats that finished or need the boss since they last looked at them. */
+  const [unread, setUnread] = useState<Record<string, AlertKind>>({});
+  const windowFocused = useRef(typeof document === "undefined" || document.hasFocus());
   const [shown, setShown] = useState(stats.score);
   const [bump, setBump] = useState(0);
   const [reportUntil, setReportUntil] = useState<Record<string, number>>({});
@@ -261,6 +271,50 @@ export default function App() {
       later("toast", TOAST_MS, () => setToast(undefined));
     },
     [later],
+  );
+
+  const dismissAlert = useCallback((id: string) => setAlerts((all) => all.filter((a) => a.id !== id)), []);
+  const markRead = useCallback((projectId: string) => setUnread((all) => {
+    if (!(projectId in all)) return all;
+    const { [projectId]: _seen, ...rest } = all;
+    return rest;
+  }), []);
+  useEffect(() => {
+    if (floor.selectedId) markRead(floor.selectedId);
+  }, [floor.selectedId, markRead]);
+  useEffect(() => {
+    const on = () => {
+      windowFocused.current = true;
+      if (floorRef.current.selectedId) markRead(floorRef.current.selectedId);
+    };
+    const off = () => {
+      windowFocused.current = false;
+    };
+    window.addEventListener("focus", on);
+    window.addEventListener("blur", off);
+    return () => {
+      window.removeEventListener("focus", on);
+      window.removeEventListener("blur", off);
+    };
+  }, [markRead]);
+
+  /** Tells the boss an order ended, unless they're looking right at it. */
+  const notifyEnd = useCallback(
+    (projectId: string, replyId: string) => {
+      const p = latest(projectId);
+      const reply = p?.messages.find((m): m is Reply => m.kind === "reply" && m.id === replyId);
+      const alert = p && reply && alertFor(p, reply, newId("al"));
+      if (!alert || (floorRef.current.selectedId === projectId && windowFocused.current)) return;
+      setUnread((all) => ({ ...all, [projectId]: alert.kind }));
+      const how = settingsRef.current.notify;
+      if (how.sound) play("ding");
+      if (how.inApp) {
+        setAlerts((all) => [alert, ...all.filter((a) => a.projectId !== projectId)].slice(0, MAX_ALERTS));
+        later(`alert-${alert.id}`, ALERT_MS, () => dismissAlert(alert.id));
+      }
+      if (how.desktop && !windowFocused.current) void notifyDesktop(alert.title, alert.body).catch((e: unknown) => showToast(`Couldn't show a notification: ${errorText(e)}`));
+    },
+    [dismissAlert, later, latest, showToast],
   );
 
   // Copy on select, like a terminal: letting go of a drag (or a double click) over chat text copies it.
@@ -913,6 +967,8 @@ export default function App() {
       runs.current.set(reply.id, whole);
       await whole;
       runs.current.delete(reply.id);
+      // The reply's last events are dispatched but not rendered yet; read it once they are.
+      window.setTimeout(() => notifyEnd(projectId, reply.id), 0);
       if (reply.handover) return text;
       if (statsRef.current.streak > 0) setStats((s) => ({ ...s, lastReplyAt: Date.now() }));
 
@@ -926,7 +982,7 @@ export default function App() {
       }
       return text;
     },
-    [latest, patch, runTeamBot, sfx],
+    [latest, notifyEnd, patch, runTeamBot, sfx],
   );
 
 
@@ -1511,6 +1567,7 @@ export default function App() {
             }}
             onAddMachine={() => openSettings("machines")}
             onSettings={() => openSettings("general")}
+            unread={unread}
             bots={{
               roster: bots,
               onChat: chatWithBot,
@@ -1669,6 +1726,16 @@ export default function App() {
           label={`${projectLabel(latest(menu.projectId)!)} actions`}
           onClose={closeMenu}
           items={menuItems(latest(menu.projectId)!, menu.where, menu.copy)}
+        />
+      )}
+      {settings.notify.inApp && (
+        <Alerts
+          alerts={alerts}
+          onDismiss={dismissAlert}
+          onOpen={(a) => {
+            dismissAlert(a.id);
+            if (latest(a.projectId)) dispatch({ type: "select", projectId: a.projectId });
+          }}
         />
       )}
       {botMenu && bots.some((b) => b.id === botMenu.botId) && (

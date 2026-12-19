@@ -231,4 +231,14 @@ export type Settings = {
   machines: Machine[];
   /** Selecting text outside the message box copies it, like a terminal. */
   copyOnSelect: boolean;
+  /** How the boss hears that a project or bot they aren't looking at needs them. */
+  notify: Notify;
+};
+
+export type Notify = {
+  /** A card in the corner of the window. */
+  inApp: boolean;
+  /** The system's notifications and a flashing taskbar icon, while Sweatshop is in the background. */
+  desktop: boolean;
+  sound: boolean;
 };

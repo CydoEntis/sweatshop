@@ -10,6 +10,7 @@ import { helperTag } from "../lib/names";
 import { LEVELS } from "../lib/rage";
 import type { Helper, Machine, Project, Reply } from "../lib/types";
 import type { MenuAt } from "./ContextMenu";
+import type { AlertKind } from "../lib/notify";
 import { STATUS_WORD as BOT_STATUS, TAG_COLOR, type Bot } from "../lib/bots";
 import { BotPortrait } from "./BotPortrait";
 import { AngryFlame, Flame, FolderMark, HelperAvatar, ICON, PROVIDERS, StatusIcon, Stroke } from "./Icons";
@@ -76,6 +77,7 @@ export function Sidebar({
   onAddMachine,
   onSettings,
   bots,
+  unread,
 }: {
   projects: Project[];
   selectedId?: string;
@@ -98,6 +100,8 @@ export function Sidebar({
   access: Access;
   onAddMachine: () => void;
   onSettings: () => void;
+  /** Projects and bot chats that finished or need the boss since they last looked. */
+  unread: Record<string, AlertKind>;
   /** The Bots tab: the roster, each bot's chat, and the doors to the Hiring Hall. */
   bots: {
     roster: Bot[];
@@ -170,14 +174,16 @@ export function Sidebar({
       <div className="side-tabs" role="tablist" aria-label="Sidebar">
         <button type="button" role="tab" aria-selected={tab === "projects"} className={tab === "projects" ? "on" : ""} onClick={() => setTab("projects")}>
           Projects
+          {Object.keys(unread).some((id) => projects.find((p) => p.id === id && !p.bot)) && <span className="unread-dot" aria-label="Unread" />}
         </button>
         <button type="button" role="tab" aria-selected={tab === "bots"} className={tab === "bots" ? "on" : ""} onClick={() => setTab("bots")}>
           Bots
           <BusyCount n={busyBots(projects, bots.roster).size} />
+          {Object.keys(unread).some((id) => projects.find((p) => p.id === id && p.bot)) && <span className="unread-dot" aria-label="Unread" />}
         </button>
       </div>
       {tab === "bots" ? (
-        <BotsTab projects={projects} selectedId={selectedId} {...bots} onHoverOut={hoverOut} />
+        <BotsTab projects={projects} selectedId={selectedId} {...bots} unread={unread} onHoverOut={hoverOut} />
       ) : (
         <>
       <div className="side-top">
@@ -236,6 +242,7 @@ export function Sidebar({
                   heat={heats[p.id] ?? 0}
                   now={now}
                   justIn={p.id === justIn}
+                  unread={unread[p.id]}
                   open={Boolean(open[p.id])}
                   allRows={Boolean(allRows[p.id])}
                   renaming={renaming === p.id}
@@ -286,9 +293,11 @@ function ProjectCard({
   onMenu,
   onHoverIn,
   onHoverOut,
+  unread,
 }: {
   project: Project;
   bucket: SideBucket;
+  unread?: AlertKind;
   on: boolean;
   heat: number;
   now: number;
@@ -332,6 +341,7 @@ function ProjectCard({
         <RenameField initial={p.renamed ? p.name : ""} placeholder={sessionTitle(p)} onDone={(name) => onRename(name && name !== p.name ? name : "")} />
       ) : (
         <button type="button" className="sc-head" aria-current={on} onClick={onSelect} onDoubleClick={onStartRename}>
+          {unread && <span className={`unread-dot${unread === "needs" ? " needs" : ""}`} aria-label={unread === "needs" ? "Needs you" : "New"} />}
           <span className={`sc-title${p.fresh ? " draft" : ""}`}>{sessionTitle(p)}</span>
           <CardStatus project={p} bucket={bucket} rage={rage} now={now} />
         </button>
@@ -606,9 +616,11 @@ function BotsTab({
   onBuild,
   onMenu,
   onHoverOut,
+  unread,
 }: {
   projects: Project[];
   selectedId?: string;
+  unread: Record<string, AlertKind>;
   roster: Bot[];
   onChat: (botId: string) => void;
   onHall: () => void;
@@ -643,6 +655,7 @@ function BotsTab({
               {items.map((b) => {
                 const chat = projects.find((p) => p.bot === b.id);
                 const said = chat && lastReply(chat)?.text.trim().split("\n")[0];
+                const fresh = chat && unread[chat.id];
                 return (
                   <button
                     key={b.id}
@@ -661,6 +674,7 @@ function BotsTab({
                     </span>
                     <span className="col gap2 grow minw0">
                       <span className="row gap6 minw0">
+                        {fresh && <span className={`unread-dot${fresh === "needs" ? " needs" : ""}`} aria-label="New" />}
                         <span className="strong ellipsis">{b.name}</span>
                         <span className="tiny" style={{ color: TAG_COLOR[b.tag] }}>
                           {b.tag}
