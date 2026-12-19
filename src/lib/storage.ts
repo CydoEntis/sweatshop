@@ -7,6 +7,7 @@ const SETTINGS_KEY = "sweatshop.settings.v3";
 const STATS_KEY = "sweatshop.stats.v2";
 const RECENT_KEY = "sweatshop.recent.v1";
 const MAX_RECENT = 6;
+const CLONE_INTO_KEY = "sweatshop.cloneInto.v1";
 
 export type Stats = {
   score: number;
@@ -61,3 +62,7 @@ export const loadRecent = (): string[] => read<string[]>(RECENT_KEY) ?? [];
 export function rememberFolder(folder: string) {
   write(RECENT_KEY, [folder, ...loadRecent().filter((f) => f !== folder)].slice(0, MAX_RECENT));
 }
+
+/** The folder new clones go in, once the boss has picked one. */
+export const loadCloneInto = (): string | undefined => read<string>(CLONE_INTO_KEY);
+export const saveCloneInto = (folder: string) => write(CLONE_INTO_KEY, folder);

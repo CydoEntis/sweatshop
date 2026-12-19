@@ -1,7 +1,9 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { homeDir } from "@tauri-apps/api/path";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Chat } from "./components/Chat";
 import { Composer, type Outgoing } from "./components/Composer";
+import { ContextMenu, type MenuAt, type MenuEntry } from "./components/ContextMenu";
 import { Confirm, HowDialog, SettingsDialog, TokensDialog } from "./components/Dialogs";
 import { FloorDrawer } from "./components/FloorDrawer";
 import { HelperSession } from "./components/HelperSession";
@@ -10,17 +12,18 @@ import { BannerWord, BonusPops, EmptyFloor, POP_STAGGER_MS, ShoutWord, type Bann
 import { EFFORTS, modelLabel, modelName } from "./components/Pickers";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
-import { errorText, gitCheckpoint, gitInfo, gitPrepare, gitScrap, runForeman, scratchDir, stopJob } from "./lib/api";
+import { errorText, gitCheckpoint, gitClone, gitInfo, gitPrepare, gitScrap, runForeman, scratchDir, stopJob } from "./lib/api";
 import { burnRate, canSlip, currentShift, findHelper, projectTokens } from "./lib/crew";
-import { card, floorReducer, freshProject, isBlankDraft, isBusy, lastOrder, newBadge, newId, projectLabel, restore, runningReply, shiftCount, sys } from "./lib/floor";
-import { clock, folderName } from "./lib/format";
+import { foremanName, helperTag } from "./lib/names";
+import { card, floorReducer, freshProject, isBlankDraft, isBusy, lastOrder, newId, projectLabel, restore, runningReply, shiftCount, sys } from "./lib/floor";
+import { clock, folderName, parentFolder } from "./lib/format";
 import { Fx, prefersReducedMotion } from "./lib/fx";
 import { cool, FIRE_HEAT, heatAfterOrder, keyHeat, levelForHeat, MAX_HEAT, messageLevel, messagePoints, readMessage, sendHeat, TICK_MS, VENT_AFTER_MS, VENT_TO } from "./lib/heat";
 import { addedLines, buildPrompt, HANDOVER_PROMPT, LEVELS, MAX_SWARM, withHandover } from "./lib/rage";
 import { multiplier, nextStreak, orderBonuses, POINTS, STREAK_FROM, STREAK_WINDOW_MS, type Bonus } from "./lib/score";
 import { SKILLS, type SkillId } from "./lib/skills";
 import { play, type Sound } from "./lib/sound";
-import { loadFloor, loadRecent, loadSettings, loadStats, rememberFolder, saveFloor, saveSettings, saveStats, type Stats } from "./lib/storage";
+import { loadFloor, loadCloneInto, loadRecent, loadSettings, loadStats, rememberFolder, saveCloneInto, saveFloor, saveSettings, saveStats, type Stats } from "./lib/storage";
 import type { BranchPlan, Order, Project, Provider, RageLevel, Reply, Settings, WorkEvent } from "./lib/types";
 
 /** Streaming updates arrive many times a second; saving waits for a quiet moment. */
@@ -71,11 +74,20 @@ export default function App() {
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [stats, setStats] = useState<Stats>(loadStats);
   const [recent, setRecent] = useState<string[]>(loadRecent);
+  /** Where new clones go: the boss's pick, else beside their latest project, else their home folder. */
+  const [cloneInto, setCloneInto] = useState(() => loadCloneInto() ?? (loadRecent()[0] ? parentFolder(loadRecent()[0]!) : ""));
+  /** Projects with a clone running, and what is being cloned. */
+  const [cloning, setCloning] = useState<Record<string, string>>({});
   const [heats, setHeats] = useState<Record<string, number>>({});
   const [now, setNow] = useState(Date.now);
   const [modal, setModal] = useState<ModalId>();
   /** The project waiting on "Close it?". */
   const [closing, setClosing] = useState<string>();
+  /** The project whose name is being edited in the sidebar. */
+  const [renaming, setRenaming] = useState<string>();
+  /** The open right-click menu: on a project in the sidebar, or anywhere in the main pane. */
+  const [menu, setMenu] = useState<{ projectId: string; at: MenuAt; where: "side" | "main"; copy?: string }>();
+  const closeMenu = useCallback(() => setMenu(undefined), []);
   const [floorOpen, setFloorOpen] = useState(false);
   const [session, setSession] = useState<{ projectId: string; helperId: string }>();
   const [shout, setShout] = useState<Shout>();
@@ -371,7 +383,14 @@ export default function App() {
 
   const patch = useCallback((projectId: string, change: Partial<Project>) => dispatch({ type: "patch", projectId, patch: change }), []);
 
-  const rename = useCallback((projectId: string, name: string) => patch(projectId, { name, renamed: true }), [patch]);
+  const rename = useCallback(
+    (projectId: string, name: string) => {
+      setRenaming(undefined);
+      if (name) patch(projectId, { name, renamed: true });
+    },
+    [patch],
+  );
+
 
   const closeProject = useCallback(
     async (projectId: string) => {
@@ -390,6 +409,15 @@ export default function App() {
       dispatch({ type: "remove", projectId });
     },
     [latest, session, showToast],
+  );
+
+  const askClose = useCallback(
+    (projectId: string) => {
+      const p = latest(projectId);
+      if (p && (isBusy(p) || p.messages.length > 0)) setClosing(projectId);
+      else void closeProject(projectId);
+    },
+    [closeProject, latest],
   );
 
   const startChat = useCallback(() => {
@@ -431,6 +459,39 @@ export default function App() {
       }
     },
     [pickFolder, showToast],
+  );
+
+  useEffect(() => {
+    if (cloneInto) return;
+    homeDir().then(setCloneInto, (e: unknown) => showToast(`Couldn't find your home folder: ${errorText(e)}`));
+  }, [cloneInto, showToast]);
+
+  const pickCloneInto = useCallback(async () => {
+    try {
+      const folder = await openDialog({ directory: true, title: "Where should new clones go?", defaultPath: cloneInto || undefined });
+      if (typeof folder !== "string") return;
+      saveCloneInto(folder);
+      setCloneInto(folder);
+    } catch (e) {
+      showToast(errorText(e));
+    }
+  }, [cloneInto, showToast]);
+
+  const cloneRepo = useCallback(
+    async (projectId: string, source: string) => {
+      if (!cloneInto) return showToast("Pick where clones go first.");
+      setCloning((c) => ({ ...c, [projectId]: source }));
+      try {
+        const cloned = await gitClone(source, cloneInto);
+        if (cloned.already) showToast(`${cloned.path} was already cloned, so it opened as it is.`);
+        if (latest(projectId)) await pickFolder(projectId, cloned.path);
+      } catch (e) {
+        showToast(errorText(e));
+      } finally {
+        setCloning(({ [projectId]: _, ...rest }) => rest);
+      }
+    },
+    [cloneInto, latest, pickFolder, showToast],
   );
 
   // ——— Orders ———
@@ -660,7 +721,7 @@ export default function App() {
       setBusyFiring((b) => ({ ...b, [projectId]: true }));
       setModal(undefined);
       const old = p.foreman;
-      const next = newBadge();
+      const next = foremanName([old.badge, ...p.fired]);
       const why = opts.auto ? "Last warning ignored. Firing" : opts.clean ? "Clean house: firing" : "Firing";
       dispatch({ type: "say", projectId, message: sys(`${why} Foreman ${old.badge} · ${clock()}`) });
       if (opts.auto) shoutWord("YOU WERE WARNED", "#FF9F1C");
@@ -734,7 +795,7 @@ export default function App() {
       if (!done.length && !bad.length) return showToast("Nothing to review: no finished shift on the floor.");
       const best = done[0];
       if (best) dispatch({ type: "promote", projectId, helperId: best.id });
-      const text = `You reviewed the last shift. ${best ? `#${best.badge} did the job on the fewest tokens: Employee of the month. ` : ""}${bad.length ? `${bad.length} helper${bad.length === 1 ? "" : "s"} failed and got pink slips.` : "Nobody failed, so nobody got fired."}`;
+      const text = `You reviewed the last shift. ${best ? `${helperTag(best.badge)} did the job on the fewest tokens: Employee of the month. ` : ""}${bad.length ? `${bad.length} helper${bad.length === 1 ? "" : "s"} failed and got pink slips.` : "Nobody failed, so nobody got fired."}`;
       dispatch({ type: "say", projectId, message: card("/review", text, "#F2C94C") });
       sfx("ding");
       setTimeout(() => slip(projectId, bad.map((h) => h.id), true), REVIEW_SLIP_MS + bad.length * SLIP_STAGGER_MS);
@@ -885,6 +946,21 @@ export default function App() {
   const mood = selected?.foreman ? `Foreman ${selected.foreman.badge} ${moodShort.startsWith("has") ? moodShort : `is ${moodShort}`}` : "";
   const reporting = Boolean(selected && (reportUntil[selected.id] ?? 0) > now);
 
+
+  const menuItems = (p: Project, where: "side" | "main", copy?: string): MenuEntry[] => {
+    const close: MenuEntry = { label: p.fresh ? "Discard draft" : "Close project", danger: true, onPick: () => askClose(p.id) };
+    const rename: MenuEntry = { label: "Rename", onPick: () => setRenaming(p.id) };
+    if (where === "side") return [rename, close];
+    const items: MenuEntry[] = [];
+    if (copy) items.push({ label: "Copy", onPick: () => void navigator.clipboard.writeText(copy).catch((e: unknown) => showToast(`Couldn't copy: ${errorText(e)}`)) }, "gap");
+    items.push(rename);
+    if (!p.fresh) {
+      items.push({ label: floorOpen ? "Close the floor" : "Open the floor", onPick: () => setFloorOpen(!floorOpen) });
+      if (p.foreman) items.push({ label: `Fire Foreman ${p.foreman.badge}`, danger: true, onPick: () => setModal("fire") });
+    }
+    items.push("gap", close);
+    return items;
+  };
   return (
     <div ref={rootRef} className={`app${quaking && !reduced ? " boil" : ""}`} style={{ borderTop: `${TOP_BAR[stage]} solid ${accent}` }} onKeyDown={onRootKey}>
       <div className="vignette" aria-hidden style={{ boxShadow: VIGNETTE[stage] }} />
@@ -921,14 +997,21 @@ export default function App() {
             onSelect={(projectId) => dispatch({ type: "select", projectId })}
             onNew={newProject}
             onOpenHelper={openHelper}
+            renaming={renaming}
+            onStartRename={setRenaming}
             onRename={rename}
-            onClose={(projectId) => {
-              const p = latest(projectId);
-              if (p && (isBusy(p) || p.messages.length > 0)) setClosing(projectId);
-              else void closeProject(projectId);
-            }}
+            onMenu={(projectId, at) => setMenu({ projectId, at, where: "side" })}
           />
-          <main className="main" style={{ background: MAIN_BG[stage] }}>
+          <main
+            className="main"
+            style={{ background: MAIN_BG[stage] }}
+            onContextMenu={(e) => {
+              // Typing fields keep the system menu for cut, copy and paste.
+              if (!selected || (e.target instanceof Element && e.target.closest("textarea, input"))) return;
+              e.preventDefault();
+              setMenu({ projectId: selected.id, at: { x: e.clientX, y: e.clientY }, where: "main", copy: window.getSelection()?.toString() ?? "" });
+            }}
+          >
             {selected ? (
               <div className="main-row">
                 <div className="chat-col">
@@ -963,6 +1046,10 @@ export default function App() {
                     onPatch={(change) => patch(selected.id, change)}
                     onFolder={(path) => void pickFolder(selected.id, path)}
                     onBrowse={() => void browse(selected.id)}
+                    cloning={cloning[selected.id]}
+                    cloneInto={cloneInto}
+                    onClone={(source) => void cloneRepo(selected.id, source)}
+                    onCloneInto={() => void pickCloneInto()}
                     onNoProject={() => patch(selected.id, { noProject: true, root: "", ...(selected.renamed ? {} : { name: "scratch chat" }), isRepo: false, branches: [], currentBranch: undefined })}
                     onProvider={(provider: Provider) => patch(selected.id, { provider, model: "", effort: undefined })}
                     onBranch={(plan: BranchPlan) => patch(selected.id, { branch: plan })}
@@ -1039,6 +1126,14 @@ export default function App() {
           go="Scrap it"
           onClose={() => setModal(undefined)}
           onGo={() => void scrap(selected.id)}
+        />
+      )}
+      {menu && latest(menu.projectId) && (
+        <ContextMenu
+          at={menu.at}
+          label={`${projectLabel(latest(menu.projectId)!)} actions`}
+          onClose={closeMenu}
+          items={menuItems(latest(menu.projectId)!, menu.where, menu.copy)}
         />
       )}
       {closing && latest(closing) && (

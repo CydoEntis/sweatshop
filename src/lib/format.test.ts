@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compactNumber, folderName, homePath, shortPaths } from "./format";
+import { compactNumber, folderName, homePath, parentFolder, shortPaths } from "./format";
 
 it("shortens big token counts", () => {
   expect(compactNumber(950)).toBe("950");
@@ -27,4 +27,13 @@ it("homePath swaps the home folder for ~ on every system", () => {
   expect(homePath("C:\\Users\\me\\dev\\game")).toBe("~\\dev\\game");
   expect(homePath("C:\\dev\\game")).toBe("C:\\dev\\game");
   expect(homePath("/srv/homework")).toBe("/srv/homework");
+});
+
+describe("parentFolder", () => {
+  it("works with Windows and Unix paths", () => {
+    expect(parentFolder("C:\\dev\\app")).toBe("C:\\dev");
+    expect(parentFolder("C:\\dev\\")).toBe("C:\\");
+    expect(parentFolder("/home/me/app")).toBe("/home/me");
+    expect(parentFolder("/app")).toBe("/");
+  });
 });

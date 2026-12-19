@@ -4,6 +4,7 @@ import { compactNumber, shortPaths } from "../lib/format";
 import { department } from "../lib/skills";
 import type { Helper, Reply } from "../lib/types";
 import { ICON, StatusIcon, Stroke } from "./Icons";
+import { helperTag } from "../lib/names";
 
 const SPARK_SAMPLES = 40;
 
@@ -47,7 +48,7 @@ export function HelperRow({
         <span className="ico">
           <StatusIcon status={h.status} rage={rage} />
         </span>
-        <span className="mono dim">#{h.badge}</span>
+        <span className="dim ellipsis">{helperTag(h.badge)}</span>
         <span className="task">
           {h.task}
           {depts && <span className="dept">{department(h.task)}</span>}

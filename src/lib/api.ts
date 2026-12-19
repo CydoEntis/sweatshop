@@ -42,6 +42,14 @@ export const gitCheckpoint = (folder: string) => invoke<string | null>("git_chec
 export type Scrapped = { restored: number; removed: number; backup: string };
 export const gitScrap = (folder: string, tree: string) => invoke<Scrapped>("git_scrap", { folder, tree });
 
+export type GhRepo = { fullName: string; description: string | null; private: boolean; pushedAt: string | null };
+export type GhRepos = { state: "ok"; repos: GhRepo[] } | { state: "missing" } | { state: "signedOut"; detail: string };
+export const githubRepos = () => invoke<GhRepos>("github_repos");
+
+export type Cloned = { path: string; already: boolean };
+/** `source` is owner/name on GitHub or an https or ssh address; the clone goes in a new folder inside `parent`. */
+export const gitClone = (source: string, parent: string) => invoke<Cloned>("git_clone", { source, parent });
+
 export const scratchDir = () => invoke<string>("scratch_dir");
 
 export const imagePreview = (path: string) => invoke<string>("image_preview", { path });

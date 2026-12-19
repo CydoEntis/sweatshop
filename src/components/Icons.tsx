@@ -109,6 +109,10 @@ export const ICON = {
   soundOn: "M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14",
   soundOff: "M11 5L6 9H2v6h4l5 4zM22 9l-6 6M16 9l6 6",
   caps: "M12 4l7 8h-4v5H9v-5H5zM9 20h6",
+  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4",
+  repo: "M5 4.5A2.5 2.5 0 0 1 7.5 2H19v16H7.5A2.5 2.5 0 0 0 5 20.5zM5 20.5A2.5 2.5 0 0 0 7.5 23H19v-5",
+  lock: "M6 11h12v10H6zM8 11V8a4 4 0 0 1 8 0v3",
+  download: "M12 3v12M7 10l5 5 5-5M4 20h16",
 };
 
 /** Reasoning effort as 1 to 4 flames. */

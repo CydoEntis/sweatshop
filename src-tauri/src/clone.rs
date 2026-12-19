@@ -1,0 +1,290 @@
+//! Bringing a project in from somewhere else: the user's GitHub repositories through the
+//! GitHub command-line tool (`gh`), and cloning a repository into a folder on this computer.
+//! Sweatshop never stores a GitHub token: `gh` and git use the sign-in the user already has.
+
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+
+use serde::{Deserialize, Serialize};
+
+use crate::claude::check_folder;
+use crate::programs;
+
+/// GitHub's largest page. The list is sorted by last push, so these are the repos in use.
+const REPOS_LISTED: &str = "100";
+const MAX_SOURCE: usize = 300;
+const MAX_REPO_NAME: usize = 100;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GhRepo {
+    /// `owner/name`, which is also what gets cloned.
+    full_name: String,
+    description: Option<String>,
+    private: bool,
+    /// When anyone last pushed to it, as GitHub writes it (ISO 8601).
+    pushed_at: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase", tag = "state")]
+pub enum GhRepos {
+    Ok {
+        repos: Vec<GhRepo>,
+    },
+    /// `gh` is not installed, or not where a desktop launch can find it.
+    Missing,
+    /// `gh` is there but said no, usually because nobody ran `gh auth login`.
+    SignedOut {
+        detail: String,
+    },
+}
+
+/// The fields of GitHub's repository object this needs.
+#[derive(Deserialize)]
+struct ApiRepo {
+    full_name: String,
+    description: Option<String>,
+    private: bool,
+    pushed_at: Option<String>,
+}
+
+async fn run(program: &Path, args: &[&str], folder: Option<&Path>) -> Result<String, String> {
+    let mut cmd = programs::command(program);
+    if let Some(folder) = folder {
+        cmd.current_dir(folder);
+    }
+    cmd.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        // There is no terminal to answer a password or passphrase prompt, so fail instead of hanging.
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GH_PROMPT_DISABLED", "1");
+    if std::env::var_os("GIT_SSH_COMMAND").is_none() {
+        cmd.env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
+    }
+    let out = cmd
+        .output()
+        .await
+        .map_err(|e| format!("couldn't run {}: {e}", program.display()))?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    } else {
+        Err(programs::tail(
+            String::from_utf8_lossy(&out.stderr).trim(),
+            400,
+        ))
+    }
+}
+
+/// The repositories the signed-in GitHub user owns, collaborates on or reaches through an
+/// organization, most recently pushed first.
+#[tauri::command]
+pub async fn github_repos() -> Result<GhRepos, String> {
+    let Some(gh) = programs::find("gh") else {
+        return Ok(GhRepos::Missing);
+    };
+    let args = [
+        "api",
+        "-X",
+        "GET",
+        "user/repos",
+        "-f",
+        &format!("per_page={REPOS_LISTED}"),
+        "-f",
+        "sort=pushed",
+        "-f",
+        "affiliation=owner,collaborator,organization_member",
+    ];
+    match run(&gh, &args, None).await {
+        Ok(json) => {
+            let repos: Vec<ApiRepo> = serde_json::from_str(&json)
+                .map_err(|e| format!("GitHub sent a repository list Sweatshop can't read: {e}"))?;
+            Ok(GhRepos::Ok {
+                repos: repos
+                    .into_iter()
+                    .map(|r| GhRepo {
+                        full_name: r.full_name,
+                        description: r.description,
+                        private: r.private,
+                        pushed_at: r.pushed_at,
+                    })
+                    .collect(),
+            })
+        }
+        Err(detail) => Ok(GhRepos::SignedOut { detail }),
+    }
+}
+
+/// Where a clone can come from.
+#[derive(Debug, PartialEq)]
+enum Source {
+    /// `owner/name` on GitHub.
+    GitHub(String),
+    /// An https, ssh or `git@host:path` address.
+    Url(String),
+}
+
+fn name_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')
+}
+
+fn plain_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= MAX_REPO_NAME
+        && name != "."
+        && name != ".."
+        && name.chars().all(name_char)
+}
+
+/// Accepts only addresses git reaches over the network, so nothing here can name a local
+/// file, a helper program (`ext::`) or a flag.
+fn parse_source(text: &str) -> Result<Source, String> {
+    let text = text.trim();
+    let bad = text.is_empty()
+        || text.len() > MAX_SOURCE
+        || text.starts_with('-')
+        || text.chars().any(|c| c.is_whitespace() || c.is_control());
+    if bad {
+        return Err("that isn't a repository address".into());
+    }
+    if let Some((owner, name)) = text.split_once('/')
+        && !text.contains(':')
+        && plain_name(owner)
+        && plain_name(name)
+    {
+        return Ok(Source::GitHub(text.to_owned()));
+    }
+    let lower = text.to_ascii_lowercase();
+    let network = lower.starts_with("https://") || lower.starts_with("ssh://");
+    let scp_like = text.split_once(':').is_some_and(|(host, path)| {
+        host.contains('@') && !host.contains('/') && !path.is_empty() && !path.starts_with('/')
+    });
+    if network || scp_like {
+        Ok(Source::Url(text.to_owned()))
+    } else {
+        Err("paste an https or ssh address, or owner/name for GitHub".into())
+    }
+}
+
+/// The folder name a clone gets: the last part of the address, without `.git`.
+fn folder_name(source: &Source) -> Result<String, String> {
+    let text = match source {
+        Source::GitHub(s) | Source::Url(s) => s,
+    };
+    let last = text
+        .trim_end_matches('/')
+        .rsplit(['/', ':'])
+        .next()
+        .unwrap_or_default();
+    let name = last.strip_suffix(".git").unwrap_or(last);
+    if plain_name(name) {
+        Ok(name.to_owned())
+    } else {
+        Err(format!("can't tell what to call the folder for {text}"))
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Cloned {
+    path: String,
+    /// The folder was already a clone, so nothing was downloaded.
+    already: bool,
+}
+
+/// Clones `source` into a new folder inside `parent` and returns its path.
+#[tauri::command]
+pub async fn git_clone(source: String, parent: String) -> Result<Cloned, String> {
+    let source = parse_source(&source)?;
+    let name = folder_name(&source)?;
+    check_folder(&parent)?;
+    // Built from what the user picked rather than the canonical path, which on Windows reads \\?\C:\…
+    let dest: PathBuf = Path::new(&parent).join(&name);
+    let shown = dest.display().to_string();
+    if dest.exists() {
+        if dest.join(".git").exists() {
+            return Ok(Cloned {
+                path: shown,
+                already: true,
+            });
+        }
+        return Err(format!("{shown} already exists and isn't a git repository"));
+    }
+    let dest_arg = dest.to_string_lossy().into_owned();
+    let result = match (&source, programs::find("gh")) {
+        // gh clones private repositories with its own sign-in, even when git has none.
+        (Source::GitHub(repo), Some(gh)) => {
+            run(&gh, &["repo", "clone", repo, &dest_arg], None).await
+        }
+        (Source::GitHub(repo), None) => {
+            let git = programs::find("git").ok_or("git isn't installed or isn't on PATH")?;
+            let url = format!("https://github.com/{repo}.git");
+            run(&git, &["clone", "--", &url, &dest_arg], None).await
+        }
+        (Source::Url(url), _) => {
+            let git = programs::find("git").ok_or("git isn't installed or isn't on PATH")?;
+            run(&git, &["clone", "--", url, &dest_arg], None).await
+        }
+    };
+    result.map_err(|e| format!("couldn't clone: {e}"))?;
+    Ok(Cloned {
+        path: shown,
+        already: false,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn github_shorthand_and_network_addresses_are_accepted() {
+        assert_eq!(
+            parse_source("cydo/sweatshop"),
+            Ok(Source::GitHub("cydo/sweatshop".into()))
+        );
+        assert!(matches!(
+            parse_source("https://github.com/a/b.git"),
+            Ok(Source::Url(_))
+        ));
+        assert!(matches!(
+            parse_source("git@github.com:a/b.git"),
+            Ok(Source::Url(_))
+        ));
+        assert!(matches!(
+            parse_source("ssh://git@host/a/b"),
+            Ok(Source::Url(_))
+        ));
+    }
+
+    #[test]
+    fn local_paths_helpers_and_flags_are_refused() {
+        for bad in [
+            "",
+            "--upload-pack=evil",
+            "ext::sh -c touch",
+            "file:///etc",
+            "/home/me/repo",
+            "C:\\code\\repo",
+            "../x/y",
+            "a b/c",
+            "http://plain.example/repo",
+        ] {
+            assert!(parse_source(bad).is_err(), "{bad} should be refused");
+        }
+    }
+
+    #[test]
+    fn the_folder_is_named_after_the_repository() {
+        let name = |s: &str| folder_name(&parse_source(s).unwrap());
+        assert_eq!(name("cydo/sweatshop"), Ok("sweatshop".into()));
+        assert_eq!(name("https://github.com/a/b.git"), Ok("b".into()));
+        assert_eq!(
+            name("git@github.com:a/road-map.git/"),
+            Ok("road-map".into())
+        );
+        assert!(name("https://github.com/a/..").is_err());
+    }
+}

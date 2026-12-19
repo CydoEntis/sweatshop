@@ -4,6 +4,7 @@ import { department } from "../lib/skills";
 import type { Helper, Project, Reply } from "../lib/types";
 import { reportLine } from "./Dock";
 import { Hat, StatusIcon } from "./Icons";
+import { helperTag } from "../lib/names";
 
 /** How long a task handed out, or a report handed back, shows as a dot on its line. */
 const HAND_OUT_MS = 1600;
@@ -15,13 +16,13 @@ type Chatter = { at: number; who: string; text: string; color: string };
 function chatter(shift: Reply, foreman: string): Chatter[] {
   const lines: Chatter[] = [];
   for (const h of shift.crew) {
-    lines.push({ at: h.startedAt, who: `Foreman → #${h.badge}`, text: h.task, color: "#F5C542" });
+    lines.push({ at: h.startedAt, who: `Foreman → ${helperTag(h.badge)}`, text: h.task, color: "#F5C542" });
     if (h.endedAt) {
-      if (h.outcome === "home") lines.push({ at: h.endedAt, who: `#${h.badge}`, text: "went home", color: "#BFD8FF" });
+      if (h.outcome === "home") lines.push({ at: h.endedAt, who: helperTag(h.badge), text: "went home", color: "#BFD8FF" });
       else
         lines.push({
           at: h.endedAt,
-          who: `#${h.badge} → Foreman ${foreman}`,
+          who: `${helperTag(h.badge)} → Foreman ${foreman}`,
           text: h.result?.split("\n")[0] ?? (h.outcome === "failed" ? "It failed." : "Done."),
           color: h.outcome === "failed" ? "#FF6B57" : "#6FD6A8",
         });
@@ -53,7 +54,7 @@ function Tile({ h, folder, crew, rage, now, depts, reporting, scrapped, onOpen, 
           <span className="ico18">
             <StatusIcon status={h.status} rage={rage} size={18} />
           </span>
-          <span className="mono dim small">#{h.badge}</span>
+          <span className="dim small">{helperTag(h.badge)}</span>
           {depts && <span className="dept">{department(h.task)}</span>}
           <span className="grow" />
           {g !== "–" && (

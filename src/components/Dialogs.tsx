@@ -7,6 +7,7 @@ import { SKILLS } from "../lib/skills";
 import type { Stats } from "../lib/storage";
 import type { Helper, PermissionMode, Project, Settings } from "../lib/types";
 import { PROVIDERS, Stroke } from "./Icons";
+import { helperTag } from "../lib/names";
 
 export function Modal({ label, width, tone, onClose, children }: { label: string; width: number; tone?: string; onClose: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
@@ -321,7 +322,7 @@ export function TokensDialog({ projects, stats, onOpenHelper, onClose }: { proje
               .sort((a, b) => wasted(b.h, b.scrapped) - wasted(a.h, a.scrapped) || b.h.tokens - a.h.tokens)
               .map((r) => (
                 <button key={`${r.project.id}:${r.h.id}`} type="button" className="trow emp-cols" onClick={() => onOpenHelper(r.project.id, r.h.id)}>
-                  <span className="mono dim">#{r.h.badge}</span>
+                  <span className="dim">{helperTag(r.h.badge)}</span>
                   <span className="ellipsis">
                     {r.project.name} <span className="dim">shift {r.shift}</span>
                   </span>

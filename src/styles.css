@@ -561,32 +561,39 @@ button:disabled {
 .context-menu {
   position: fixed;
   z-index: 70;
-  min-width: 170px;
+  min-width: 190px;
 }
-.agent-grid {
+.context-menu .menu-item:focus-visible {
+  outline: none;
+  background: #2a231d;
+}
+.agent-seg {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 4px;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: #0e0c0a;
 }
-.agent {
+.agent-seg button {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px;
-  border-radius: 9px;
-  background: #1e1a16;
-  text-align: left;
-  min-width: 0;
+  gap: 6px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 7px;
   border: 1px solid transparent;
+  min-width: 0;
+  white-space: nowrap;
 }
-.agent:hover {
+.agent-seg button:hover {
+  background: #1e1a16;
+}
+.agent-seg button.on {
   background: #2a231d;
+  border-color: #fff8ee40;
 }
-.agent.on {
-  border-color: #fff8ee66;
-  background: #2a231d;
-}
-.agent .strong {
+.agent-seg .strong {
   font-size: 12.5px;
   font-weight: 700;
 }
@@ -1045,7 +1052,7 @@ button:disabled {
 }
 .crew-row {
   display: grid;
-  grid-template-columns: 16px 46px minmax(0, 1fr) minmax(0, 1.1fr) 70px;
+  grid-template-columns: 16px 64px minmax(0, 1fr) minmax(0, 1.1fr) 70px;
   gap: 8px;
   align-items: center;
   font-size: 13px;
@@ -1454,16 +1461,20 @@ button:disabled {
 .model-menu {
   bottom: calc(100% + 10px);
   left: 50px;
-  max-height: min(480px, 70vh);
+  max-height: min(420px, 70vh);
   overflow-y: auto;
-  width: 320px;
-  padding: 10px;
-  gap: 10px;
+  width: 360px;
+  padding: 8px;
+  gap: 6px;
   border-radius: 14px;
   box-shadow: 0 -12px 40px #000c;
 }
 .model-menu .menu-label {
-  padding: 0 4px;
+  padding: 4px 4px 0;
+  align-items: baseline;
+}
+.model-menu .menu-item {
+  padding: 5px 8px;
 }
 .model-menu .menu-item .strong {
   font-size: 13.5px;
@@ -1479,12 +1490,11 @@ button:disabled {
   gap: 4px;
 }
 .effort {
-  height: 48px;
+  height: 32px;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 5px;
   border-radius: 9px;
   background: #1e1a16;
   color: var(--ink2);
@@ -1685,7 +1695,7 @@ button:disabled {
 }
 .hrow {
   display: grid;
-  grid-template-columns: 16px 46px minmax(0, 1fr) minmax(0, 1fr) 62px;
+  grid-template-columns: 16px 64px minmax(0, 1fr) minmax(0, 1fr) 62px;
   gap: 8px;
   align-items: center;
   width: 100%;
@@ -1695,7 +1705,7 @@ button:disabled {
   text-align: left;
 }
 .hrow.with-burn {
-  grid-template-columns: 16px 46px minmax(0, 1fr) minmax(0, 1fr) 62px 44px;
+  grid-template-columns: 16px 64px minmax(0, 1fr) minmax(0, 1fr) 62px 44px;
 }
 .hrow:hover {
   background: #1c1814;
@@ -2573,7 +2583,7 @@ button.trow:hover {
   }
   .hrow,
   .hrow.with-burn {
-    grid-template-columns: 18px 46px minmax(0, 1fr) 64px;
+    grid-template-columns: 18px 60px minmax(0, 1fr) 64px;
   }
   .hrow .action,
   .hrow .burn {
@@ -2940,4 +2950,99 @@ button.trow:hover {
   .flash {
     display: none;
   }
+}
+.menu-gap {
+  height: 1px;
+  margin: 3px 4px;
+  background: #332c25;
+}
+
+/* ——— Where the foreman works: folders, GitHub, no project ——— */
+.chip-menu.wide {
+  width: min(470px, calc(100vw - 40px));
+  max-height: min(470px, 66vh);
+  overflow: hidden;
+  padding: 6px;
+}
+.where {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  max-height: inherit;
+}
+.where-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: #0e0c0a;
+  border: 1px solid #332c25;
+  color: #968c7f;
+  flex: none;
+}
+.where-search:focus-within {
+  border-color: #fff8ee55;
+}
+.where-search input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: 0;
+  outline: none;
+  color: var(--ink);
+  font-size: 13px;
+}
+.where-go {
+  flex: none;
+  color: var(--orange);
+  background: #ff9f1c14;
+}
+.where-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+}
+.where-row,
+.where-repo {
+  gap: 9px;
+  color: var(--ink2);
+}
+.where-row svg,
+.where-repo svg {
+  flex: none;
+  color: #857b6f;
+}
+.where-repo {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.where-chat {
+  flex: none;
+  border-top: 1px solid #26211c;
+  border-radius: 0 0 8px 8px;
+  margin-top: 2px;
+  padding-top: 9px;
+}
+.link-btn {
+  color: var(--orange);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  font-size: inherit;
+  padding: 0;
+}
+/* Mid-screen, the box's menus open downward, so the room left below the box sets their height. */
+.composer-zone.centred .chip-menu.wide {
+  max-height: min(470px, calc(82vh - 200px));
+}
+.composer-zone.centred .model-menu {
+  max-height: min(420px, calc(82vh - 280px));
+}
+.where-list > * {
+  flex: none;
 }

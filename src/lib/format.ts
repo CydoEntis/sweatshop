@@ -14,6 +14,16 @@ export function folderName(path: string | undefined): string {
 
 
 /** A folder path for a label: the home folder becomes ~, so the part that names the project stays visible. */
+/** The folder a path sits in, on any OS: "C:\\dev\\app" → "C:\\dev". */
+export function parentFolder(path: string): string {
+  const trimmed = path.replace(/[\\/]+$/, "");
+  const cut = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+  if (cut < 0) return trimmed;
+  if (cut === 0) return trimmed.slice(0, 1);
+  // Keep the root's separator: "C:\\" and "/" are folders, "C:" and "" are not.
+  return /^[A-Za-z]:$/.test(trimmed.slice(0, cut)) ? trimmed.slice(0, cut + 1) : trimmed.slice(0, cut);
+}
+
 export function homePath(path: string): string {
   return path.replace(/^\/(?:home|Users)\/[^/]+(?=\/|$)/, "~").replace(/^[A-Za-z]:\\Users\\[^\\]+(?=\\|$)/i, "~");
 }

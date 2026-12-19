@@ -54,6 +54,11 @@ export function Composer(props: {
   onPatch: (patch: Partial<Project>) => void;
   onFolder: (path: string) => void;
   onBrowse: () => void;
+  /** What is being cloned for this project, while it is. */
+  cloning?: string;
+  cloneInto: string;
+  onClone: (source: string) => void;
+  onCloneInto: () => void;
   onNoProject: () => void;
   onProvider: (provider: Provider) => void;
   onBranch: (plan: BranchPlan) => void;
@@ -297,6 +302,10 @@ export function Composer(props: {
               onOpen={setMenu}
               onFolder={props.onFolder}
               onBrowse={props.onBrowse}
+              cloning={props.cloning}
+              cloneInto={props.cloneInto}
+              onClone={props.onClone}
+              onCloneInto={props.onCloneInto}
               onNoProject={props.onNoProject}
               onBranch={props.onBranch}
             />

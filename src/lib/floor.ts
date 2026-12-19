@@ -1,3 +1,4 @@
+import { foremanName, helperName } from "./names";
 import type { Foreman, Helper, Message, Order, Project, Reply, SessionEntry, WorkEvent } from "./types";
 
 const MAX_MESSAGES_KEPT = 400;
@@ -23,10 +24,8 @@ let counter = 0;
 export const newId = (prefix: string) =>
   `${prefix}-${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-export const newBadge = () => String(1000 + Math.floor(Math.random() * 9000));
-
-export const newForeman = (handover?: string): Foreman => ({
-  badge: newBadge(),
+export const newForeman = (handover?: string, taken: Iterable<string> = []): Foreman => ({
+  badge: foremanName(taken),
   handover,
   handoverPending: Boolean(handover),
   shouts: 0,
@@ -66,10 +65,10 @@ export const card = (title: string, text: string, color: string): Message => ({
   color,
 });
 
-function newHelper(id: string, task: string, boss: string, now: number): Helper {
+function newHelper(id: string, task: string, boss: string, now: number, taken: string[]): Helper {
   return {
     id,
-    badge: newBadge(),
+    badge: helperName(taken),
     boss,
     task: task || "Helping out",
     status: "working",
@@ -108,7 +107,7 @@ export function applyEvent(reply: Reply, event: WorkEvent, now: number): Reply {
       return { ...reply, tools: [...reply.tools, { name: event.name, detail: event.detail }] };
     case "hire":
       if (reply.crew.some((h) => h.id === event.id)) return reply;
-      return { ...reply, crew: [...reply.crew, newHelper(event.id, event.task, reply.who, now)] };
+      return { ...reply, crew: [...reply.crew, newHelper(event.id, event.task, reply.who, now, reply.crew.map((h) => h.badge))] };
     case "crewAction":
       return updateHelper(reply, event.id, (h) => ({ ...h, action: event.detail }));
     case "crewStep":

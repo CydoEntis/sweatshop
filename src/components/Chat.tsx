@@ -6,6 +6,7 @@ import { LEVELS } from "../lib/rage";
 import { department } from "../lib/skills";
 import type { Order, Project, Reply } from "../lib/types";
 import { Hat, ICON, StatusIcon, Stroke } from "./Icons";
+import { helperTag } from "../lib/names";
 
 /** A piece of a reply: plain text, inline code, bold, or a fenced code block. */
 type RichPart = { kind: "text" | "code" | "bold" | "block"; text: string };
@@ -208,7 +209,7 @@ function ReplyBlock({ m, project, accent, onOpenHelper }: { m: Reply; project: P
                     <span className="ico">
                       <StatusIcon status={h.status} rage={accent} />
                     </span>
-                    <span className="mono dim">#{h.badge}</span>
+                    <span className="dim ellipsis">{helperTag(h.badge)}</span>
                     <span className="ellipsis" style={{ textDecoration: h.status === "slipped" ? "line-through" : undefined }}>
                       {h.task}
                       {project.depts && <span className="dept">{department(h.task)}</span>}

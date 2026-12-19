@@ -1,4 +1,5 @@
 mod claude;
+mod clone;
 mod codex;
 mod events;
 mod git;
@@ -16,6 +17,8 @@ pub fn run() {
             codex::codex_run,
             codex::codex_models,
             jobs::stop_job,
+            clone::github_repos,
+            clone::git_clone,
             git::git_info,
             git::git_prepare,
             git::git_checkpoint,

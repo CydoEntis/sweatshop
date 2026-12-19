@@ -4,6 +4,7 @@ import { compactNumber, relativeTo } from "../lib/format";
 import { department } from "../lib/skills";
 import type { Helper, SessionEntry } from "../lib/types";
 import { StatusIcon } from "./Icons";
+import { helperTag } from "../lib/names";
 
 const VERB_COLOR: Record<string, string> = {
   Read: "#F5C542",
@@ -98,7 +99,7 @@ export function HelperSession({
           <div className="col gap2 grow minw0">
             <span className="disp session-task">{helper.task}</span>
             <span className="mono small dim">
-              Helper #{helper.badge} · {department(helper.task)} · hired by Foreman {helper.boss}
+              {helperTag(helper.badge)} · {department(helper.task)} · hired by Foreman {helper.boss}
             </span>
           </div>
           <button type="button" className="close bordered" aria-label="Close" onClick={onClose}>

@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { currentShift, elapsed, STATUS_COLOR, STATUS_WORD } from "../lib/crew";
 import { isBusy, projectLabel } from "../lib/floor";
 import { levelForHeat } from "../lib/heat";
 import { shortPaths } from "../lib/format";
 import { LEVELS } from "../lib/rage";
 import type { Project } from "../lib/types";
+import type { MenuAt } from "./ContextMenu";
 import { AngryFlame, Flame, GreyFlame, Hat, StatusIcon } from "./Icons";
 
 const ROWS_SHOWN = 5;
@@ -33,8 +34,10 @@ export function Sidebar({
   onSelect,
   onNew,
   onOpenHelper,
+  renaming,
+  onStartRename,
   onRename,
-  onClose,
+  onMenu,
 }: {
   projects: Project[];
   selectedId?: string;
@@ -44,28 +47,14 @@ export function Sidebar({
   onSelect: (id: string) => void;
   onNew: () => void;
   onOpenHelper: (projectId: string, helperId: string) => void;
+  /** The project whose name is being edited in place. */
+  renaming?: string;
+  onStartRename: (projectId: string) => void;
+  /** Called with "" when the edit is dropped. */
   onRename: (projectId: string, name: string) => void;
-  onClose: (projectId: string) => void;
+  onMenu: (projectId: string, at: MenuAt) => void;
 }) {
   const [more, setMore] = useState<Record<string, boolean>>({});
-  const [menu, setMenu] = useState<{ id: string; x: number; y: number }>();
-  const [renaming, setRenaming] = useState<string>();
-
-  useEffect(() => {
-    if (!menu) return;
-    const shut = () => setMenu(undefined);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && shut();
-    window.addEventListener("pointerdown", shut);
-    window.addEventListener("blur", shut);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("pointerdown", shut);
-      window.removeEventListener("blur", shut);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [menu]);
-
-  const menuProject = menu && projects.find((p) => p.id === menu.id);
   return (
     <aside className="side" aria-label="Projects">
       <div className="scrolly side-scroll">
@@ -91,19 +80,17 @@ export function Sidebar({
               style={{ borderLeftColor: on ? rage : "transparent", background: on ? `linear-gradient(90deg, ${rage}14, #0C0A0900 85%)` : undefined }}
               onContextMenu={(e) => {
                 e.preventDefault();
-                setMenu({ id: p.id, x: e.clientX, y: e.clientY });
+                e.stopPropagation();
+                onMenu(p.id, { x: e.clientX, y: e.clientY });
               }}
             >
               {renaming === p.id ? (
                 <RenameField
                   initial={p.fresh && !p.root && !p.noProject && !p.renamed ? "" : p.name}
-                  onDone={(name) => {
-                    setRenaming(undefined);
-                    if (name && name !== p.name) onRename(p.id, name);
-                  }}
+                  onDone={(name) => onRename(p.id, name && name !== p.name ? name : "")}
                 />
               ) : (
-              <button type="button" className="floor-name" aria-current={on} onClick={() => onSelect(p.id)} onDoubleClick={() => setRenaming(p.id)}>
+              <button type="button" className="floor-name" aria-current={on} onClick={() => onSelect(p.id)} onDoubleClick={() => onStartRename(p.id)}>
                 <span className="disp it name ellipsis">{projectLabel(p)}</span>
                 <span className="status" title={`Status: ${status.word}`}>
                   <span style={{ color: status.color }}>{status.word}</span>
@@ -153,39 +140,6 @@ export function Sidebar({
           );
         })}
       </div>
-      {menu && menuProject && (
-        <div
-          role="menu"
-          aria-label={`${projectLabel(menuProject)} actions`}
-          className="pop-menu context-menu"
-          style={{ left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 120) }}
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <button
-            role="menuitem"
-            type="button"
-            className="menu-item"
-            autoFocus
-            onClick={() => {
-              setMenu(undefined);
-              setRenaming(menuProject.id);
-            }}
-          >
-            Rename
-          </button>
-          <button
-            role="menuitem"
-            type="button"
-            className="menu-item danger"
-            onClick={() => {
-              setMenu(undefined);
-              onClose(menuProject.id);
-            }}
-          >
-            {menuProject.fresh ? "Discard draft" : "Close"}
-          </button>
-        </div>
-      )}
     </aside>
   );
 }
