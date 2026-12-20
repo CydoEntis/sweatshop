@@ -1,0 +1,245 @@
+/* Sweatshop: a dark factory floor that gets hotter as the boss gets angrier. */
+
+:root {
+  --bg: var(--c-0a0908, #0a0908);
+  --panel: var(--c-110f0d, #110f0d);
+  --panel2: var(--c-161310, #161310);
+  --raise: var(--c-1c1814, #1c1814);
+  --line: var(--c-26211c, #26211c);
+  --line2: var(--c-332c25, #332c25);
+  --ink: var(--c-f5efe6, #f5efe6);
+  --ink2: var(--c-d3c9bc, #d3c9bc);
+  --dim: var(--c-b3a899, #b3a899);
+  --dim2: var(--c-857b6f, #857b6f);
+  --faint: var(--c-5a4f43, #5a4f43);
+  --yellow: #f5c542;
+  --orange: #ff9f1c;
+  --red: #ff1f3d;
+  --bad: #ff6b57;
+  --good: #6fd6a8;
+  --gold: #f2c94c;
+  --side: 292px;
+  --top: 40px;
+  --pane-head: 56px;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.45 var(--font-ui, "Inter Variable", Inter, system-ui, sans-serif);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: inherit;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+:focus-visible {
+  outline: 2px solid var(--c-fff8ee, #fff8ee);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ——— Type and small helpers ——— */
+
+.disp {
+  font-family: "Inter Variable", Inter, system-ui, sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.it {
+  font-style: italic;
+}
+.mono {
+  font-family: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+}
+.strong {
+  font-weight: 650;
+}
+.normal {
+  font-weight: 400;
+}
+.dim {
+  color: var(--dim2);
+}
+.dim2 {
+  color: var(--dim);
+}
+.faint {
+  color: var(--faint);
+}
+.small {
+  font-size: 12.5px;
+}
+.tiny {
+  font-size: 11px;
+}
+.big {
+  font-size: 22px;
+  font-weight: 700;
+}
+.err,
+.bad {
+  color: var(--bad);
+}
+.good {
+  color: var(--good);
+}
+.gold {
+  color: var(--gold);
+}
+.centre {
+  text-align: center;
+  margin: 24px auto;
+}
+.pad {
+  padding: 6px 10px;
+}
+.flex-none {
+  flex: none;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.minw0 {
+  min-width: 0;
+}
+.mt3 {
+  margin-top: 3px;
+}
+.right {
+  text-align: right;
+  justify-content: flex-end;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.pre {
+  white-space: pre-wrap;
+}
+.rel {
+  position: relative;
+}
+.col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.row {
+  display: flex;
+  align-items: center;
+}
+.row.start {
+  align-items: flex-start;
+}
+.row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.wrap {
+  flex-wrap: wrap;
+}
+.gap2 {
+  gap: 2px;
+}
+.gap4 {
+  gap: 4px;
+}
+.gap6 {
+  gap: 6px;
+}
+.gap8 {
+  gap: 8px;
+}
+.gap10 {
+  gap: 10px;
+}
+.gap12 {
+  gap: 12px;
+}
+.gap14 {
+  gap: 14px;
+}
+.gap16 {
+  gap: 16px;
+}
+.w52 {
+  width: 52px;
+}
+.w86 {
+  width: 86px;
+  flex: none;
+}
+
+.scrolly {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--c-3a322a, #3a322a) transparent;
+}
+.scrolly::-webkit-scrollbar {
+  width: 6px;
+}
+.scrolly::-webkit-scrollbar-thumb {
+  background: var(--c-3a322a, #3a322a);
+  border-radius: 3px;
+}
+
+.link {
+  color: var(--dim);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  font-size: 12px;
+}
+.link:hover {
+  color: var(--ink);
+}
+.warn-link {
+  color: var(--bad);
+}

@@ -1,0 +1,217 @@
+/* ——— Menus ——— */
+
+.pop-menu {
+  position: absolute;
+  z-index: 40;
+  background: var(--c-171411, #171411);
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 16px 40px #000c;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 220px;
+}
+.pop-menu.down {
+  top: 38px;
+  right: 0;
+}
+
+.menu-label {
+  font-size: 11.5px;
+  color: var(--c-968c7f, #968c7f);
+  font-weight: 700;
+  padding: 6px 6px 2px;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  text-align: left;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.menu-item.stack {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+.menu-item:hover {
+  background: var(--c-1e1a16, #1e1a16);
+}
+.menu-item.on {
+  background: var(--c-2a231d, #2a231d);
+}
+.menu-item.danger {
+  color: #ff6b57;
+}
+.menu-item.danger:hover {
+  background: #ff6b571f;
+}
+.context-menu {
+  position: fixed;
+  z-index: 70;
+  min-width: 190px;
+}
+.context-menu .menu-item:focus-visible {
+  outline: none;
+  background: var(--c-2a231d, #2a231d);
+}
+.rename-field {
+  width: 100%;
+  font-size: 14.5px;
+  padding: 3px 6px;
+  margin: 0 0 2px -6px;
+  border: 0;
+  border-bottom: 1.5px solid var(--orange);
+  border-radius: 6px 6px 0 0;
+  background: var(--c-0e0c0a, #0e0c0a);
+  color: var(--ink);
+  outline: none;
+}
+.menu-item.browse {
+  background: var(--c-1e1a16, #1e1a16);
+  font-size: 12.5px;
+}
+.menu-item.browse:hover {
+  background: var(--c-2a231d, #2a231d);
+}
+
+/* Text boxes are a dark well with a line under them, not a boxed outline. */
+.field {
+  width: 100%;
+  height: 34px;
+  background: var(--c-0e0c0a, #0e0c0a);
+  border: 0;
+  border-bottom: 1.5px solid var(--c-3a322a, #3a322a);
+  border-radius: 6px 6px 0 0;
+  padding: 0 10px;
+  font-size: 12.5px;
+  margin: 2px 0;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.field:hover {
+  border-bottom-color: var(--c-5a4f43, #5a4f43);
+}
+.field:focus {
+  border-bottom-color: var(--orange);
+  background: var(--c-110f0d, #110f0d);
+  outline: none;
+}
+.field::placeholder {
+  color: var(--dim2);
+}
+
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 13px;
+  padding: 6px 4px;
+  cursor: pointer;
+}
+.check input {
+  accent-color: var(--orange);
+  margin-top: 2px;
+}
+.check.boxed {
+  border-radius: 10px;
+  padding: 10px;
+  margin-top: 6px;
+}
+
+/* ——— Choices in a dropdown: one per row, the picked one's settings open under it ——— */
+.opt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+/* The picked choice is marked by colour: an orange border, the same size as everyone else's. */
+.opt-row {
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px transparent;
+}
+.opt-row.on {
+  background: color-mix(in srgb, var(--orange) 7%, transparent);
+  box-shadow: inset 0 0 0 1px var(--orange);
+}
+.opt-more.idle {
+  opacity: 0.45;
+}
+.opt-more.idle:hover {
+  opacity: 0.7;
+}
+.opt-pick {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  line-height: 1.35;
+}
+.opt-pick:hover:not(:disabled) {
+  background: var(--c-2a231d, #2a231d);
+}
+.opt-pick:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.opt-row.on .opt-pick:hover {
+  background: none;
+}
+.opt-dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--c-5a4e44, #5a4e44);
+}
+.opt-row.on .opt-dot {
+  box-shadow:
+    inset 0 0 0 1.5px var(--orange),
+    inset 0 0 0 4px var(--c-221c17, #221c17),
+    inset 0 0 0 7px var(--orange);
+}
+.opt-more {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 10px 10px 34px;
+}
+.opt-switch {
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+  padding: 10px 10px 6px;
+  border-top: 1px solid var(--c-26211c, #26211c);
+}
+.opt-switch {
+  border-radius: 0 0 9px 9px;
+}
+.opt-switch.on .strong {
+  color: var(--orange);
+}
+.crew-note-wrap {
+  position: relative;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.crew-note-wrap .crew-note {
+  margin-left: 0;
+}
+.crew-note.on {
+  color: var(--ink);
+  background: var(--c-1c1813, #1c1813);
+}

@@ -1,0 +1,155 @@
+/* ——— Top bar ——— */
+
+/* The window's title bar: slim, and only what isn't about one project. */
+.top {
+  height: var(--top);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px 0 18px;
+  transition: background 0.5s;
+  position: relative;
+  z-index: 20;
+}
+
+.logo-word {
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.where {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  max-width: 460px;
+}
+.where .name {
+  font-size: 17px;
+}
+.where .sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--c-968c7f, #968c7f);
+  font-size: 12px;
+}
+.where .branch {
+  color: var(--dim);
+  font-size: 11.5px;
+}
+.where .wt {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10.5px;
+}
+.where .mood {
+  font-weight: 650;
+}
+
+
+.tok {
+  white-space: nowrap;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  font-size: 12.5px;
+  padding: 2px 4px;
+  border-radius: 6px;
+}
+.tok:hover {
+  background: var(--raise);
+}
+.wasted {
+  color: #ff6b57;
+  font-size: 11px;
+}
+
+.rank-trophies {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #f2c94c1a;
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 700;
+}
+.rank-name {
+  font-size: 11px;
+  color: var(--gold);
+  white-space: nowrap;
+}
+.xp {
+  width: 72px;
+  height: 4px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+.xp > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #f5c542, #f2c94c);
+  box-shadow: 0 0 6px #f2c94c;
+  transition: width 0.6s;
+}
+
+.score-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transform-origin: 50% 50%;
+}
+.score-wrap.ba {
+  animation: ba 0.55s ease-out;
+}
+.score-wrap.bb {
+  animation: bb 0.55s ease-out;
+}
+.score {
+  font-size: 19px;
+  line-height: 1;
+  min-width: 70px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+
+.icon-btn {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--dim);
+  flex: none;
+}
+.icon-btn:hover {
+  background: var(--raise);
+  color: var(--ink);
+}
+.more {
+  font-size: 20px;
+  line-height: 1;
+}
+
+/* ——— Top bar: the brand sits over the sidebar, the project over the main pane ——— */
+.brand {
+  align-self: stretch;
+  width: var(--side);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-left: -18px;
+  padding-left: 18px;
+}
+.pane-head .where {
+  max-width: none;
+  flex: 0 1 auto;
+}

@@ -1,0 +1,42 @@
+/* ——— Small windows ——— */
+
+@media (max-width: 1100px) {
+  .rank-name,
+  .xp,
+  .logo-word {
+    display: none;
+  }
+  .floor {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: min(460px, 90%);
+  }
+}
+
+@media (max-width: 900px) {
+  :root {
+    --side: 240px;
+  }
+  .hrow,
+  .hrow.with-burn {
+    grid-template-columns: 18px 60px minmax(0, 1fr) 64px;
+  }
+  .hrow .action,
+  .hrow .burn {
+    display: none;
+  }
+  .box-note > span:last-child {
+    display: none;
+  }
+  .stat-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (max-height: 700px) {
+  .dock-scroll {
+    max-height: 110px;
+  }
+}

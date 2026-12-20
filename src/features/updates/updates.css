@@ -1,0 +1,127 @@
+/* ——— Updates ——— */
+.update-offer {
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--c-17130f, #17130f);
+}
+.update-notes {
+  white-space: pre-wrap;
+  max-height: 140px;
+  overflow: auto;
+}
+.side-update {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--yellow);
+  color: var(--c-0a0908, #0a0908);
+  font-size: 12px;
+  font-weight: 800;
+  flex: none;
+}
+
+/* ——— Settings → Updates ——— */
+.update-hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 18px 18px 16px;
+  border-radius: 14px;
+  background: var(--c-17130f, #17130f);
+  box-shadow: inset 0 0 0 1px var(--c-26211c, #26211c);
+}
+.update-hero.ready {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 55%, transparent);
+}
+.update-mark {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  flex: none;
+}
+.update-name {
+  font-size: 24px;
+  line-height: 1;
+}
+.update-ver {
+  font-size: 13px;
+  color: var(--dim);
+}
+.update-channel {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: var(--c-26211c, #26211c);
+  color: var(--dim);
+}
+.update-channel.nightly {
+  color: var(--orange);
+}
+.update-status {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.update-status.ready {
+  color: var(--orange);
+}
+.update-status.err {
+  color: #ff6b57;
+}
+.update-error {
+  margin: 0;
+}
+.update-go {
+  align-self: flex-start;
+}
+.update-bar {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--c-26211c, #26211c);
+}
+.update-bar span {
+  display: block;
+  height: 100%;
+  background: var(--orange);
+  transition: width 0.3s;
+}
+.channel-picks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.channel-pick {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  text-align: left;
+  background: var(--c-17130f, #17130f);
+  line-height: 1.35;
+}
+.channel-pick:hover {
+  background: var(--c-1c1814, #1c1814);
+}
+.channel-pick.on {
+  background: var(--c-221c17, #221c17);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 45%, transparent);
+}
+.channel-pick.on .opt-dot {
+  box-shadow:
+    inset 0 0 0 1.5px var(--orange),
+    inset 0 0 0 4px var(--c-221c17, #221c17),
+    inset 0 0 0 7px var(--orange);
+}
+
+/* The note under the box is small and dim; its menu reads like every other menu. */
+.crew-note-wrap .pop-menu {
+  font-size: 14px;
+  color: var(--ink);
+}

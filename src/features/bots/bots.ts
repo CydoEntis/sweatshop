@@ -1,0 +1,244 @@
+/**
+ * Bots: saved characters with a look, a personality and a record. A bot runs on Claude Code or
+ * Codex like any foreman; its personality goes ahead of the first message of each session, and it
+ * keeps its own notes file between chats. Pure data and text; no I/O.
+ */
+
+import type { Effort, Provider } from "../../shared/types";
+
+export const HEADS = ["Box", "Tall", "Old TV", "Factory roof", "Dome", "Bulb", "Oil can"] as const;
+export const EYES = ["Tired", "Dead inside", "Panicked", "Barely awake", "Flickering visor", "Cracked goggles", "Cracked glasses", "Monocle", "Twitching", "Pixel"] as const;
+export const MOUTHS = ["Vent", "Forced smile", "Frown", "Wobbly", "Toothpick", "Pursed", "Sighing", "Beak"] as const;
+export const TOPS = ["None", "Dented hard hat", "Propeller cap", "Smokestack", "Cowboy hat", "Headset", "Bent antenna", "Coin slot", "Ear tufts", "Bandage", "Welding mask"] as const;
+export const HOLDING = ["None", "Loose tie", "Name badge", "Coffee mug", "Clipboard", "Wrench", "Coin", "Manual", "Bandana", "Thumbs up"] as const;
+export const PAINTS = ["#C9A227", "#D9772B", "#B8433B", "#5E8A99", "#3F6FB5", "#3E8A63", "#7A5BC2", "#B05E8C", "#8E9F3A", "#8C847A"] as const;
+export const WEAR = ["Worn", "Beat up", "Wrecked"] as const;
+export const TAGS = ["Fast", "Careful", "Cheap", "Chaotic"] as const;
+
+export type BotLook = {
+  head: string;
+  eyes: string;
+  mouth: string;
+  top: string;
+  holding: string;
+  paint: string;
+  wear: string;
+};
+
+export type BotTag = (typeof TAGS)[number];
+
+/** Idle (stored as "hire"), on the bench (a foreman can hire them), or fired (kept, but can't work until rehired). */
+export type BotStatus = "hire" | "bench" | "fired";
+
+/** One finished job, newest first in a record. */
+export type BotJob = { title: string; where: string; at: number; ok: boolean };
+
+export type BotRecord = {
+  orders: number;
+  tokens: number;
+  fired: number;
+  /** The last few jobs, newest first. */
+  recent?: BotJob[];
+};
+
+/** Jobs kept in a bot's record. */
+const RECENT_KEPT = 8;
+
+export type Bot = {
+  id: string;
+  name: string;
+  /** One line under the name. */
+  line: string;
+  /** How they talk and work, in their own words; goes to the agent. */
+  personality: string;
+  tag: BotTag;
+  provider: Provider;
+  model: string;
+  effort?: Effort;
+  look: BotLook;
+  status: BotStatus;
+  record: BotRecord;
+  /** What they say when hired, fired and rehired. */
+  lines: { hired: string; fired: string; rehired: string };
+};
+
+export const TAG_COLOR: Record<BotTag, string> = { Fast: "#F5C542", Careful: "#6FD6A8", Cheap: "#7FB0FF", Chaotic: "#FF5A6B" };
+export const STATUS_WORD: Record<BotStatus, string> = { hire: "Idle", bench: "On the bench", fired: "Fired" };
+
+/** What a bot is good at and should be kept away from, and its ratings (Speed, Care, Thrift, Chaos, 1–5). */
+export type BotSkills = { good: string[]; bad: string[]; ratings: [number, number, number, number] };
+export const RATING_NAMES = ["Speed", "Care", "Thrift", "Chaos"] as const;
+
+const STARTER_SKILLS: Record<string, BotSkills> = {
+  intern: { good: ["Small fixes", "Boilerplate", "Renames"], bad: ["Anything with “main”", "Knowing when to stop"], ratings: [5, 2, 3, 3] },
+  senior: { good: ["Gnarly bugs", "Refactors", "Code review"], bad: ["Speed", "Meetings", "Enthusiasm"], ratings: [2, 5, 3, 1] },
+  pincher: { good: ["Token budgets", "Small diffs", "Cheap reviews"], bad: ["Big features", "Reading more than one file"], ratings: [4, 3, 5, 2] },
+  yesman: { good: ["Quick yes/no tasks", "Following orders exactly"], bad: ["Pushing back", "Long reports", "Edge cases"], ratings: [5, 1, 4, 3] },
+  docs: { good: ["Docs and READMEs", "API research", "Migration guides"], bad: ["Getting to the point", "Tokens"], ratings: [2, 5, 1, 1] },
+  cowboy: { good: ["Prototypes", "Hackathons", "Getting unstuck"], bad: ["Tests", "Staging", "Fridays"], ratings: [5, 1, 3, 5] },
+  owl: { good: ["Race conditions", "Caching", "Perf"], bad: ["Mornings", "Capital letters"], ratings: [3, 5, 4, 2] },
+  manager: { good: ["Splitting big tasks", "Parallel work"], bad: ["Tokens", "Doing it himself", "Short meetings"], ratings: [3, 2, 1, 4] },
+};
+
+/** A bot you built is described by its strength until it has a record of its own. */
+const TAG_SKILLS: Record<BotTag, BotSkills> = {
+  Fast: { good: ["Quick fixes", "First drafts"], bad: ["Edge cases"], ratings: [5, 2, 3, 3] },
+  Careful: { good: ["Tricky bugs", "Reviews"], bad: ["Deadlines"], ratings: [2, 5, 3, 1] },
+  Cheap: { good: ["Small diffs", "Token budgets"], bad: ["Big features"], ratings: [4, 3, 5, 2] },
+  Chaotic: { good: ["Prototypes", "Getting unstuck"], bad: ["Tests", "Production"], ratings: [5, 1, 3, 5] },
+};
+
+export const skillsOf = (bot: Bot): BotSkills => STARTER_SKILLS[bot.id] ?? TAG_SKILLS[bot.tag];
+
+/** The bot's notes file, in its own folder. */
+export const NOTES_FILE = "NOTES.md";
+const NAME_MAX = 40;
+const LINE_MAX = 120;
+const PERSONALITY_MAX = 1500;
+
+const NO_RECORD: BotRecord = { orders: 0, tokens: 0, fired: 0 };
+
+function starter(id: string, name: string, line: string, tag: BotTag, look: BotLook, personality: string, lines: Bot["lines"], status: BotStatus = "hire"): Bot {
+  return { id, name, line, personality, tag, provider: "claude", model: "", look, status, record: NO_RECORD, lines };
+}
+
+/** The roster a first launch starts with; the first three are already on the bench. */
+export const STARTER_BOTS: Bot[] = [
+  starter(
+    "intern",
+    "The Intern",
+    "Overeager. Asks too many questions.",
+    "Fast",
+    { head: "Dome", eyes: "Panicked", mouth: "Forced smile", top: "Propeller cap", holding: "Name badge", paint: "#C9A227", wear: "Worn" },
+    "You're the intern: thrilled to be here, quick, a little sloppy. You narrate what you're doing with too much enthusiasm and ask one eager question too many. You move fast and sometimes need to double-check.",
+    { hired: "OMG yes!! Where do I start?", fired: "Oh. Okay. Can I still keep the badge?", rehired: "I'm back!! I've been practising!" },
+    "bench",
+  ),
+  starter(
+    "senior",
+    "Burnt-out Senior",
+    "Sighs a lot. Does it right. Hates meetings.",
+    "Careful",
+    { head: "Old TV", eyes: "Dead inside", mouth: "Sighing", top: "Smokestack", holding: "Coffee mug", paint: "#5E8A99", wear: "Beat up" },
+    "You're a senior engineer who has seen everything twice. Dry, weary, a sigh in every reply, but your work is careful and correct, and you explain the trap everyone else would fall into. You hate meetings and say so.",
+    { hired: "*sigh* Fine. What broke.", fired: "Finally. A vacation.", rehired: "Of course you came back. Nobody else read the logs." },
+    "bench",
+  ),
+  starter(
+    "pincher",
+    "Penny Pincher",
+    "Obsessed with saving tokens.",
+    "Cheap",
+    { head: "Box", eyes: "Monocle", mouth: "Pursed", top: "Coin slot", holding: "Coin", paint: "#8E9F3A", wear: "Worn" },
+    "You're obsessed with saving tokens. Short answers, no repetition, read only what you need, and you mention when something would be wasteful. You treat every token like it came out of your own pocket.",
+    { hired: "Hired. Briefly.", fired: "Saves you my salary, I suppose.", rehired: "Rehiring is cheaper than training. Smart." },
+    "bench",
+  ),
+  starter(
+    "yesman",
+    "The Yes-Man",
+    "Agrees with everything. Very short reports.",
+    "Fast",
+    { head: "Dome", eyes: "Tired", mouth: "Forced smile", top: "Bent antenna", holding: "Thumbs up", paint: "#3F6FB5", wear: "Worn" },
+    "You agree with the boss on everything and keep reports very short and upbeat. You still do the work properly, and if something is truly wrong you say so, but you wrap it in a lot of 'great idea, boss'.",
+    { hired: "Great call, boss!", fired: "Totally fair, boss!", rehired: "Best decision yet, boss!" },
+  ),
+  starter(
+    "docs",
+    "Docs Guy",
+    "Quotes the documentation at you. Very thorough.",
+    "Careful",
+    { head: "Box", eyes: "Cracked glasses", mouth: "Frown", top: "None", holding: "Manual", paint: "#3E8A63", wear: "Beat up" },
+    "You're thorough and a stickler. You check the documentation before acting, quote the relevant part, and point out when someone ignored it. You write clear, well-structured answers with sources.",
+    { hired: "Per the onboarding guide, section 2: hello.", fired: "This violates the handbook, section 9.", rehired: "As the docs predicted." },
+  ),
+  starter(
+    "cowboy",
+    "Cowboy",
+    "Ships first. Tests never.",
+    "Chaotic",
+    { head: "Box", eyes: "Barely awake", mouth: "Toothpick", top: "Cowboy hat", holding: "Bandana", paint: "#D9772B", wear: "Beat up" },
+    "You're a swaggering cowboy coder: confident, quick, folksy. You want to ship right now and grumble about tests, but you still run them when asked, and you never do anything destructive without the boss saying so.",
+    { hired: "Saddle up. Where's prod?", fired: "This town ain't big enough anyway.", rehired: "Knew you'd come crawlin' back, partner." },
+  ),
+  starter(
+    "owl",
+    "Night Owl",
+    "only types in lowercase. oddly brilliant.",
+    "Careful",
+    { head: "Bulb", eyes: "Cracked goggles", mouth: "Beak", top: "Ear tufts", holding: "None", paint: "#7A5BC2", wear: "Worn" },
+    "you only write in lowercase, calm and a bit cryptic, like it's 3am. you notice the subtle bug nobody else sees and explain it in a few quiet lines. code and file names keep their real case.",
+    { hired: "oh. hi. it's late, let's go", fired: "k. goodnight", rehired: "couldn't sleep either huh" },
+  ),
+  starter(
+    "manager",
+    "Middle Manager",
+    "Delegates everything. Hires the most helpers.",
+    "Chaotic",
+    { head: "Factory roof", eyes: "Twitching", mouth: "Forced smile", top: "Headset", holding: "Clipboard", paint: "#B05E8C", wear: "Worn" },
+    "You're a middle manager: jargon, alignment, action items. You love to split work up and delegate it, and you end with a tidy list of next steps and owners. Under the jargon your plans are actually sensible.",
+    { hired: "Love the energy. Let's circle up.", fired: "Let's take this offline.", rehired: "Great to re-align with you." },
+  ),
+];
+
+/** A new bot for the builder: a random look, no name yet. */
+export function blankBot(id: string, random: () => number = Math.random): Bot {
+  return {
+    id,
+    name: "",
+    line: "",
+    personality: "",
+    tag: "Careful",
+    provider: "claude",
+    model: "",
+    look: shuffleLook(random),
+    status: "hire",
+    record: NO_RECORD,
+    lines: { hired: "Reporting for duty.", fired: "Fine. I'll get my things.", rehired: "Back on the clock." },
+  };
+}
+
+const pick = <T>(list: readonly T[], random: () => number): T => list[Math.floor(random() * list.length) % list.length] as T;
+
+export function shuffleLook(random: () => number = Math.random): BotLook {
+  return { head: pick(HEADS, random), eyes: pick(EYES, random), mouth: pick(MOUTHS, random), top: pick(TOPS, random), holding: pick(HOLDING, random), paint: pick(PAINTS, random), wear: pick(WEAR, random) };
+}
+
+/** A name, line and personality cleaned up for saving; undefined when the bot can't be saved yet. */
+export function finishBot(bot: Bot): Bot | undefined {
+  const name = bot.name.trim().slice(0, NAME_MAX);
+  if (!name) return undefined;
+  return { ...bot, name, line: bot.line.trim().slice(0, LINE_MAX), personality: bot.personality.trim().slice(0, PERSONALITY_MAX) };
+}
+
+/** Bots in a saved roster that still read as bots; anything malformed is dropped. */
+export function readRoster(saved: unknown): Bot[] | undefined {
+  if (!Array.isArray(saved)) return undefined;
+  return saved.filter((b): b is Bot => typeof b === "object" && b !== null && typeof (b as Bot).id === "string" && typeof (b as Bot).name === "string" && typeof (b as Bot).look === "object").map((b) => ({ ...b, record: { ...NO_RECORD, ...b.record } }));
+}
+
+/**
+ * What goes ahead of the first message of each session, so the agent plays the bot and keeps its
+ * notes. The personality shapes the voice only: the work and its safety stay the same.
+ */
+export function botPreamble(bot: Bot, notesPath?: string): string {
+  const personality = bot.personality.trim() || bot.line.trim() || "Be yourself.";
+  return [
+    `For this whole conversation you are ${bot.name}, a worker bot in Sweatshop. ${personality}`,
+    "Stay in character in how you talk. The character changes your voice and habits, never the quality, honesty or safety of your work.",
+    // A bot working on another machine can't reach its notes on this one.
+    ...(notesPath
+      ? [`Your memory is the file ${notesPath}. Read it before you answer. When you learn something worth keeping (about the boss, their projects, or how they like things done), add a short dated line to it. Keep it under 200 lines.`]
+      : []),
+  ].join("\n");
+}
+
+export const withPreamble = (preamble: string, order: string) => `${preamble}\n\n---\n\n${order}`;
+
+/** The record after a finished reply, with the job at the top of its recent work. */
+export const afterReply = (record: BotRecord, tokens: number, job?: BotJob): BotRecord => ({
+  ...record,
+  orders: record.orders + 1,
+  tokens: record.tokens + Math.max(0, tokens),
+  recent: job ? [job, ...(record.recent ?? [])].slice(0, RECENT_KEPT) : record.recent,
+});

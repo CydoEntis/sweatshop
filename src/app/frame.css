@@ -1,0 +1,79 @@
+/* ——— Frame ——— */
+
+.app {
+  position: relative;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  transition: border-top-width 0.3s;
+  overflow: hidden;
+}
+
+.vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  transition: box-shadow 0.5s;
+}
+
+.fx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  /* Over the floor, under a helper's session and the dialogs, as in the design. */
+  z-index: 22;
+}
+
+.flash {
+  position: absolute;
+  inset: 0;
+  background: var(--c-fff8ee, #fff8ee);
+  pointer-events: none;
+  z-index: 60;
+  animation: flash 0.35s ease-out forwards;
+}
+
+.body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  transition: background 0.5s;
+}
+
+.main-row {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* The pane's own head: which chat this is, who runs it, and what it cost. */
+.pane-head {
+  flex: none;
+  height: var(--pane-head);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 18px 0 22px;
+  border-bottom: 1px solid var(--c-1c1814, #1c1814);
+  position: relative;
+  z-index: 11;
+}
+
+.chat-col {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}

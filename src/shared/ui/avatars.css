@@ -1,0 +1,45 @@
+/* ——— Avatars: helpers wear a hard hat in their own colour, the foreman wears their agent's mark ——— */
+.avatar {
+  position: relative;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.avatar.bot > svg {
+  border-radius: 50%;
+}
+.avatar.off {
+  filter: grayscale(0.8) brightness(0.7);
+}
+.avatar.foreman {
+  background: var(--c-1c1814, #1c1814);
+  border: 1.5px solid;
+  overflow: hidden;
+}
+.avatar.foreman img {
+  width: 118%;
+  height: 118%;
+  max-width: none;
+  object-fit: cover;
+}
+.avatar .presence {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  border-radius: 50%;
+  border: 1.5px solid var(--c-0c0a09, #0c0a09);
+  box-sizing: content-box;
+}
+.avatar.live .presence {
+  box-shadow: 0 0 6px currentColor;
+  animation: dot-pulse 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .avatar.live .presence {
+    animation: none;
+  }
+}
+.still .avatar.live .presence {
+  animation: none;
+}

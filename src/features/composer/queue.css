@@ -1,0 +1,141 @@
+/* ——— Orders waiting their turn, folded into a stack over the message box ——— */
+.queue-stack {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
+  padding: 5px 6px;
+  border-radius: 12px;
+  background: var(--c-1c1814, #1c1814);
+  box-shadow: inset 0 0 0 1px var(--c-2a231d, #2a231d);
+  max-height: 40vh;
+  overflow-y: auto;
+}
+/* Folded: one card on top of a pile, two more peeking out underneath. */
+.queue-stack.stacked {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+  padding: 9px 12px;
+  overflow: visible;
+  text-align: left;
+  color: var(--dim);
+  cursor: pointer;
+}
+.queue-stack.stacked::before,
+.queue-stack.stacked::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -6px;
+  height: 10px;
+  z-index: -1;
+  border-radius: 0 0 10px 10px;
+  background: var(--c-1c1814, #1c1814);
+  box-shadow: inset 0 0 0 1px var(--c-2a231d, #2a231d);
+  opacity: 0.8;
+}
+.queue-stack.stacked::after {
+  left: 22px;
+  right: 22px;
+  bottom: -11px;
+  opacity: 0.5;
+}
+.queue-stack.stacked:hover {
+  background: var(--c-221e1a, #221e1a);
+  color: var(--ink);
+}
+.queue-count {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--orange);
+  color: #14100c;
+  font-size: 11px;
+  font-weight: 800;
+}
+.queue-next {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--ink2);
+}
+.queue-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 6px;
+  font-size: 12px;
+  color: var(--dim);
+}
+/* Each queued order is its own small card, so one can't run into the next. */
+.queue-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px 3px 10px;
+  border-radius: 8px;
+  background: var(--c-221e1a, #221e1a);
+  font-size: 13px;
+  color: var(--ink);
+}
+.queue-row + .queue-row {
+  margin-top: 3px;
+}
+.queue-row:hover {
+  background: var(--c-2a231d, #2a231d);
+}
+.queue-tag {
+  flex: none;
+  width: 34px;
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--orange);
+}
+.queue-words {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 2px;
+}
+.queue-edit {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-bottom: 1.5px solid var(--orange);
+  border-radius: 6px 6px 0 0;
+  background: var(--c-0e0c0a, #0e0c0a);
+  color: var(--ink);
+  font-size: 13px;
+  outline: none;
+}
+.queue-icon {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--dim);
+}
+.queue-icon:hover {
+  background: var(--c-332c25, #332c25);
+  color: var(--ink);
+}
+.queue-icon.hot {
+  color: var(--orange);
+}
+.queue-icon.hot:hover {
+  background: color-mix(in srgb, var(--orange) 18%, transparent);
+  color: var(--orange);
+}
+.queue-btn {
+  margin-right: 6px;
+}

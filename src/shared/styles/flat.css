@@ -1,0 +1,84 @@
+/* ——— No borders: areas are told apart by shade. Rails var(--c-0c0a08, #0c0a08), panels var(--c-15110e, #15110e)–var(--c-17130f, #17130f),
+   controls var(--c-1c1814, #1c1814), pressed var(--c-221c17, #221c17)–var(--c-2a231d, #2a231d); selected is a fill, status a faint wash. ——— */
+.top {
+  background: var(--bg);
+}
+.where .wt,
+.check.boxed,
+.thumb-missing,
+.img-btn,
+.close.bordered,
+.btn-line,
+.builder-art,
+.step-card,
+.account,
+.crew-pick,
+.update-offer,
+.tabs,
+.perm {
+  background: var(--c-1c1814, #1c1814);
+}
+.tag {
+  background: var(--c-221c17, #221c17);
+}
+.pop-menu,
+.hover-card {
+  background: var(--c-1c1814, #1c1814);
+}
+.pick-search {
+  background: var(--c-0f0c0a, #0f0c0a);
+}
+.code-block,
+.md-pre,
+.md-table-wrap {
+  background: var(--c-15110e, #15110e);
+}
+.md-pre-head {
+  background: var(--c-1c1814, #1c1814);
+}
+.floor {
+  background-color: var(--c-100d0b, #100d0b);
+}
+.session {
+  background: var(--c-17130f, #17130f);
+}
+.kbd,
+.kbd-btn {
+  background: var(--c-2a231d, #2a231d);
+}
+.side-tabs {
+  background: var(--c-15110e, #15110e);
+}
+.perm.on {
+  background: var(--c-2a231d, #2a231d);
+}
+.perm.danger.on {
+  background: #ff6b571f;
+}
+.set-body code {
+  background: var(--c-0f0c0a, #0f0c0a);
+}
+
+/* The factory face heats with the floor: dull when calm, then orange, red, and a throbbing glow. */
+.avatar.foreman img {
+  transition: filter 0.4s;
+}
+.avatar.foreman.heat-0 img {
+  filter: saturate(0.55) brightness(0.85);
+}
+.avatar.foreman.heat-2 {
+  box-shadow: 0 0 10px #ff5a1f88;
+}
+.avatar.foreman.heat-2 img {
+  filter: saturate(1.3) hue-rotate(-8deg);
+}
+.avatar.foreman.heat-3 {
+  box-shadow: 0 0 14px #ff1f3dcc;
+  animation: rage-throb 1.1s ease-in-out infinite;
+}
+.avatar.foreman.heat-3 img {
+  filter: saturate(1.6) hue-rotate(-14deg) brightness(1.1);
+}
+.app.still .avatar.foreman.heat-3 {
+  animation: none;
+}

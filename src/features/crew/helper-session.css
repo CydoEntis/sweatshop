@@ -1,0 +1,111 @@
+/* ——— A helper's session ——— */
+
+.session {
+  position: absolute;
+  top: calc(var(--top) + var(--pane-head) + 10px);
+  right: 12px;
+  bottom: 12px;
+  width: min(460px, 92%);
+  box-sizing: border-box;
+  background: var(--c-141110, #141110);
+  border-radius: 16px;
+  box-shadow: -20px 0 60px #000c;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  z-index: 25;
+}
+.session-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 14px 10px 16px;
+}
+.session-task {
+  font-size: 16px;
+  line-height: 1.25;
+}
+.session-bar {
+  flex: 1;
+  height: 3px;
+  background: var(--line);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.session-bar > span {
+  display: block;
+  height: 100%;
+}
+.scan {
+  animation: scr 0.9s ease-in-out infinite;
+}
+.session-body {
+  flex: 1;
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.thought {
+  font-size: 13.5px;
+  color: var(--c-ede4d8, #ede4d8);
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+.step-card {
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--c-0a0908, #0a0908);
+}
+.step-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  font-size: 12px;
+}
+.step-diff,
+.step-out {
+  font-size: 11.5px;
+  padding: 6px 10px;
+  white-space: pre;
+  overflow-x: auto;
+}
+.step-diff .add {
+  color: var(--good);
+  background: #6fd6a810;
+}
+.step-diff .del {
+  color: var(--bad);
+  background: #ff6b5710;
+}
+.step-out {
+  color: var(--dim);
+}
+.step-out.bad {
+  color: var(--bad);
+}
+.stopped-note {
+  font-size: 12.5px;
+  color: #bfd8ff;
+  border: 1px solid #bfd8ff44;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+.session-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  font-size: 12px;
+  color: var(--dim2);
+}

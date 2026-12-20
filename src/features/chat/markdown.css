@@ -1,0 +1,180 @@
+/* ——— Markdown from the agents: real headings, lists, tables and code ——— */
+.md {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  white-space: normal;
+}
+.md-p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.md strong {
+  font-weight: 700;
+  color: var(--ink);
+}
+.md-code {
+  background: var(--c-241e18, #241e18);
+  border-radius: 5px;
+  padding: 0 5px;
+  font-size: 0.86em;
+  color: #ffd9a8;
+}
+.md-h {
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.3;
+  margin-top: 6px;
+}
+.md-h1 {
+  font-size: 1.3em;
+}
+.md-h2 {
+  font-size: 1.15em;
+}
+.md-h3,
+.md-h4 {
+  font-size: 1em;
+  color: var(--orange);
+}
+.md-hr {
+  border: 0;
+  border-top: 1px solid var(--line2);
+  margin: 4px 0;
+}
+.md-list {
+  margin: 0;
+  padding-left: 1.4em;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.md-list li {
+  white-space: pre-wrap;
+}
+.md-list li::marker {
+  color: var(--orange);
+}
+.md-list .md-list {
+  margin-top: 4px;
+}
+.md-list > .md-task {
+  list-style: none;
+  margin-left: -1.3em;
+}
+.md-box {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin-right: 8px;
+  vertical-align: -2px;
+  border: 1.5px solid var(--dim2);
+  border-radius: 4px;
+}
+.md-box.on {
+  background: #6fd6a8;
+  border-color: #6fd6a8;
+  box-shadow: inset 0 0 0 2px var(--c-0c0a09, #0c0a09);
+}
+.md-quote {
+  margin: 0;
+  padding: 2px 0 2px 12px;
+  border-left: 3px solid var(--orange);
+  color: var(--ink2);
+}
+.md-link {
+  display: inline;
+  padding: 0;
+  font: inherit;
+  color: #7fb0ff;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.md-link:hover {
+  color: #a9caff;
+}
+.md-table-wrap {
+  overflow-x: auto;
+  border-radius: 10px;
+  background: var(--c-0e0c0b, #0e0c0b);
+}
+.md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.md-table th {
+  text-align: left;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--c-1a1612, #1a1612);
+  border-bottom: 1px solid var(--line2);
+}
+.md-table th,
+.md-table td {
+  padding: 8px 12px;
+  vertical-align: top;
+}
+.md-table td {
+  color: var(--ink2);
+  border-top: 1px solid var(--line);
+}
+.md-table tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--c-ffffff, #ffffff) 2%, transparent);
+}
+.md-table tbody tr:hover td {
+  background: #ff9f1c0d;
+}
+.md-table td:first-child {
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.md-pre {
+  border-radius: 10px;
+  background: var(--c-0d0b0a, #0d0b0a);
+  overflow: hidden;
+}
+.md-pre-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px 4px 12px;
+  background: var(--c-16120f, #16120f);
+  font-size: 11px;
+  color: var(--dim2);
+}
+.md-copy {
+  font-size: 11.5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  color: var(--dim);
+}
+.md-copy:hover {
+  background: var(--raise);
+  color: var(--ink);
+}
+.md-copy.ok {
+  color: #6fd6a8;
+}
+.md-pre pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre;
+}
+.result .md,
+.thought .md {
+  gap: 7px;
+}
+
+/* Selected text in the app's own hot colour. */
+::selection {
+  background: #ff9f1c59;
+  color: #fff;
+}

@@ -1,0 +1,410 @@
+/* ——— Settings ——— */
+.settings-tabs {
+  align-self: flex-start;
+  margin: 2px 0 4px;
+}
+.settings-body {
+  min-height: 300px;
+}
+.settings-body code,
+.set-body code {
+  font-family: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11.5px;
+  background: var(--c-0e0c0a, #0e0c0a);
+  border-radius: 5px;
+  padding: 1px 5px;
+  color: var(--ink);
+}
+.seg-wide {
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  margin: 0;
+}
+.seg-wide button {
+  padding: 7px 8px;
+}
+.note-box {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: #ff9f1c14;
+  color: var(--orange);
+}
+.key-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 4px;
+}
+.kbd-btn {
+  min-width: 110px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: var(--c-0e0c0a, #0e0c0a);
+  font-family: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+  font-size: 12px;
+  text-align: center;
+}
+.kbd-btn.on {
+  border-color: var(--orange);
+  color: var(--orange);
+}
+.account {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--c-120f0d, #120f0d);
+}
+.account .pill {
+  border: 1px solid;
+}
+.small-btn {
+  white-space: nowrap;
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+.machine-form {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr 70px auto;
+  gap: 6px;
+}
+.machine-form .btn-light {
+  height: 36px;
+  padding: 0 16px;
+}
+
+/* ——— Settings: sections on the left, the open one on the right. No borders: depth by colour. ——— */
+.modal:has(> .set) {
+  padding: 0;
+  overflow: hidden;
+  background: var(--c-15110e, #15110e);
+  border: 0;
+}
+.set {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  height: min(760px, calc(100vh - 40px));
+  min-height: 0;
+}
+.set-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 22px 12px 14px;
+  background: var(--c-0f0c0a, #0f0c0a);
+}
+.set-title {
+  margin: 0 10px 14px;
+  font-size: 24px;
+  color: var(--ink);
+}
+.set-tab {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--ink2);
+  text-align: left;
+}
+.set-tab:hover {
+  background: var(--c-17130f, #17130f);
+  color: var(--ink);
+}
+.set-tab.on {
+  background: var(--c-221c17, #221c17);
+  color: var(--ink);
+}
+.set-trophies {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, #3a2a0c, #241b0e);
+  color: #f5c542;
+  text-align: left;
+}
+.set-trophies .strong {
+  color: var(--ink);
+}
+.set-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px 28px 28px;
+  overflow: auto;
+  min-height: 0;
+}
+.set-head {
+  align-items: flex-start;
+  margin-bottom: 10px;
+}
+.set-h {
+  margin: 0;
+  font-size: 28px;
+  color: var(--ink);
+}
+.set-label {
+  margin: 12px 2px 2px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim2);
+}
+.set-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 16px;
+  border-radius: 12px;
+  background: var(--c-1c1814, #1c1814);
+}
+.set-row .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.set-row.danger {
+  background: #2a1214;
+}
+.switch {
+  position: relative;
+  width: 40px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--c-2a231d, #2a231d);
+  flex: none;
+  transition: background 0.15s;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--c-857b6f, #857b6f);
+  transition:
+    transform 0.15s,
+    background 0.15s;
+}
+.switch.on {
+  background: #f5c542;
+}
+.switch.on::after {
+  transform: translateX(16px);
+  background: var(--c-1a130d, #1a130d);
+}
+.switch:disabled {
+  opacity: 0.4;
+}
+.bots-hero {
+  background: linear-gradient(90deg, #2c1a10, var(--c-1c1814, #1c1814) 70%);
+}
+.bots-faces {
+  display: flex;
+}
+.bots-faces .bot-portrait + .bot-portrait {
+  margin-left: -8px;
+}
+/* A little window with the six places a card can show up; the picked one is lit. */
+.spot-pick {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, 30px);
+  grid-template-rows: repeat(2, 12px);
+  justify-content: space-between;
+  align-content: space-between;
+  width: 150px;
+  height: 78px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--c-0a0908, #0a0908);
+  box-shadow: inset 0 0 0 1px var(--c-26211c, #26211c);
+}
+.spot {
+  border-radius: 4px;
+  background: var(--c-332c25, #332c25);
+  transition: background 0.15s;
+}
+.spot:hover {
+  background: var(--c-5a4e44, #5a4e44);
+}
+.spot.on {
+  background: var(--orange);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--orange) 50%, transparent);
+}
+.ach-group .small {
+  font-weight: 500;
+}
+.ach-next {
+  margin-right: 28px;
+}
+
+/* ——— Theme picker ——— */
+.themes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.theme-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--c-15110e, #15110e);
+  box-shadow: inset 0 0 0 1.5px transparent;
+  text-align: left;
+  color: var(--ink);
+}
+.theme-pick.on {
+  box-shadow: inset 0 0 0 1.5px var(--orange);
+}
+.theme-swatch {
+  position: relative;
+  width: 100%;
+  height: 44px;
+  margin-bottom: 4px;
+  border-radius: 7px;
+  overflow: hidden;
+}
+.theme-swatch span {
+  position: absolute;
+  border-radius: 3px;
+}
+.theme-swatch span:nth-child(1) {
+  left: 8px;
+  top: 8px;
+  right: 30%;
+  bottom: 8px;
+}
+.theme-swatch span:nth-child(2) {
+  left: 14px;
+  top: 14px;
+  width: 40%;
+  height: 4px;
+}
+.theme-hot {
+  right: 8px;
+  bottom: 8px;
+  width: 14px;
+  height: 14px;
+  background: var(--orange);
+}
+@media (max-width: 620px) {
+  .themes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.welcome-steps {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.welcome-steps li {
+  counter-increment: step;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px 4px 6px;
+  border-radius: 999px;
+  background: var(--c-15110e, #15110e);
+  color: var(--dim2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.welcome-steps li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--c-2a231d, #2a231d);
+  font-size: 11px;
+}
+.welcome-steps li.on {
+  color: var(--ink);
+}
+.welcome-steps li.on::before {
+  background: var(--orange);
+  color: #1a0f05;
+}
+.welcome-steps li.done::before {
+  content: "✓";
+  background: var(--good);
+  color: #0b1a12;
+}
+.welcome-bot {
+  display: flex;
+  gap: 20px;
+  padding: 18px;
+  border-radius: 14px;
+  background: var(--c-1c1814, #1c1814);
+}
+.welcome-bot-face {
+  align-items: center;
+}
+@media (max-width: 620px) {
+  .welcome-bot {
+    flex-direction: column;
+  }
+}
+
+/* ——— What the chat will look like ——— */
+.look-preview {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 26px 18px 16px;
+  border-radius: 12px;
+  background: var(--c-0e0c0a, #0e0c0a);
+  box-shadow: inset 0 0 0 1px var(--c-221c17, #221c17);
+}
+.look-preview-label {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim2);
+  font-family: "Inter Variable", Inter, system-ui, sans-serif;
+}
+.look-preview-order {
+  align-self: flex-end;
+}
+.look-preview-reply {
+  color: var(--ink);
+  line-height: 1.6;
+}
+.look-preview-reply code {
+  background: var(--c-241e18, #241e18);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 0.9em;
+}
+.opt-inline-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 4px;
+  font-size: 13px;
+}

@@ -1,0 +1,250 @@
+/* ——— The agent, model and reasoning picker ——— */
+.model-picker {
+  bottom: calc(100% + 8px);
+  left: 40px;
+  width: min(560px, calc(100% - 40px));
+  padding: 0;
+  gap: 0;
+  border-radius: 12px;
+  background: var(--c-141110, #141110);
+  border-color: var(--c-2e2721, #2e2721);
+  box-shadow: 0 -16px 48px #000d;
+  overflow: hidden;
+}
+.mp-cols {
+  display: flex;
+  min-height: 220px;
+  max-height: 300px;
+}
+.mp-rail {
+  width: 48px;
+  flex: none;
+  overflow: hidden;
+  padding: 8px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.mp-rail-rule {
+  width: 22px;
+  height: 1px;
+  flex: none;
+  background: var(--c-2a241f, #2a241f);
+}
+.mp-tab {
+  position: relative;
+  width: 48px;
+  height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  opacity: 0.7;
+}
+.mp-tab.on,
+.mp-tab:hover {
+  opacity: 1;
+}
+.mp-tab.on::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--orange);
+}
+.mp-agent {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--c-1c1814, #1c1814);
+}
+.mp-tab.on .mp-agent {
+  background: var(--c-2a231d, #2a231d);
+}
+.mp-cur {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 2px solid var(--c-141110, #141110);
+}
+.mp-models {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 8px 6px;
+}
+.mp-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  flex: none;
+  padding: 0 6px;
+  margin-bottom: 6px;
+  border-bottom: 1.5px solid var(--orange);
+  color: var(--dim2);
+}
+.mp-search input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13.5px;
+}
+.mp-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.mp-row {
+  height: 32px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  color: var(--c-d3c9bc, #d3c9bc);
+  transition: background-color 0.1s;
+}
+.mp-row.hi {
+  background: var(--c-231d18, #231d18);
+}
+.mp-row.hi,
+.mp-row.cur {
+  color: var(--ink);
+}
+.mp-row.blocked {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.mp-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.mp-sub {
+  font-size: 11px;
+  color: var(--c-6f665b, #6f665b);
+}
+.mp-tag {
+  font-size: 11px;
+  color: var(--dim2);
+}
+.mp-tag.rec {
+  color: var(--yellow);
+}
+.mp-star {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+}
+.mp-row.hi .mp-star,
+.mp-star.on,
+.mp-star:focus-visible {
+  opacity: 1;
+}
+.mp-key {
+  flex: none;
+  height: 19px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--c-221d18, #221d18);
+  font-size: 10.5px;
+  color: var(--dim2);
+}
+.mp-more {
+  align-self: flex-start;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12.5px;
+  color: var(--dim2);
+}
+.mp-more:hover {
+  color: var(--ink);
+}
+.mp-empty {
+  margin: 0;
+  padding: 12px 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--dim2);
+}
+.mp-effort {
+  width: 176px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+}
+.mp-effort-head {
+  display: flex;
+  align-items: center;
+  height: 34px;
+  flex: none;
+  padding: 0 6px;
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  color: var(--dim2);
+}
+.mp-eff {
+  height: 32px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-radius: 7px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--c-b3a899, #b3a899);
+}
+.mp-eff:hover:not(:disabled) {
+  background: var(--c-1a1613, #1a1613);
+  color: var(--ink);
+}
+.mp-eff.on {
+  background: var(--c-1c1814, #1c1814);
+  color: var(--ink);
+}
+.mp-eff:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.mp-foot {
+  padding: 9px 12px;
+  background: var(--c-100e0c, #100e0c);
+  font-size: 11.5px;
+  color: var(--yellow);
+}
+.wt-branch {
+  color: #c9a6ff;
+}
+/* In a short window the machines list gives the projects room. */
+@media (max-height: 700px) {
+  .side-machines {
+    max-height: 96px;
+  }
+}

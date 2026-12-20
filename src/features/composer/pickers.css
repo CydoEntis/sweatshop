@@ -1,0 +1,87 @@
+/* ——— Where the foreman works: folders, GitHub, no project ——— */
+.chip-menu.wide {
+  width: min(470px, calc(100vw - 40px));
+  max-height: min(470px, 66vh);
+  overflow: hidden;
+  padding: 6px;
+}
+.pick {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  max-height: inherit;
+}
+.pick-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: var(--c-0e0c0a, #0e0c0a);
+  color: var(--c-968c7f, #968c7f);
+  flex: none;
+}
+.pick-search:focus-within {
+  border-color: color-mix(in srgb, var(--c-fff8ee, #fff8ee) 33%, transparent);
+}
+.pick-search input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: 0;
+  outline: none;
+  color: var(--ink);
+  font-size: 13px;
+}
+.pick-go {
+  flex: none;
+  color: var(--orange);
+  background: #ff9f1c14;
+}
+.pick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+}
+.pick-row,
+.pick-repo {
+  gap: 9px;
+  color: var(--ink2);
+}
+.pick-row svg,
+.pick-repo svg {
+  flex: none;
+  color: var(--c-857b6f, #857b6f);
+}
+.pick-repo {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.pick-chat {
+  flex: none;
+  border-radius: 0 0 8px 8px;
+  margin-top: 2px;
+  padding-top: 9px;
+}
+.link-btn {
+  color: var(--orange);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  font-size: inherit;
+  padding: 0;
+}
+/* Mid-screen, the box's menus open downward, so the room left below the box sets their height. */
+.composer-zone.centred .chip-menu.wide {
+  max-height: min(470px, calc(82vh - 200px));
+}
+.composer-zone.centred .mp-cols {
+  max-height: min(300px, calc(82vh - 300px));
+}
+.pick-list > * {
+  flex: none;
+}

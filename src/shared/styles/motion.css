@@ -1,0 +1,347 @@
+/* ——— Motion ——— */
+
+.flick {
+  transform-origin: 50% 90%;
+  animation: flick 0.5s ease-in-out infinite;
+}
+.rage {
+  transform-origin: 50% 90%;
+  animation: rageflick 0.24s steps(2) infinite;
+}
+.boil {
+  animation: boil 0.65s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+@keyframes nudge {
+  50% {
+    transform: translateY(-2px);
+  }
+}
+@keyframes shake {
+  25% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(3px);
+  }
+}
+@keyframes quake {
+  20% {
+    transform: translate(-5px, 1px);
+  }
+  40% {
+    transform: translate(5px, -1px);
+  }
+  60% {
+    transform: translate(-4px, 0);
+  }
+  80% {
+    transform: translate(3px, 1px);
+  }
+}
+@keyframes boil {
+  10% {
+    transform: translate(-10px, 4px) rotate(-0.4deg);
+  }
+  25% {
+    transform: translate(9px, -5px) rotate(0.4deg);
+  }
+  40% {
+    transform: translate(-7px, 3px);
+  }
+  55% {
+    transform: translate(6px, -2px);
+  }
+  70% {
+    transform: translate(-3px, 1px);
+  }
+  85% {
+    transform: translate(2px, 0);
+  }
+}
+@keyframes j1 {
+  50% {
+    transform: translate(1.5px, -1px);
+  }
+}
+@keyframes j2 {
+  50% {
+    transform: translate(-1.5px, 1px);
+  }
+}
+@keyframes flash {
+  from {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes popin {
+  from {
+    transform: translateX(28px) scale(0.85);
+    opacity: 0;
+  }
+}
+@keyframes popout {
+  to {
+    transform: translateY(-18px);
+    opacity: 0;
+  }
+}
+@keyframes bigin {
+  from {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+@keyframes pulse {
+  50% {
+    box-shadow: 0 0 0 7px #ff1f3d00;
+  }
+}
+@keyframes bob {
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes sos {
+  0% {
+    opacity: 1;
+  }
+  3% {
+    opacity: 0.15;
+  }
+  6% {
+    opacity: 1;
+  }
+  9% {
+    opacity: 0.15;
+  }
+  12% {
+    opacity: 1;
+  }
+  15% {
+    opacity: 0.15;
+  }
+  21% {
+    opacity: 1;
+  }
+  30% {
+    opacity: 0.15;
+  }
+  33% {
+    opacity: 1;
+  }
+  42% {
+    opacity: 0.15;
+  }
+  45% {
+    opacity: 1;
+  }
+  54% {
+    opacity: 0.15;
+  }
+  60% {
+    opacity: 1;
+  }
+  63% {
+    opacity: 0.15;
+  }
+  66% {
+    opacity: 1;
+  }
+  69% {
+    opacity: 0.15;
+  }
+  72% {
+    opacity: 1;
+  }
+  75%,
+  100% {
+    opacity: 0.15;
+  }
+}
+@keyframes ma {
+  from {
+    transform: scale(2.6) rotate(-14deg);
+  }
+  55% {
+    transform: scale(0.88) rotate(4deg);
+  }
+}
+@keyframes mb {
+  from {
+    transform: scale(2.6) rotate(-14deg);
+  }
+  55% {
+    transform: scale(0.88) rotate(4deg);
+  }
+}
+@keyframes ba {
+  30% {
+    transform: scale(1.08);
+    filter: brightness(1.5);
+  }
+}
+@keyframes bb {
+  30% {
+    transform: scale(1.08);
+    filter: brightness(1.5);
+  }
+}
+@keyframes msgin {
+  from {
+    transform: translateY(10px);
+    opacity: 0;
+  }
+}
+@keyframes slidein {
+  from {
+    transform: translateX(-30px) scale(0.96);
+    opacity: 0;
+    background: color-mix(in srgb, var(--c-fff8ee, #fff8ee) 25%, transparent);
+  }
+}
+@keyframes clockin {
+  from {
+    transform: translateY(16px) scale(0.8);
+    opacity: 0;
+  }
+}
+@keyframes drawer {
+  from {
+    transform: translateX(40px);
+    opacity: 0;
+  }
+}
+@keyframes scr {
+  0%,
+  100% {
+    opacity: 0.9;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+@keyframes bannerin {
+  0% {
+    transform: translateY(-50%) scaleY(0);
+  }
+  12% {
+    transform: translateY(-50%) scaleY(1);
+  }
+  88% {
+    transform: translateY(-50%) scaleY(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-50%) scaleY(0.2);
+    opacity: 0;
+  }
+}
+@keyframes bubin {
+  from {
+    transform: translate(-50%, 6px) scale(0.8);
+    opacity: 0;
+  }
+}
+@keyframes flick {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  30% {
+    transform: scale(0.92, 1.1);
+  }
+  60% {
+    transform: scale(1.05, 0.94);
+  }
+}
+@keyframes rageflick {
+  0% {
+    transform: scale(1, 1) rotate(-4deg);
+  }
+  50% {
+    transform: scale(1.12, 1.2) rotate(4deg);
+  }
+}
+/* The word lands in the middle, holds, then flies into the score at the top right. */
+@keyframes slamfly {
+  0% {
+    left: 50%;
+    top: 44%;
+    transform: translate(-50%, -50%) scale(2.6) rotate(-12deg);
+    opacity: 0;
+  }
+  11% {
+    left: 50%;
+    top: 44%;
+    transform: translate(-50%, -50%) scale(0.96) rotate(-6deg);
+    opacity: 1;
+  }
+  15% {
+    left: 50%;
+    top: 44%;
+    transform: translate(-50%, -50%) scale(1.04) rotate(-6deg);
+  }
+  48% {
+    left: 50%;
+    top: 44%;
+    transform: translate(-50%, -50%) scale(1) rotate(-6deg);
+    opacity: 1;
+  }
+  100% {
+    left: calc(100% - 300px);
+    top: 30px;
+    transform: translate(-50%, -50%) scale(0.22) rotate(0deg);
+    opacity: 0;
+  }
+}
+@keyframes pktdown {
+  from {
+    top: -2px;
+    opacity: 1;
+  }
+  to {
+    top: 20px;
+    opacity: 0.2;
+  }
+}
+@keyframes pktup {
+  from {
+    top: 20px;
+    opacity: 1;
+  }
+  to {
+    top: -2px;
+    opacity: 0.2;
+  }
+}
+@keyframes att {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* Reduced motion: nothing shakes, flies or flickers; the numbers and colours still change. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .dot {
+    opacity: 1;
+  }
+  .pops,
+  .flash {
+    display: none;
+  }
+}
+.menu-gap {
+  height: 1px;
+  margin: 3px 4px;
+  background: var(--c-332c25, #332c25);
+}

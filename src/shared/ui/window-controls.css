@@ -1,0 +1,27 @@
+/* ——— The window's own title bar buttons ——— */
+.top.mac {
+  padding-left: 78px;
+}
+/* The title bar is the usual height for one, so the window buttons fill it. */
+.win-controls {
+  align-self: stretch;
+  display: flex;
+  margin: 0 -12px 0 2px;
+}
+.win-btn {
+  width: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--dim);
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+.win-btn:hover {
+  background: var(--c-221c17, #221c17);
+  color: var(--ink);
+}
+.win-btn.win-close:hover {
+  background: #e81123;
+  color: #fff;
+}

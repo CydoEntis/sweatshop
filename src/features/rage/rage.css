@@ -1,0 +1,29 @@
+/* ——— Caps Lock on in the box: the rage switch ——— */
+.rage-on {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #ff2a1f1f;
+  border: 1px solid #ff2a1f66;
+  color: #ff5a4a;
+  font: italic 800 11px/1 "Inter Variable", Inter, system-ui, sans-serif;
+  letter-spacing: 0.06em;
+  animation: rage-throb 1.1s ease-in-out infinite;
+}
+@keyframes rage-throb {
+  50% {
+    background: #ff2a1f38;
+    box-shadow: 0 0 14px #ff2a1f55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rage-on {
+    animation: none;
+  }
+}
+.still .rage-on {
+  animation: none;
+}
