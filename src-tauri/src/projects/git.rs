@@ -8,8 +8,8 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
 
-use crate::place::{Place, safe_relative};
-use crate::programs;
+use crate::agents::programs;
+use crate::projects::place::{Place, safe_relative};
 use crate::remote::{self, Machine, quote};
 
 const MAX_BRANCH: usize = 200;

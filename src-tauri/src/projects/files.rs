@@ -7,7 +7,7 @@ use serde::Serialize;
 use tauri::Manager;
 use tauri::ipc::{InvokeBody, Request};
 
-use crate::place::{Place, safe_relative};
+use crate::projects::place::{Place, safe_relative};
 use crate::remote::{self, Machine};
 
 const MAX_FILES: usize = 20;

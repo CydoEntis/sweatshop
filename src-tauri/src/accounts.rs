@@ -9,7 +9,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::programs;
+use crate::agents::programs;
 use crate::remote::{self, Machine};
 
 /// A program that never answers must not leave Settings spinning.

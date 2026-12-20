@@ -10,14 +10,16 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{ChildStdin, ChildStdout};
 
-use crate::events::{
+use crate::agents::events::{
     CrewOutcome, Effort, Finish, MAX_BLOCK_LINES, PermissionMode, Sink, WorkEvent, output_tail,
     send, shorten,
 };
-use crate::far::{self, FarJob};
-use crate::place::Place;
+use crate::agents::images;
+use crate::agents::programs;
+use crate::projects::place::Place;
+use crate::remote::far::{self, FarJob};
 use crate::remote::{self, Machine};
-use crate::{images, programs, validate};
+use crate::validate;
 
 const STDERR_TAIL_CHARS: usize = 600;
 const INSTALL_HINT: &str =

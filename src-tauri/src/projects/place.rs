@@ -2,7 +2,6 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::claude::check_folder;
 use crate::remote::{self, Machine};
 
 #[derive(Debug, Clone)]
@@ -93,6 +92,16 @@ pub fn safe_relative(path: &str) -> bool {
         && path
             .split(['/', '\\'])
             .all(|part| part != ".." && !part.contains(':'))
+}
+
+pub fn check_folder(folder: &str) -> Result<PathBuf, String> {
+    let path = Path::new(folder)
+        .canonicalize()
+        .map_err(|e| format!("can't open the folder {folder}: {e}"))?;
+    if !path.is_dir() {
+        return Err(format!("{} is not a folder", path.display()));
+    }
+    Ok(path)
 }
 
 #[cfg(test)]

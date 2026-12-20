@@ -1,19 +1,9 @@
 mod accounts;
+mod agents;
 mod bots;
-mod claude;
-mod clone;
-mod codex;
-mod events;
-mod far;
-mod files;
-mod git;
-mod images;
-mod jobs;
-mod place;
-mod programs;
+mod projects;
 mod remote;
 mod service;
-mod service_client;
 mod share;
 mod updates;
 mod validate;
@@ -33,35 +23,35 @@ pub fn run() {
         .setup(|app| {
             voice::enable_microphone(app);
             updates::register(app);
-            service_client::attach(app)?;
+            service::client::attach(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            service_client::agent_run,
-            service_client::agent_watch,
-            service_client::stop_job,
-            codex::codex_models,
-            claude::claude_models,
-            codex::codex_skills,
-            claude::claude_commands,
+            service::client::agent_run,
+            service::client::agent_watch,
+            service::client::stop_job,
+            agents::codex::codex_models,
+            agents::claude::claude_models,
+            agents::codex::codex_skills,
+            agents::claude::claude_commands,
             accounts::accounts,
             accounts::machine_check,
-            clone::github_repos,
-            clone::git_clone,
-            git::git_info,
-            git::git_prepare,
-            git::git_checkpoint,
-            git::git_scrap,
-            git::git_changed,
-            git::git_file_diff,
-            git::scratch_dir,
+            projects::clone::github_repos,
+            projects::clone::git_clone,
+            projects::git::git_info,
+            projects::git::git_prepare,
+            projects::git::git_checkpoint,
+            projects::git::git_scrap,
+            projects::git::git_changed,
+            projects::git::git_file_diff,
+            projects::git::scratch_dir,
             bots::bot_home,
             remote::ssh_hosts,
             remote::remote_dirs,
-            files::send_files,
-            files::save_paste,
-            files::download_file,
-            images::image_preview,
+            projects::files::send_files,
+            projects::files::save_paste,
+            projects::files::download_file,
+            agents::images::image_preview,
             share::open_share,
             share::save_card,
             updates::update_check,

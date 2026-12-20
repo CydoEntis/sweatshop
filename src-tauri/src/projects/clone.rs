@@ -7,8 +7,8 @@ use std::process::Stdio;
 
 use serde::{Deserialize, Serialize};
 
-use crate::claude::check_folder;
-use crate::programs;
+use crate::agents::programs;
+use crate::projects::place::check_folder;
 use crate::remote::{self, Machine, quote};
 
 /// A clone on another machine can take a while on a slow link.

@@ -1,21 +1,22 @@
 //! Runs the user's own `claude` program as the foreman for one order and streams what it,
 //! and the crew it hires, are doing.
 
-use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use serde::Deserialize;
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
-use crate::events::{
+use crate::agents::events::{
     CrewOutcome, Effort, Finish, PermissionMode, Sink, WorkEvent, diff_lines, output_tail, send,
     shorten,
 };
-use crate::far;
-use crate::place::Place;
+use crate::agents::images;
+use crate::agents::programs;
+use crate::projects::place::Place;
+use crate::remote::far;
 use crate::remote::{self, Machine};
-use crate::{images, programs, validate};
+use crate::validate;
 
 const STDERR_TAIL_CHARS: usize = 600;
 const INSTALL_HINT: &str =
@@ -53,16 +54,6 @@ pub struct ClaudeRun {
     /// the foreman's own session as it was.
     #[serde(default)]
     side: bool,
-}
-
-pub fn check_folder(folder: &str) -> Result<PathBuf, String> {
-    let path = Path::new(folder)
-        .canonicalize()
-        .map_err(|e| format!("can't open the folder {folder}: {e}"))?;
-    if !path.is_dir() {
-        return Err(format!("{} is not a folder", path.display()));
-    }
-    Ok(path)
 }
 
 fn check(run: &ClaudeRun) -> Result<Place, String> {

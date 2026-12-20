@@ -10,6 +10,9 @@
 //! then makes one request: `run` (start a job and follow it), `watch` (follow a job from an
 //! event number), `stop`, `attach` (stay connected while a window is open) or `quit`.
 
+pub mod client;
+pub mod jobs;
+
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, BufReader as StdBufReader, Write};
@@ -24,9 +27,11 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 
-use crate::events::{Sink, WorkEvent, finish};
-use crate::jobs::Jobs;
-use crate::{claude, codex, validate};
+use crate::agents::claude;
+use crate::agents::codex;
+use crate::agents::events::{Sink, WorkEvent, finish};
+use crate::service::jobs::Jobs;
+use crate::validate;
 
 /// Bumped only when a window and a service of different versions can't understand each other;
 /// each protocol has its own service file, so an old service finishes its jobs undisturbed.
@@ -365,7 +370,7 @@ pub fn main(dir: PathBuf, build: Option<String>) -> Result<(), String> {
 
 async fn serve(dir: PathBuf) -> Result<(), String> {
     // Another service already answering means this one isn't needed.
-    if crate::service_client::reach(&dir).await.is_ok() {
+    if crate::service::client::reach(&dir).await.is_ok() {
         return Ok(());
     }
     clear_old_records(&dir);

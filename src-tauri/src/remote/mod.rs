@@ -6,6 +6,8 @@
 //! Linux computer builds the same line. Nothing the boss typed becomes an ssh option or
 //! unquoted shell code.
 
+pub mod far;
+
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -14,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 
-use crate::programs;
+use crate::agents::programs;
 
 const CONNECT_TIMEOUT_SECS: u32 = 15;
 const ALIVE_INTERVAL_SECS: u32 = 15;
@@ -759,13 +761,13 @@ mod tests {
             .await
             .unwrap();
             std::fs::write(dir.join("keep.txt"), "one\n").unwrap();
-            let tree = crate::git::git_checkpoint(path.clone(), Some(machine()))
+            let tree = crate::projects::git::git_checkpoint(path.clone(), Some(machine()))
                 .await
                 .unwrap()
                 .unwrap();
             std::fs::write(dir.join("keep.txt"), "two\n").unwrap();
             std::fs::write(dir.join("new file.txt"), "x").unwrap();
-            crate::git::git_scrap(path.clone(), tree, Some(machine()))
+            crate::projects::git::git_scrap(path.clone(), tree, Some(machine()))
                 .await
                 .unwrap();
             assert_eq!(

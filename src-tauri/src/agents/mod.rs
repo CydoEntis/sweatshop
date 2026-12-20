@@ -1,0 +1,7 @@
+//! The agents' own programs: starting them, reading what they report, and what an order carries.
+
+pub mod claude;
+pub mod codex;
+pub mod events;
+pub mod images;
+pub mod programs;
