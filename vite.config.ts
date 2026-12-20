@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -14,4 +15,6 @@ export default defineConfig({
   clearScreen: false,
   server: { port: 1430, strictPort: true },
   envPrefix: ["VITE_", "TAURI_ENV_"],
+  // Tests read the stylesheet as text to check the themes cover it; by default they see it empty.
+  test: { css: { include: [/styles\.css/] } },
 });

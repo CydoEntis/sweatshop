@@ -40,6 +40,7 @@ import { loadBots, loadFloor, loadCloneInto, loadRecent, loadProgress, loadSetti
 import type { AgentSkill, BranchPlan, Machine, Order, Project, Provider, RageLevel, Reply, Settings, ToastKind, WorkEvent } from "./lib/types";
 import { Welcome, type WelcomeNext } from "./components/Welcome";
 import { hints } from "./lib/hints";
+import { applyScale, applyTheme } from "./lib/theme";
 
 /** Streaming updates arrive many times a second; saving waits for a quiet moment. */
 const SAVE_DELAY_MS = 600;
@@ -76,11 +77,11 @@ const MAX_ALERTS = 3;
 /** Calm, Stern, Livid, UNHINGED, and boiling over. */
 const HEAD_BG = ["#110F0D", "#14100C", "#1A0F0A", "#22090C", "#2A070A"] as const;
 const MAIN_BG = [
-  "#0A0908",
-  "linear-gradient(to top, #FF9F1C14, #0A090800 35%), #0A0908",
-  "linear-gradient(to top, #FF5A1F2E, #0A090800 45%), radial-gradient(ellipse 120% 70% at 50% 100%, #FF5A1F24, #0A0908 78%)",
-  "linear-gradient(to top, #FF1F3D44, #0A090800 55%), radial-gradient(ellipse 120% 70% at 50% 100%, #FF1F3D4D, #0A0908 78%)",
-  "linear-gradient(to top, #FF1F3D66, #0A090800 65%), radial-gradient(ellipse 120% 80% at 50% 100%, #FF1F3D66, #0A0908 80%)",
+  "var(--bg)",
+  "linear-gradient(to top, #FF9F1C14, transparent 35%), var(--bg)",
+  "linear-gradient(to top, #FF5A1F2E, transparent 45%), radial-gradient(ellipse 120% 70% at 50% 100%, #FF5A1F24, var(--bg) 78%)",
+  "linear-gradient(to top, #FF1F3D44, transparent 55%), radial-gradient(ellipse 120% 70% at 50% 100%, #FF1F3D4D, var(--bg) 78%)",
+  "linear-gradient(to top, #FF1F3D66, transparent 65%), radial-gradient(ellipse 120% 80% at 50% 100%, #FF1F3D66, var(--bg) 80%)",
 ] as const;
 const VIGNETTE = ["none", "inset 0 0 0 1px #FF9F1C14", "inset 0 0 80px #FF5A1F26", "inset 0 0 140px #FF1F3D40", "inset 0 0 180px #FF1F3D66"] as const;
 const TOP_BAR = ["3px", "4px", "6px", "8px", "8px"] as const;
@@ -223,6 +224,8 @@ export default function App() {
     return () => window.removeEventListener("pagehide", now);
   }, []);
   useEffect(() => saveSettings(settings), [settings]);
+  useEffect(() => applyTheme(settings.theme), [settings.theme]);
+  useEffect(() => applyScale(settings.uiScale), [settings.uiScale]);
   useEffect(() => saveStats(stats), [stats]);
   useEffect(() => saveProgress(progress), [progress]);
   // One card at a time; the next drops in when this one goes.

@@ -42,6 +42,8 @@ export const DEFAULT_SETTINGS: Settings = {
   updateChannel: "stable",
   agent: "claude",
   onboarded: false,
+  theme: "soot",
+  uiScale: 1,
 };
 
 function read<T>(key: string): T | undefined {

@@ -6,10 +6,11 @@ import { hints, useHintsOn } from "../lib/hints";
 import { comboOf, isMac, showCombo, usable } from "../lib/keys";
 import { DEFAULT_KEYS } from "../lib/storage";
 import type { Bot } from "../lib/bots";
-import type { EffectsLevel, Keys, Machine, Notify, PermissionMode, Provider, Settings, ToastKind, ToastSpot, UpdateChannel } from "../lib/types";
+import type { Keys, Machine, Notify, PermissionMode, Provider, Settings, ToastKind, ToastSpot, UpdateChannel } from "../lib/types";
 import { BotPortrait } from "./BotPortrait";
 import type { Updates } from "../lib/useUpdates";
 import { Modal } from "./Dialogs";
+import { LookControls } from "./LookControls";
 
 export type SettingsTab = "general" | "models" | "permissions" | "bots" | "notifications" | "effects" | "keys" | "machines" | "updates";
 
@@ -32,7 +33,7 @@ const TABS: { id: SettingsTab; label: string; blurb: string }[] = [
   { id: "permissions", label: "Permissions", blurb: "What the foreman and crew may do without asking." },
   { id: "bots", label: "Bots", blurb: "Named characters for your chats and bot teams." },
   { id: "notifications", label: "Notifications", blurb: "What pops up, where, and for how long." },
-  { id: "effects", label: "Effects", blurb: "Fire, shakes and stamped words." },
+  { id: "effects", label: "Look & effects", blurb: "Theme, UI size, fire, shakes and stamped words." },
   { id: "keys", label: "Shortcuts", blurb: "Keys for the things you do all day." },
   { id: "machines", label: "Machines", blurb: "Other computers your projects can run on, over ssh." },
   { id: "updates", label: "Updates", blurb: "Your version, and where updates come from." },
@@ -44,11 +45,6 @@ export const PERMISSIONS: { id: PermissionMode; name: string; desc: string; colo
   { id: "bypassPermissions", name: "Skip all permission checks", desc: "Dangerous. The foreman and crew run any command and change any file on this machine without asking.", color: "#FF6B57" },
 ];
 
-const EFFECTS: { id: EffectsLevel; name: string; desc: string }[] = [
-  { id: "off", name: "Off", desc: "No fire, shaking or flying points. The score still counts." },
-  { id: "low", name: "Low", desc: "A smaller fire and gentler shakes." },
-  { id: "full", name: "Full", desc: "Everything, at full heat." },
-];
 
 type Props = {
   settings: Settings;
@@ -321,18 +317,7 @@ function Effects({ settings, onChange, reducedBySystem }: Props) {
   const off = settings.effects === "off" || reducedBySystem;
   return (
     <div className="col gap14">
-      {reducedBySystem && <p className="small note-box">Your system asks for reduced motion, so effects stay off. Change it in your OS settings to bring the fire back.</p>}
-      <div className="col gap6">
-        <span className="strong">Intensity</span>
-        <div className="seg seg-wide" role="radiogroup" aria-label="Effects intensity">
-          {EFFECTS.map((e) => (
-            <button key={e.id} type="button" role="radio" aria-checked={settings.effects === e.id} className={settings.effects === e.id ? "on" : ""} onClick={() => onChange({ ...settings, effects: e.id })}>
-              {e.name}
-            </button>
-          ))}
-        </div>
-        <span className="small dim">{EFFECTS.find((e) => e.id === settings.effects)?.desc}</span>
-      </div>
+      <LookControls look={settings} reducedBySystem={reducedBySystem} onChange={(patch) => onChange({ ...settings, ...patch })} />
       <div className="col gap8" aria-disabled={off} style={{ opacity: off ? 0.45 : 1 }}>
         <label className="check">
           <input type="checkbox" disabled={off} checked={settings.shake} onChange={() => onChange({ ...settings, shake: !settings.shake })} />

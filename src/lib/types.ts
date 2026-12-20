@@ -1,3 +1,4 @@
+import type { ThemeId } from "./theme";
 import type { BotLook } from "./bots";
 import type { Team } from "./team";
 export type Provider = "claude" | "codex";
@@ -251,6 +252,9 @@ export type Settings = {
   agent: Provider;
   /** The first-run screen has been through. */
   onboarded: boolean;
+  theme: ThemeId;
+  /** How big everything is drawn, as a zoom factor. */
+  uiScale: number;
 };
 
 /** Where notification cards sit: top or bottom, then left, middle or right. */
