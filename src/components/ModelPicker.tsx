@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { codexModels, errorText, type CodexModel } from "../lib/api";
+import { claudeModels, codexModels, errorText, type ClaudeModel, type CodexModel } from "../lib/api";
 import { isMac } from "../lib/keys";
-import { CLAUDE_MODELS, codexEfforts, EFFORTS, modelKey, type ModelChoice } from "../lib/models";
+import { agentEfforts, CLAUDE_MODELS, claudeChoices, EFFORTS, modelKey, type ModelChoice } from "../lib/models";
 import { bossName } from "../lib/floor";
 import { loadFavModels, saveFavModels } from "../lib/storage";
 import type { Effort, Project, Provider } from "../lib/types";
@@ -19,25 +19,31 @@ const SHORTCUTS = 9;
 const MOD = isMac ? "⌘" : "Ctrl+";
 const STAR = "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z";
 
-let codexCache: Promise<CodexModel[]> | undefined;
+/**
+ * Each agent is asked for its models once per run of the app: asking starts the agent's program,
+ * and the list only changes when the agent is updated. A failed ask is tried again next time.
+ */
+const asked: { codex?: Promise<CodexModel[]>; claude?: Promise<ClaudeModel[]> } = {};
+const ASK = { codex: codexModels, claude: claudeModels };
 
-function useCodexModels() {
-  const [models, setModels] = useState<CodexModel[]>();
+function useAgentModels<P extends Provider>(provider: P) {
+  type List = Awaited<ReturnType<(typeof ASK)[P]>>;
+  const [models, setModels] = useState<List>();
   const [problem, setProblem] = useState<string>();
   useEffect(() => {
-    codexCache ??= codexModels();
+    const ask = (asked[provider] ??= ASK[provider]() as never) as Promise<List>;
     let live = true;
-    codexCache.then(
+    ask.then(
       (m) => live && setModels(m),
       (e: unknown) => {
-        codexCache = undefined;
+        asked[provider] = undefined;
         if (live) setProblem(errorText(e));
       },
     );
     return () => {
       live = false;
     };
-  }, []);
+  }, [provider]);
   return { models, problem };
 }
 
@@ -60,7 +66,8 @@ export function ModelPicker({
   onEffort: (effort: Effort | undefined) => void;
   onClose: () => void;
 }) {
-  const codex = useCodexModels();
+  const codex = useAgentModels("codex");
+  const claude = useAgentModels("claude");
   const [tab, setTab] = useState<Tab>(project.provider);
   const [query, setQuery] = useState("");
   const [hi, setHi] = useState<string>();
@@ -72,11 +79,13 @@ export function ModelPicker({
   const all = useMemo<ModelChoice[]>(() => {
     const fallback = codex.models?.find((m) => m.isDefault);
     const codexList: ModelChoice[] = [
-      { provider: "codex", id: "", name: "Default", desc: "Let Codex pick", tag: "Recommended", efforts: fallback && codexEfforts(fallback.efforts) },
-      ...(codex.models ?? []).map((m) => ({ provider: "codex" as const, id: m.id, name: m.name, desc: m.isDefault ? "Codex's default" : "", efforts: codexEfforts(m.efforts) })),
+      { provider: "codex", id: "", name: "Default", desc: "Let Codex pick", tag: "Recommended", efforts: fallback && agentEfforts(fallback.efforts) },
+      ...(codex.models ?? []).map((m) => ({ provider: "codex" as const, id: m.id, name: m.name, desc: m.isDefault ? "Codex's default" : "", efforts: agentEfforts(m.efforts) })),
     ];
-    return [...CLAUDE_MODELS, ...codexList];
-  }, [codex.models]);
+    // Until Claude Code answers (or if it can't), its aliases stand in: they always work.
+    const claudeList = claude.models?.length ? claudeChoices(claude.models) : CLAUDE_MODELS;
+    return [...claudeList, ...codexList];
+  }, [codex.models, claude.models]);
 
   const q = query.trim().toLowerCase();
   const list = q

@@ -98,6 +98,7 @@ pub enum Effort {
     Low,
     Medium,
     High,
+    Xhigh,
     Max,
 }
 
@@ -107,6 +108,7 @@ impl Effort {
             Effort::Low => "low",
             Effort::Medium => "medium",
             Effort::High => "high",
+            Effort::Xhigh => "xhigh",
             Effort::Max => "max",
         }
     }

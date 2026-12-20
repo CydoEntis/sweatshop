@@ -69,6 +69,9 @@ export const stopJob = (jobId: string) => invoke<boolean>("stop_job", { jobId })
 
 export type CodexModel = { id: string; name: string; isDefault: boolean; efforts: string[] };
 export const codexModels = () => invoke<CodexModel[]>("codex_models");
+/** `older` models are the ones Claude Code itself tucks under "more" in its /model menu. */
+export type ClaudeModel = { id: string; name: string; desc: string; older: boolean; efforts: string[] };
+export const claudeModels = () => invoke<ClaudeModel[]>("claude_models");
 
 export type GitInfo = { isRepo: boolean; branch: string | null; branches: string[] };
 export const gitInfo = (folder: string, machine?: Remote) => invoke<GitInfo>("git_info", { folder, machine });

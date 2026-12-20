@@ -41,6 +41,7 @@ pub fn run() {
             service_client::agent_watch,
             service_client::stop_job,
             codex::codex_models,
+            claude::claude_models,
             codex::codex_skills,
             claude::claude_commands,
             accounts::accounts,

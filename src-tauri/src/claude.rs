@@ -358,6 +358,117 @@ pub async fn claude_commands(
     found?
 }
 
+/// A model the user's Claude Code offers, as its own model menu lists it.
+#[derive(Debug, serde::Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ClaudeModel {
+    /// What `--model` takes: an alias like "opus" or a full name like "claude-opus-4-8".
+    id: String,
+    name: String,
+    desc: String,
+    /// Older models, which Claude Code lists under "more".
+    older: bool,
+    efforts: Vec<String>,
+}
+
+const MODELS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(25);
+
+/// Asks the user's Claude Code which models their login can use. Claude Code answers its
+/// "initialize" control request with the same list its own /model menu shows; no order is sent,
+/// so nothing is spent.
+#[tauri::command]
+pub async fn claude_models() -> Result<Vec<ClaudeModel>, String> {
+    let program =
+        programs::find("claude").ok_or_else(|| programs::not_found("claude", INSTALL_HINT))?;
+    let mut child = programs::command(&program)
+        .args([
+            "-p",
+            "--input-format",
+            "stream-json",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--no-session-persistence",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| format!("couldn't start Claude Code ({}): {e}", program.display()))?;
+    let mut stdin = child.stdin.take().ok_or("claude has no stdin")?;
+    let ask = serde_json::json!({
+        "type": "control_request",
+        "request_id": "sweatshop-models",
+        "request": { "subtype": "initialize" },
+    });
+    stdin
+        .write_all(format!("{ask}\n").as_bytes())
+        .await
+        .map_err(|e| format!("couldn't ask Claude Code for its models: {e}"))?;
+    let mut lines = BufReader::new(child.stdout.take().ok_or("claude has no stdout")?).lines();
+    let found = tokio::time::timeout(MODELS_TIMEOUT, async {
+        while let Some(line) = lines
+            .next_line()
+            .await
+            .map_err(|e| format!("couldn't read Claude Code's output: {e}"))?
+        {
+            let Ok(value) = serde_json::from_str::<Value>(&line) else {
+                continue;
+            };
+            let reply = &value["response"];
+            if value["type"] == "control_response" && reply["request_id"] == "sweatshop-models" {
+                return match reply["subtype"].as_str() {
+                    Some("success") => Ok(models_from_init(&reply["response"])),
+                    _ => Err(format!(
+                        "Claude Code wouldn't list its models: {}",
+                        reply["error"].as_str().unwrap_or("no reason given")
+                    )),
+                };
+            }
+        }
+        Err(
+            "Claude Code ended without listing its models (it may be too old: update it)"
+                .to_owned(),
+        )
+    })
+    .await
+    .map_err(|_| "Claude Code took too long to list its models".to_owned());
+    drop(stdin);
+    let _ = child.kill().await;
+    found?
+}
+
+fn models_from_init(init: &Value) -> Vec<ClaudeModel> {
+    let text = |m: &Value, key: &str| m[key].as_str().unwrap_or_default().trim().to_owned();
+    init["models"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| {
+            let id = m["value"].as_str()?;
+            // "default" is Sweatshop's own Default entry: no --model at all.
+            if id == "default" || validate::model(id).is_err() {
+                return None;
+            }
+            Some(ClaudeModel {
+                id: id.to_owned(),
+                name: Some(text(m, "displayName"))
+                    .filter(|n| !n.is_empty())
+                    .unwrap_or_else(|| id.to_owned()),
+                desc: text(m, "description"),
+                older: m["overflow"].as_bool() == Some(true),
+                efforts: m["supportedEffortLevels"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|e| e.as_str().map(str::to_owned))
+                    .collect(),
+            })
+        })
+        .collect()
+}
+
 fn commands_from_init(init: &Value) -> Vec<String> {
     let names = |key: &str| -> Vec<String> {
         init[key]
@@ -688,6 +799,30 @@ pub fn parse_line(line: &str) -> Vec<WorkEvent> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn models_come_from_the_initialize_answer() {
+        let init = serde_json::json!({ "models": [
+            { "value": "default", "displayName": "Default (recommended)" },
+            { "value": "fable", "displayName": "Fable 5.2", "description": "For your toughest challenges", "supportedEffortLevels": ["low", "xhigh"] },
+            { "value": "claude-opus-4-8", "displayName": "Opus 4.8", "overflow": true },
+            { "value": "--dangerous", "displayName": "Bad" },
+        ]});
+        let models = models_from_init(&init);
+        assert_eq!(models.len(), 2);
+        assert_eq!(
+            models[0],
+            ClaudeModel {
+                id: "fable".into(),
+                name: "Fable 5.2".into(),
+                desc: "For your toughest challenges".into(),
+                older: false,
+                efforts: vec!["low".into(), "xhigh".into()]
+            }
+        );
+        assert!(models[1].older);
+        assert!(models[1].efforts.is_empty());
+    }
 
     #[test]
     fn commands_are_skills_plus_the_builtins_that_work_without_a_terminal() {
