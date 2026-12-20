@@ -76,6 +76,7 @@ export function Sidebar({
   access,
   onAddMachine,
   onSettings,
+  trophies,
   update,
   bots,
   unread,
@@ -101,6 +102,7 @@ export function Sidebar({
   access: Access;
   onAddMachine: () => void;
   onSettings: () => void;
+  trophies: { got: number; total: number; onOpen: () => void };
   /** A newer Sweatshop, waiting to be installed from Settings. */
   update?: { version: string; onOpen: () => void };
   /** Projects and bot chats that finished or need the boss since they last looked. */
@@ -270,7 +272,7 @@ export function Sidebar({
 
         </>
       )}
-      <SideFoot projects={work} machines={machines} filter={shownFilter} onFilter={setFilter} onAddMachine={onAddMachine} onSettings={onSettings} update={update} />
+      <SideFoot projects={work} machines={machines} filter={shownFilter} onFilter={setFilter} onAddMachine={onAddMachine} onSettings={onSettings} update={update} trophies={trophies} />
 
       {hovered && hover && <HoverCard project={hovered} heat={heats[hovered.id] ?? 0} now={now} access={access} top={hover.top} left={hover.left} />}
     </aside>
@@ -520,6 +522,7 @@ function SideFoot({
   onAddMachine,
   onSettings,
   update,
+  trophies,
 }: {
   projects: Project[];
   machines: Machine[];
@@ -528,6 +531,7 @@ function SideFoot({
   onAddMachine: () => void;
   onSettings: () => void;
   update?: { version: string; onOpen: () => void };
+  trophies: { got: number; total: number; onOpen: () => void };
 }) {
   const [open, setOpen] = useState(true);
   const checks = useMachineChecks(open ? machines : []);
@@ -579,6 +583,10 @@ function SideFoot({
           <Stroke d={ICON.gear} size={15} />
           Settings
         </button>
+        <button type="button" className="side-trophies" title="Achievements" aria-label={`Achievements: ${trophies.got} of ${trophies.total}`} onClick={trophies.onOpen}>
+          🏆 <span className="mono">{trophies.got}</span>
+          <span className="dim2 mono">/ {trophies.total}</span>
+        </button>
         {update && (
           <button type="button" className="side-update" title={`Sweatshop ${update.version} is out. Install it from Settings.`} onClick={update.onOpen}>
             Update to {update.version}
@@ -589,7 +597,6 @@ function SideFoot({
   );
 }
 
-/** The way into the Break Room: a few faces from the bench and a count. */
 /** Bots busy right now: in their own chat, as a team's PM, or on a task for one. */
 function busyBots(projects: Project[], roster: Bot[]): Set<string> {
   const busy = new Set<string>();

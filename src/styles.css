@@ -4859,71 +4859,160 @@ button.trow:hover {
   flex: none;
 }
 
-/* ——— Achievements ——— */
-.trophy-head {
-  align-items: center;
-  margin: 4px 0 2px;
+/* ——— Achievements: a gold hero, then medal cards by group. No borders: depth by colour. ——— */
+.modal:has(> .ach) {
+  padding: 0;
+  overflow: hidden;
+  background: #15110e;
+  border: 0;
 }
-.trophy-count {
-  font-size: 28px;
+.ach {
+  display: flex;
+  flex-direction: column;
+  height: min(860px, calc(100vh - 40px));
+  min-height: 0;
+}
+.ach-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+  padding: 26px 28px 34px;
+  background: linear-gradient(180deg, #2e2110, #1a140e);
+}
+.ach-kicker {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #f5c542;
+}
+.ach-count {
+  font-size: 44px;
   line-height: 1;
+  color: var(--ink);
+}
+.ach-tier {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 78px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #0f0c0a99;
+}
+.ach-next {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 300px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #0f0c0acc;
+}
+.ach-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+.ach-bar {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  bottom: 14px;
+  height: 8px;
+  border-radius: 999px;
+  background: #0f0c0a;
+  overflow: hidden;
+}
+.ach-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #d08a4e, #c9d1d9 45%, #f2c94c 80%, #ff2a1f);
+}
+.ach-body {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 20px 28px 28px;
+  overflow: auto;
+  min-height: 0;
+}
+.ach-chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #221c17;
+  font-size: 12px;
+  font-weight: 700;
+}
+.ach-group {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+}
+.ach-group .disp {
+  font-size: 22px;
+  color: var(--ink);
 }
 .trophy-bar {
   display: block;
   height: 5px;
-  border-radius: 3px;
-  background: var(--line);
+  border-radius: 999px;
+  background: #2a231d;
   overflow: hidden;
-  max-width: 220px;
-}
-.trophy-bar.wide {
-  flex: 1;
-  max-width: none;
 }
 .trophy-bar > span {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, #ff9f1c, #ff2a1f);
+  border-radius: 999px;
+  background: #b3a899;
+}
+.ach-next .trophy-bar > span {
+  background: #f5c542;
 }
 .trophy-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
 }
 .trophy {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: #14110e;
-  border: 1px solid var(--line);
-}
-.trophy:not(.got) {
-  opacity: 0.72;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 14px;
+  background: #1c1814;
 }
 .trophy.got {
-  background: color-mix(in srgb, var(--tier) 7%, #14110e);
-  border-color: color-mix(in srgb, var(--tier) 35%, var(--line));
+  background: linear-gradient(160deg, color-mix(in srgb, var(--tier) 14%, #1c1814), #1c1814 70%);
 }
 .trophy-name {
   font-weight: 800;
-  font-size: 13px;
+  font-size: 15px;
+  line-height: 1.2;
   color: var(--ink);
 }
-.trophy-side {
-  align-items: flex-end;
-  gap: 3px;
-  flex: none;
+.trophy:not(.got) .trophy-name {
+  color: var(--ink2);
 }
 .trophy-tier {
-  font: italic 800 10.5px/1 "Inter Variable", Inter, system-ui, sans-serif;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--faint);
+  color: var(--tier);
+}
+.trophy:not(.got) .trophy-tier {
+  color: var(--dim2);
+}
+.trophy-desc {
+  line-height: 1.45;
+}
+.trophy-when {
+  color: #6fd6a8;
 }
 .unlocked {
   display: flex;
@@ -5474,4 +5563,25 @@ button.trow:hover {
 .spot-name {
   font-size: 22px;
   color: var(--ink);
+}
+.ach-group .small {
+  font-weight: 500;
+}
+.ach-next {
+  margin-right: 28px;
+}
+.side-trophies {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #f5c542;
+  flex: none;
+}
+.side-trophies:hover {
+  background: #17130f;
 }

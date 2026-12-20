@@ -1665,6 +1665,7 @@ export default function App() {
       <div className="body">
           <Sidebar
             update={updates.offer && { version: updates.offer.version, onOpen: () => openSettings("updates") }}
+            trophies={{ got: Object.keys(progress.unlocked).length, total: ACHIEVEMENTS.length, onOpen: openTrophies }}
             projects={floor.projects}
             selectedId={floor.selectedId}
             heats={heats}
