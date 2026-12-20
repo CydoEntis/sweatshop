@@ -17,6 +17,9 @@ const REPOS_FILE: &str = "repos.json";
 const FLOOR_FILE: &str = "floor.json";
 /// Sweatshop's own notes on a job, beside its job.json; Maiker Factory ignores the file.
 pub const RUNS_FILE: &str = "sweatshop.json";
+/// The budget counts what the floor spent over the last day, not since midnight: the service
+/// doesn't know the user's time zone.
+const DAY_S: u64 = 24 * 60 * 60;
 
 /// A repo with a factory, and the agent that works its stations.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -43,6 +46,9 @@ pub struct Floor {
     pub waiting_until: Option<u64>,
     #[serde(default)]
     pub waiting_why: Option<String>,
+    /// Tokens the floor may spend in a day; it holds every job once they're spent.
+    #[serde(default)]
+    pub budget: Option<u64>,
 }
 
 impl Floor {
@@ -59,6 +65,9 @@ pub struct Run {
     pub run_id: String,
     pub provider: Provider,
     pub started: u64,
+    /// Filled in when the run ends.
+    #[serde(default)]
+    pub tokens: u64,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -69,6 +78,12 @@ pub struct JobNotes {
     pub stalled: Option<String>,
     #[serde(default)]
     pub runs: Vec<Run>,
+    /// When the job shipped or was closed.
+    #[serde(default)]
+    pub finished: Option<u64>,
+    /// Rounds the user has already seen: sending a job back gives it a fresh round cap.
+    #[serde(default)]
+    pub rounds_seen: u32,
 }
 
 pub fn now() -> u64 {
@@ -139,6 +154,18 @@ pub fn change_notes(job_dir: &Path, change: impl FnOnce(&mut JobNotes)) -> Resul
     let mut notes = notes(job_dir);
     change(&mut notes);
     write(&job_dir.join(RUNS_FILE), &notes)
+}
+
+/// Tokens spent by every job on the floor in the last day.
+pub fn spent_today(data: &Path) -> Result<u64, String> {
+    let since = now().saturating_sub(DAY_S);
+    Ok(repos(data)?
+        .iter()
+        .flat_map(|r| job_dirs(&crate::factory::git::jobs_dir(Path::new(&r.path))))
+        .flat_map(|dir| notes(&dir).runs)
+        .filter(|run| run.started >= since)
+        .map(|run| run.tokens)
+        .sum())
 }
 
 /// A job folder the window named, if it belongs to a repo on the factory floor.

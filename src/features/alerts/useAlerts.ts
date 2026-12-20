@@ -27,11 +27,15 @@ type Deps = {
   floor: FloorApi;
   settingsRef: RefObject<Settings>;
   botsRef: RefObject<Bot[]>;
-  showToast: (text: string) => void;
+  /** Opens what a factory card is about: the floor, on that job. */
+  openFactoryJob: (jobDir: string) => void;
 };
 
+/** Factory cards are about a job folder, not a project. */
+const FACTORY = "factory:";
+
 /** Cards, sounds and desktop notifications for orders that end out of sight, and what's unread. */
-export function useAlerts({ floor, settingsRef, botsRef, showToast }: Deps) {
+export function useAlerts({ floor, settingsRef, botsRef, openFactoryJob }: Deps) {
   const { floorRef, latest, select } = floor;
   const { selectedId } = floor.floor;
   const [alerts, setAlerts] = useState<Alert[]>([]);
@@ -54,10 +58,26 @@ export function useAlerts({ floor, settingsRef, botsRef, showToast }: Deps) {
   const openAlert = useCallback(
     (alert: Alert) => {
       dismissAlert(alert.id);
-      if (latest(alert.projectId)) select(alert.projectId);
+      if (alert.projectId.startsWith(FACTORY)) openFactoryJob(alert.projectId.slice(FACTORY.length));
+      else if (latest(alert.projectId)) select(alert.projectId);
     },
-    [dismissAlert, latest, select],
+    [dismissAlert, latest, openFactoryJob, select],
   );
+
+  /** A card, sound and desktop notification, as the boss set them up for this kind. */
+  const deliver = useCallback(
+    (alert: Alert) => {
+      const how = settingsRef.current.notify;
+      if (!how.kinds[toastKind(alert.kind)]) return;
+      if (how.sound) play("ding");
+      if (how.inApp) pushAlert(alert);
+      if (how.desktop && !windowFocused.current) void notifyDesktop(alert.title, alert.body).catch((e: unknown) => reportError("Couldn't show a desktop notification", e));
+    },
+    [pushAlert, settingsRef],
+  );
+
+  /** A factory job needs the boss. */
+  const notifyFactory = useCallback((jobDir: string, title: string, body: string) => deliver({ id: newId("al"), projectId: FACTORY + jobDir, kind: "needs", title, body }), [deliver]);
 
   /** A sample card of one kind, from Settings → Notifications. */
   const previewAlert = useCallback((kind: SampleKind) => pushAlert(sampleAlert(kind, botsRef.current.find((b) => b.status !== "fired"))), [botsRef, pushAlert]);
@@ -102,15 +122,11 @@ export function useAlerts({ floor, settingsRef, botsRef, showToast }: Deps) {
       const looking = floorRef.current.selectedId === projectId && document.visibilityState === "visible";
       if (!alert || looking) return;
       setUnread((all) => ({ ...all, [projectId]: alert.kind }));
-      const how = settingsRef.current.notify;
-      if (!how.kinds[toastKind(alert.kind)]) return;
       if (p.bot) alert.look = botsRef.current.find((b) => b.id === p.bot)?.look;
-      if (how.sound) play("ding");
-      if (how.inApp) pushAlert(alert);
-      if (how.desktop && !windowFocused.current) void notifyDesktop(alert.title, alert.body).catch((e: unknown) => reportError("Couldn't show a desktop notification", e));
+      deliver(alert);
     },
-    [botsRef, floorRef, latest, pushAlert, settingsRef, showToast],
+    [botsRef, deliver, floorRef, latest],
   );
 
-  return { alerts, unread, dismissAlert, openAlert, previewAlert, notifyEnd };
+  return { alerts, unread, dismissAlert, openAlert, previewAlert, notifyEnd, notifyFactory };
 }

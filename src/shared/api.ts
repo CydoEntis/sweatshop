@@ -136,6 +136,95 @@ export const downloadFile = (top: string, path: string, to: string, machine?: Re
 export const imagePreview = (path: string) => invoke<string>("image_preview", { path });
 
 /** Writes a line in the window's log, which the boss can copy from Settings → Updates. */
+/* ——— The factory: tickets in, pull requests out. The background service works the jobs; the
+   window reads their files and tells the service what the user decided. ——— */
+
+export type FactoryStage = "intake" | "spec" | "build" | "review" | "approve" | "needs-human" | "done";
+export type Mark = "running" | "pass" | "fail" | "escalate";
+export type FactoryJob = {
+  id: string;
+  slug: string;
+  title: string;
+  ticket: { source: string; key: string; url: string | null };
+  stage: FactoryStage;
+  risk: "low" | "medium" | "high" | null;
+  flags: string[];
+  pr: number | null;
+  branch: string | null;
+  rounds: Record<string, Mark>[];
+  tokens: number;
+  elapsed_s: number;
+  needs_human: { from: FactoryStage; reason: "spec-approval" | "escalated" | "round-cap"; note: string | null } | null;
+  outcome: "ready" | "merged" | "rejected" | "closed" | null;
+  files: string[];
+};
+export type StationRun = { label: string; runId: string; provider: Provider; started: number; tokens: number };
+export type JobNotes = { stalled: string | null; runs: StationRun[]; finished: number | null; roundsSeen: number };
+export type JobView = {
+  dir: string;
+  job: FactoryJob | null;
+  broken: string | null;
+  notes: JobNotes;
+  reviewers: string[];
+  choices: { to: FactoryStage; label: string }[];
+  needsTicket: boolean;
+};
+export type RepoSettings = { path: string; provider: Provider; model: string | null; effort: Effort | null; allow: string[] };
+export type FactoryConfig = {
+  tracker: string;
+  project: string | null;
+  checks: string[];
+  prepare: string[];
+  base: string | null;
+  concurrency: number;
+  pauseAll: boolean;
+  protectedPaths: string[];
+};
+export type RepoView = { settings: RepoSettings; name: string; config: FactoryConfig | null; web: string | null; problem: string | null; jobs: JobView[] };
+export type FloorView = {
+  floor: { paused: boolean; waitingUntil: number | null; waitingWhy: string | null; budget: number | null };
+  repos: RepoView[];
+  spent: number;
+  active: string[];
+};
+export type FactoryAct =
+  | { do: "handIn"; repo: string; text: string; pasted?: boolean }
+  | { do: "goOn"; job: string; to: FactoryStage; note?: string }
+  | { do: "paste"; job: string; text: string }
+  | { do: "retry"; job: string }
+  | { do: "pause"; paused: boolean }
+  | { do: "budget"; tokens: number | null }
+  | { do: "wake" };
+export type HandedIn = { jobs: ({ job: string } | { error: string })[] };
+export type ParsedTicket = { text: string; source: string | null; key: string | null; problem: string | null; onLine: boolean };
+export type FactorySetup = {
+  repo: string;
+  tracker: string;
+  project: string | null;
+  checks: string[];
+  prepare: string[];
+  base: string | null;
+  concurrency: number;
+  pauseAll: boolean;
+  protectedPaths: string[];
+  prFooter: string | null;
+  provider: Provider;
+  model: string | null;
+  effort: Effort | null;
+  allow: string[];
+};
+export type Suggested = { checks: string[]; prepare: string[]; base: string | null };
+
+export const factoryFloor = () => invoke<FloorView>("factory_floor");
+export const factoryFile = (job: string, name: string) => invoke<string>("factory_file", { job, name });
+export const factoryAct = <T = { ok: true }>(act: FactoryAct) => invoke<T>("factory_act", { act });
+export const factoryParse = (repo: string, text: string) => invoke<ParsedTicket[]>("factory_parse", { repo, text });
+export const factorySetup = (setup: FactorySetup) => invoke<void>("factory_setup", { setup });
+export const factoryRemove = (repo: string) => invoke<void>("factory_remove", { repo });
+export const factorySuggest = (repo: string) => invoke<Suggested>("factory_suggest", { repo });
+/** Whether the agent can read this tracker's tickets through its own connection to it. */
+export const factoryTrackerCheck = (repo: string, tracker: string) => invoke<boolean>("factory_tracker_check", { repo, tracker });
+
 export const logProblem = (message: string) => invoke<void>("log_problem", { message });
 /** The end of the window's and the service's logs, with tokens hidden. */
 export const readLogs = () => invoke<string>("read_logs");

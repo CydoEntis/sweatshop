@@ -144,8 +144,12 @@ between orders gives the new one a recap of the chat.
 
 ## Factory
 
-The factory turns tickets into draft pull requests with nobody typing. It has no screens yet: the
-engine runs in the background service, and the floor comes with the design.
+The factory turns tickets into draft pull requests with nobody typing. The engine runs in the
+background service, so it keeps working with the window closed; the sidebar's Factory tab shows the
+floor: one lane per station, a card per job, and what's waiting on you. Hand in tickets with
+**Tickets**, open a card for its plan, reports and each station's run, and approve or send back
+from there. A daily token budget (the last 24 hours, for the whole floor) holds every job once it's
+spent.
 
 **The line.** Each ticket becomes a job that moves down fixed stations: intake (accept, reject or
 ask; rate the risk; flag UI or security), plan, build, checks (the repo's own commands), review
@@ -262,9 +266,8 @@ PC" on the first install; **More info → Run anyway** gets past it. Updates ins
 
 ## Icons
 
-The angry factory in `app-icon-art.png` is the one drawing used everywhere. To rebuild the
-icons after changing it, run `python3 scripts/make-icons.py app-icon-art.png` (needs Pillow):
-big sizes show the whole factory on its tile, 44 px and smaller close in on its face.
+The icons, the logo and the favicon are cut from the brand board in `brand/`; its README says how
+to rebuild them.
 
 ## Code layout
 
@@ -273,7 +276,7 @@ components, tests and styles) sits in one folder.
 
 - `src/features/<feature>/`: chat, composer, projects (sidebar, floor state), crew, bots, rage
   (heat, score, fire), achievements, models, settings, onboarding, palette, voice, alerts,
-  updates, problems (error cards and the crash screens).
+  updates, problems (error cards and the crash screens), factory (the ticket floor).
 - `src/shared/`: what several features use: types, the calls into the Rust side (`api.ts`),
   saving, formatting, keys, errors (`problems.ts`, `explain.ts`), and small UI pieces in
   `shared/ui/`.
@@ -284,6 +287,8 @@ components, tests and styles) sits in one folder.
   and the loop the service runs), `projects/` (folders, git, clones, files),
   `remote/` (ssh and jobs on other machines), and one file each for accounts, bots, share,
   updates, voice, the window's log (`problems.rs`) and input checks.
+
+`brand/` holds the brand board, the logo and icon files cut from it, and how the app icons are made.
 
 A feature imports from `shared/` and, when it must, from another feature's module. Shared UI
 never imports a feature. `shared/types.ts` and `shared/storage.ts` are the exception: they

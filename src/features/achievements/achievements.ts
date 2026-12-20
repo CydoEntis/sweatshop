@@ -43,7 +43,9 @@ export type Feat =
   | { type: "project" }
   | { type: "score"; score: number }
   | { type: "tokens"; total: number }
-  | { type: "opened" };
+  | { type: "opened" }
+  /** The factory: a job shipped, the line cleared, or a job shipped with Sweatshop closed. */
+  | { type: "factory"; what: "shipped" | "lineClear" | "nightShift" };
 
 export type Progress = {
   /** Earned achievements and when, by id. */
@@ -115,8 +117,8 @@ export type Achievement = {
   when?: (c: Ctx) => boolean;
 };
 
-export type Group = "Starting out" | "Rage" | "Streaks" | "HR" | "Bots" | "The grind" | "Insane" | "Hidden";
-export const GROUPS: Group[] = ["Starting out", "Rage", "Streaks", "HR", "Bots", "The grind", "Insane", "Hidden"];
+export type Group = "Starting out" | "Rage" | "Streaks" | "HR" | "Bots" | "Factory" | "The grind" | "Insane" | "Hidden";
+export const GROUPS: Group[] = ["Starting out", "Rage", "Streaks", "HR", "Bots", "Factory", "The grind", "Insane", "Hidden"];
 
 type OrderFeat = Extract<Feat, { type: "order" }>;
 type ShiftFeat = Extract<Feat, { type: "shiftDone" }>;
@@ -192,6 +194,11 @@ export const ACHIEVEMENTS: Achievement[] = [
     { id: "bot-fired", name: "Restructuring", desc: "Fire a bot.", tier: "bronze", goal: count("botsFired", 1) },
     { id: "bot-rehired", name: "Second Chance", desc: "Rehire a fired bot.", tier: "silver", when: (c) => c.e.type === "bot" && c.e.what === "rehired" },
     { id: "bot-fired-10", name: "Robot Uprising Pending", desc: "Fire 10 bots.", tier: "gold", goal: count("botsFired", 10) },
+  ]),
+  ...inGroup("Factory", [
+    { id: "first-ship", name: "Off the Line", desc: "The factory ships its first pull request.", tier: "bronze", when: (c) => c.e.type === "factory" && c.e.what === "shipped" },
+    { id: "clear-line", name: "Clear the Line", desc: "Every station empty but Shipped.", tier: "silver", when: (c) => c.e.type === "factory" && c.e.what === "lineClear" },
+    { id: "night-shift", name: "Night Shift", desc: "A job ships while Sweatshop is closed.", tier: "gold", when: (c) => c.e.type === "factory" && c.e.what === "nightShift" },
   ]),
   ...inGroup("The grind", [
     { id: "orders-100", name: "Regular", desc: "Give 100 orders.", tier: "silver", goal: count("orders", 100) },

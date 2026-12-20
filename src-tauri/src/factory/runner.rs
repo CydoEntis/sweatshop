@@ -128,8 +128,7 @@ impl<S: Stations, F: Forge> Factory<S, F> {
 
     /// Starts every job that can move, up to each repo's number at once.
     fn pass(self: &Arc<Self>) -> Result<(), String> {
-        let floor = settings::floor(&self.data)?;
-        if floor.paused || floor.waiting() {
+        if self.held()? {
             return Ok(());
         }
         for repo in settings::repos(&self.data)? {
@@ -183,11 +182,12 @@ impl<S: Stations, F: Forge> Factory<S, F> {
         job_dir: &Path,
     ) -> Result<(), String> {
         loop {
-            if settings::floor(&self.data)?.paused {
+            if self.held()? {
                 return Ok(());
             }
             let root = PathBuf::from(&repo.path);
-            let cfg = config::load(&root)?;
+            let mut cfg = config::load(&root)?;
+            cfg.round_cap += settings::notes(job_dir).rounds_seen;
             let pipeline = pipeline::load(&root)?;
             let line = Line {
                 repo: &root,
@@ -205,7 +205,8 @@ impl<S: Stations, F: Forge> Factory<S, F> {
                 Action::Finish => {
                     drop(git::finish(&root, limits(&cfg), job_dir, &self.forge).await?)
                 }
-                Action::Ask(_) | Action::Finished(_) => return Ok(()),
+                Action::Ask(_) => return Ok(()),
+                Action::Finished(_) => return mark_finished(job_dir),
             }
         }
     }
@@ -231,9 +232,15 @@ impl<S: Stations, F: Forge> Factory<S, F> {
                         run_id: run_id.clone(),
                         provider: repo.provider,
                         started: settings::now(),
+                        tokens: 0,
                     });
                 });
                 let ran = me.stations.run(&task, &run_id, &repo).await;
+                let _ = settings::change_notes(&job_dir, |n| {
+                    if let Some(run) = n.runs.iter_mut().find(|r| r.run_id == run_id) {
+                        run.tokens = ran.tokens;
+                    }
+                });
                 (task, ran)
             });
         }
@@ -366,6 +373,26 @@ impl<S: Stations, F: Forge> Factory<S, F> {
         Ok(())
     }
 
+    /// Paused by the user, waiting out a usage limit, or the day's budget spent.
+    fn held(&self) -> Result<bool, String> {
+        let floor = settings::floor(&self.data)?;
+        if floor.paused || floor.waiting() {
+            return Ok(true);
+        }
+        Ok(match floor.budget {
+            Some(budget) => settings::spent_today(&self.data)? >= budget,
+            None => false,
+        })
+    }
+
+    pub fn set_budget(&self, budget: Option<u64>) -> Result<(), String> {
+        let mut floor = settings::floor(&self.data)?;
+        floor.budget = budget;
+        settings::save_floor(&self.data, &floor)?;
+        self.wake();
+        Ok(())
+    }
+
     pub fn set_paused(&self, paused: bool) -> Result<(), String> {
         let mut floor = settings::floor(&self.data)?;
         floor.paused = paused;
@@ -406,6 +433,23 @@ impl<S: Stations, F: Forge> Factory<S, F> {
         out
     }
 
+    /// Jobs that will move once the floor can: the service stays up for them, so work goes on
+    /// with the window closed. A floor the user paused keeps nothing up.
+    pub fn has_work(&self) -> bool {
+        if settings::floor(&self.data).is_ok_and(|f| f.paused) {
+            return false;
+        }
+        settings::repos(&self.data)
+            .unwrap_or_default()
+            .iter()
+            .flat_map(|r| settings::job_dirs(&git::jobs_dir(Path::new(&r.path))))
+            .any(|dir| {
+                settings::notes(&dir).stalled.is_none()
+                    && job::load(&dir)
+                        .is_ok_and(|j| !matches!(j.stage, Stage::Done | Stage::NeedsHuman))
+            })
+    }
+
     pub fn active(&self) -> Vec<PathBuf> {
         lock(&self.active).iter().cloned().collect()
     }
@@ -423,9 +467,26 @@ fn limits(cfg: &Config) -> Limits {
     }
 }
 
+fn mark_finished(job_dir: &Path) -> Result<(), String> {
+    settings::change_notes(job_dir, |n| {
+        n.finished.get_or_insert_with(settings::now);
+    })
+}
+
 /// Takes the job on as the user said, keeping what they said for the agents.
 fn go_on(job_dir: &Path, to: Stage, note: Option<String>) -> Result<(), String> {
+    let seen = job::load(job_dir)?
+        .rounds
+        .iter()
+        .filter(|r| !r.is_empty())
+        .count();
     state::resume(job_dir, to)?;
+    if to == Stage::Done {
+        mark_finished(job_dir)?;
+    }
+    settings::change_notes(job_dir, |n| {
+        n.rounds_seen = u32::try_from(seen).unwrap_or(u32::MAX)
+    })?;
     if let Some(note) = note.filter(|n| !n.trim().is_empty()) {
         use std::io::Write;
         let mut file = std::fs::OpenOptions::new()
@@ -666,6 +727,24 @@ mod tests {
                 )
                 .is_err()
         );
+    }
+
+    #[tokio::test]
+    async fn the_days_budget_holds_the_line() {
+        let (floor, settings, repo) = floor_for("line-budget", 0).await;
+        floor.set_budget(Some(5)).unwrap();
+        let job_dir = floor.hand_in(&repo, "T-1", false).await[0].clone().unwrap();
+        floor.work_job(&settings, &job_dir).await.unwrap();
+        // Intake spent 10 tokens, past the budget: the job holds its place after it.
+        assert!(job_dir.join(job::INTAKE).is_file());
+        assert_eq!(settings::notes(&job_dir).runs.len(), 1);
+        assert_eq!(settings::notes(&job_dir).runs[0].tokens, 10);
+        assert!(floor.has_work());
+        floor.set_budget(None).unwrap();
+        floor.work_job(&settings, &job_dir).await.unwrap();
+        assert_eq!(job::load(&job_dir).unwrap().stage, Stage::Done);
+        assert!(settings::notes(&job_dir).finished.is_some());
+        assert!(!floor.has_work());
     }
 
     #[tokio::test]

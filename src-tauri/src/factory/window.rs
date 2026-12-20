@@ -1,23 +1,26 @@
 //! The window's side of the factory: reading the floor, setting a repo up and suggesting its
 //! settings. Changes to jobs go through the service, which works them (`factory_act`).
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::agents::claude;
 use crate::agents::events::Effort;
-use crate::factory::config;
+use crate::factory::config::{self, Config};
 use crate::factory::driver;
 use crate::factory::git;
 use crate::factory::job::{self, Job, Stage};
 use crate::factory::pipeline;
 use crate::factory::settings::{self, Floor, JobNotes, RepoSettings};
-use crate::factory::tickets::tracker_read_tools;
+use crate::factory::tickets::{self, tracker_read_tools};
 use crate::projects::place::data_folder;
 use crate::service::Provider;
+use crate::service::client::{Service, factory_active};
 use crate::validate;
 
 const MAX_COMMAND: usize = 400;
@@ -45,12 +48,43 @@ pub struct JobView {
     needs_ticket: bool,
 }
 
+/// The repo's factory settings, for the setup screen to edit.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfigView {
+    tracker: String,
+    project: Option<String>,
+    checks: Vec<String>,
+    prepare: Vec<String>,
+    base: Option<String>,
+    concurrency: usize,
+    pause_all: bool,
+    protected_paths: Vec<String>,
+}
+
+impl From<Config> for ConfigView {
+    fn from(c: Config) -> Self {
+        ConfigView {
+            tracker: c.tracker,
+            project: c.project,
+            checks: c.checks,
+            prepare: c.prepare,
+            base: c.base,
+            concurrency: c.concurrency,
+            pause_all: c.pause_all,
+            protected_paths: c.protected_paths,
+        }
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RepoView {
     settings: RepoSettings,
     name: String,
-    tracker: Option<String>,
+    config: Option<ConfigView>,
+    /// The repo's GitHub page, for pull request links.
+    web: Option<String>,
     /// Why the factory can't work this repo, until it's fixed.
     problem: Option<String>,
     jobs: Vec<JobView>,
@@ -61,6 +95,10 @@ pub struct RepoView {
 pub struct FloorView {
     floor: Floor,
     repos: Vec<RepoView>,
+    /// Tokens spent over the last day, against the floor's budget.
+    spent: u64,
+    /// Job folders being worked right now.
+    active: Vec<PathBuf>,
 }
 
 fn job_view(dir: PathBuf, pipeline: Option<&pipeline::Pipeline>) -> JobView {
@@ -97,7 +135,39 @@ fn job_view(dir: PathBuf, pipeline: Option<&pipeline::Pipeline>) -> JobView {
     }
 }
 
-fn repo_view(repo: RepoSettings) -> RepoView {
+/// A GitHub remote's web page: `https://github.com/owner/repo`.
+fn github_page(remote: &str) -> Option<String> {
+    let rest = remote
+        .trim()
+        .strip_prefix("https://github.com/")
+        .or_else(|| remote.trim().strip_prefix("git@github.com:"))
+        .or_else(|| remote.trim().strip_prefix("ssh://git@github.com/"))?;
+    let path = rest.trim_end_matches('/').trim_end_matches(".git");
+    let mut parts = path.split('/');
+    let (owner, name) = (parts.next()?, parts.next()?);
+    let ok = |s: &str| {
+        !s.is_empty()
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+    };
+    (ok(owner) && ok(name) && parts.next().is_none())
+        .then(|| format!("https://github.com/{owner}/{name}"))
+}
+
+/// The floor is read every couple of seconds; the remote seldom changes, so it's asked once.
+async fn web_page(repo: &Path) -> Option<String> {
+    static PAGES: OnceLock<Mutex<HashMap<PathBuf, Option<String>>>> = OnceLock::new();
+    let pages = PAGES.get_or_init(Default::default);
+    if let Some(page) = pages.lock().ok()?.get(repo) {
+        return page.clone();
+    }
+    let remote = crate::factory::shell::git(repo, &["remote", "get-url", "origin"]).await;
+    let page = remote.ok().and_then(|r| github_page(&r));
+    pages.lock().ok()?.insert(repo.to_path_buf(), page.clone());
+    page
+}
+
+async fn repo_view(repo: RepoSettings) -> RepoView {
     let root = PathBuf::from(&repo.path);
     let cfg = config::load(&root);
     let pipe = pipeline::load(&root);
@@ -110,7 +180,8 @@ fn repo_view(repo: RepoSettings) -> RepoView {
         name: root
             .file_name()
             .map_or_else(|| repo.path.clone(), |n| n.to_string_lossy().into_owned()),
-        tracker: cfg.ok().map(|c| c.tracker),
+        config: cfg.ok().map(ConfigView::from),
+        web: web_page(&root).await,
         problem,
         jobs,
         settings: repo,
@@ -119,13 +190,70 @@ fn repo_view(repo: RepoSettings) -> RepoView {
 
 /// Every factory repo and its jobs, as the files on disk say.
 #[tauri::command]
-pub async fn factory_floor(app: tauri::AppHandle) -> Result<FloorView, String> {
+pub async fn factory_floor(
+    app: tauri::AppHandle,
+    service: tauri::State<'_, Service>,
+) -> Result<FloorView, String> {
     let data = data_folder(&app)?;
-    let repos = settings::repos(&data)?.into_iter().map(repo_view).collect();
+    let mut repos = Vec::new();
+    for repo in settings::repos(&data)? {
+        repos.push(repo_view(repo).await);
+    }
     Ok(FloorView {
         floor: settings::floor(&data)?,
+        spent: settings::spent_today(&data)?,
+        active: factory_active(&service).await,
         repos,
     })
+}
+
+/// One ticket from the hand-in box, as the factory will take it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Parsed {
+    text: String,
+    source: Option<String>,
+    key: Option<String>,
+    /// Why it can't be handed in.
+    problem: Option<String>,
+    /// Already on the line: a job for it hasn't finished.
+    on_line: bool,
+}
+
+/// What the hand-in box holds, ticket by ticket, before anything is handed in.
+#[tauri::command]
+pub async fn factory_parse(repo: String, text: String) -> Result<Vec<Parsed>, String> {
+    let root = Path::new(&repo);
+    let cfg = config::load(root)?;
+    let open: Vec<(String, String)> = settings::job_dirs(&git::jobs_dir(root))
+        .iter()
+        .filter_map(|d| job::load(d).ok())
+        .filter(|j| j.stage != Stage::Done)
+        .map(|j| (j.ticket.source, j.ticket.key))
+        .collect();
+    Ok(tickets::split(&text)
+        .into_iter()
+        .map(|one| match tickets::parse(one, &cfg) {
+            Ok(r) => {
+                let source = r.source.name().to_owned();
+                let on_line = open.contains(&(source.clone(), r.key.clone()));
+                Parsed {
+                    text: one.into(),
+                    source: Some(source),
+                    key: Some(r.key),
+                    problem: None,
+                    on_line,
+                }
+            }
+            Err(e) => Parsed {
+                text: one.into(),
+                source: None,
+                key: None,
+                problem: Some(e),
+                on_line: false,
+            },
+        })
+        .collect())
 }
 
 /// One of a job's step files, for reading on the floor.
@@ -294,6 +422,25 @@ pub async fn factory_tracker_check(repo: String, tracker: String) -> Result<bool
 mod tests {
     use super::*;
     use crate::factory::state::tests::{temp, write};
+
+    #[test]
+    fn github_remotes_give_their_page() {
+        let page = Some("https://github.com/CydoEntis/sweatshop".to_owned());
+        assert_eq!(
+            github_page("https://github.com/CydoEntis/sweatshop.git"),
+            page
+        );
+        assert_eq!(
+            github_page("git@github.com:CydoEntis/sweatshop.git\n"),
+            page
+        );
+        assert_eq!(
+            github_page("ssh://git@github.com/CydoEntis/sweatshop"),
+            page
+        );
+        assert_eq!(github_page("https://gitlab.com/a/b.git"), None);
+        assert_eq!(github_page("https://github.com/a/b/c"), None);
+    }
 
     #[test]
     fn commands_are_suggested_from_the_repo() {

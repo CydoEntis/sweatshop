@@ -157,6 +157,10 @@ pub enum FactoryAct {
     Pause {
         paused: bool,
     },
+    /// Tokens the floor may spend in a day, or none for no limit.
+    Budget {
+        tokens: Option<u64>,
+    },
     /// Look for work now, after the window changed a repo's settings.
     Wake,
     /// The jobs being worked right now.
@@ -230,7 +234,7 @@ impl Shared {
             || self
                 .floor
                 .get()
-                .is_some_and(|f| f.busy.load(Ordering::SeqCst) > 0)
+                .is_some_and(|f| f.busy.load(Ordering::SeqCst) > 0 || f.has_work())
     }
 
     fn idle_for(&self) -> Duration {
@@ -650,6 +654,7 @@ async fn factory_act(dir: &Path, floor: &FloorFactory, act: FactoryAct) -> Resul
         FactoryAct::Paste { job, text } => decide(&job, Decision::Paste(text))?,
         FactoryAct::Retry { job } => decide(&job, Decision::Retry)?,
         FactoryAct::Pause { paused } => floor.set_paused(paused)?,
+        FactoryAct::Budget { tokens } => floor.set_budget(tokens)?,
         FactoryAct::Wake => floor.wake(),
         FactoryAct::Active => return Ok(json!({ "active": floor.active() })),
     }

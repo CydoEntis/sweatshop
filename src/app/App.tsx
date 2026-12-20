@@ -19,6 +19,10 @@ import { findHelper, projectTokens } from "../features/crew/crew";
 import { CrewDialog } from "../features/crew/CrewDialog";
 import { HelperSession } from "../features/crew/HelperSession";
 import { useCrewActions, type FireOptions } from "../features/crew/useCrewActions";
+import { FactoryFloor } from "../features/factory/FactoryFloor";
+import { FactoryTab } from "../features/factory/FactoryTab";
+import { tally, allJobs } from "../features/factory/line";
+import { useFactory } from "../features/factory/useFactory";
 import { hints } from "../features/onboarding/hints";
 import { Welcome, type Setup } from "../features/onboarding/Welcome";
 import { CommandPalette } from "../features/palette/CommandPalette";
@@ -133,7 +137,33 @@ export default function App() {
     setFloorOpen(false);
   }, []);
   const { bots, botsRef, findBot, addBot, recordJob, chatWithBot, saveBot, setBotStatus, forgetBot } = useBots({ floor: floorApi, feat, shoutWord: fx.shoutWord, sfx, showToast, onChatOpened });
-  const { alerts, unread, dismissAlert, openAlert, previewAlert, notifyEnd } = useAlerts({ floor: floorApi, settingsRef, botsRef, showToast });
+  /** The factory floor fills the main pane instead of a chat; picking a chat puts it away. */
+  const [factoryOpen, setFactoryOpen] = useState(false);
+  const [factoryRepo, setFactoryRepo] = useState("");
+  const [factoryJob, setFactoryJob] = useState<string>();
+  const [factorySetup, setFactorySetup] = useState<{ repo?: string }>();
+  const openFactory = useCallback(
+    (repo?: string) => {
+      if (repo !== undefined) setFactoryRepo(repo);
+      setFactoryOpen(true);
+      setModal(undefined);
+      select(undefined);
+    },
+    [select],
+  );
+  const openFactoryJob = useCallback(
+    (dir: string) => {
+      openFactory();
+      setFactoryJob(dir);
+    },
+    [openFactory],
+  );
+  useEffect(() => {
+    if (floor.selectedId) setFactoryOpen(false);
+  }, [floor.selectedId]);
+  const { alerts, unread, dismissAlert, openAlert, previewAlert, notifyEnd, notifyFactory } = useAlerts({ floor: floorApi, settingsRef, botsRef, openFactoryJob });
+  const factory = useFactory({ looking: factoryOpen, award: score.award, feat, notifyFactory, showToast });
+  const factoryTally = tally(allJobs(factory.view), factory.view?.active ?? []);
   useCopyOnSelect(settings.copyOnSelect, showToast);
 
   const onReplyEnd = useCallback(
@@ -346,6 +376,24 @@ export default function App() {
           onAddMachine={() => openSettings("machines")}
           onSettings={() => openSettings("general")}
           unread={unread}
+          factory={{
+            list: (
+              <FactoryTab
+                view={factory.view}
+                showing={factoryOpen}
+                repo={factoryRepo}
+                onOpen={openFactory}
+                onSetup={() => {
+                  openFactory();
+                  setFactorySetup({});
+                }}
+              />
+            ),
+            waiting: factoryTally.waiting,
+            running: factoryTally.running,
+            showing: factoryOpen,
+            onTab: () => openFactory(),
+          }}
           bots={{
             roster: bots,
             onChat: chatWithBot,
@@ -356,7 +404,27 @@ export default function App() {
         />
         <main className="main" style={{ background: MAIN_BG[glow] }} onContextMenu={onMainMenu}>
           {selected && <PaneHead project={selected} accent={accent} mood={mood} moodShort={moodShort} tokens={totals.total} wasted={totals.wasted} onTokens={() => setModal("tokens")} />}
-          {selected ? (
+          {factoryOpen ? (
+            <CrashGuard where="The factory" fallback={(crash, retry) => <PaneCrash crash={crash} retry={retry} />}>
+              <FactoryFloor
+                view={factory.view}
+                error={factory.error}
+                burst={factory.burst}
+                sentBack={factory.sentBack}
+                now={now}
+                act={factory.act}
+                repo={factoryRepo}
+                onRepo={setFactoryRepo}
+                openJob={factoryJob}
+                onOpenJob={setFactoryJob}
+                setup={factorySetup}
+                onSetup={setFactorySetup}
+                folders={folders.recent}
+                agent={settings.agent}
+                shake={fx.quakeAll}
+              />
+            </CrashGuard>
+          ) : selected ? (
             <CrashGuard key={selected.id} where="A chat" fallback={(crash, retry) => <PaneCrash crash={crash} retry={retry} />}>
             <ProjectPane
               project={selected}

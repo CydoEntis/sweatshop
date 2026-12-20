@@ -3,7 +3,8 @@ import { useEffect, useRef, type ReactNode } from "react";
 export function Modal({ label, width, tone, onClose, children }: { label: string; width: number; tone?: string; onClose: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    box.current?.querySelector<HTMLElement>("button, input, select")?.focus();
+    const first = box.current?.querySelector<HTMLElement>("[data-autofocus]") ?? box.current?.querySelector<HTMLElement>("button, input, select");
+    first?.focus();
   }, []);
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

@@ -30,7 +30,7 @@ pub enum Source {
 }
 
 impl Source {
-    fn name(&self) -> &'static str {
+    pub fn name(&self) -> &'static str {
         match self {
             Source::Github => "github",
             Source::Linear => "linear",

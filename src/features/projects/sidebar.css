@@ -486,6 +486,14 @@
   color: var(--ink);
   background: var(--c-1f1a15, #1f1a15);
 }
+/* The open tab takes the room for its name; the others are just their icon. */
+.side-tabs button.on {
+  flex: 2.4;
+}
+.side-tab-count.needs {
+  background: var(--bad);
+  color: #fff;
+}
 .side-tab-count {
   min-width: 16px;
   padding: 0 4px;

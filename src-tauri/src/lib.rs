@@ -39,6 +39,7 @@ pub fn run() {
             factory::window::factory_remove,
             factory::window::factory_suggest,
             factory::window::factory_tracker_check,
+            factory::window::factory_parse,
             agents::codex::codex_models,
             agents::claude::claude_models,
             agents::codex::codex_skills,

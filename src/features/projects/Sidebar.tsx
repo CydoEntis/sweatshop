@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { showCombo } from "../../shared/keys";
+import { ICON, Stroke } from "../../shared/ui/Icons";
 import type { Machine, Project } from "../../shared/types";
 import type { MenuAt } from "../../shared/ui/ContextMenu";
 import type { AlertKind } from "../alerts/notify";
@@ -14,7 +15,7 @@ import { inFilter, liveFilter, SideFoot, type MachineFilter } from "./SideFoot";
 import { sideGroups, type SideView } from "./sideView";
 import { ViewMenu } from "./ViewMenu";
 
-type Tab = "projects" | "bots";
+type Tab = "projects" | "bots" | "factory";
 type Flags = Record<string, boolean>;
 
 const flip = (id: string) => (flags: Flags) => ({ ...flags, [id]: !flags[id] });
@@ -43,6 +44,7 @@ export function Sidebar({
   update,
   bots,
   unread,
+  factory,
 }: {
   projects: Project[];
   selectedId?: string;
@@ -76,13 +78,18 @@ export function Sidebar({
   unread: Record<string, AlertKind>;
   /** The Bots tab: the roster, each bot's chat, and the doors to the Break Room. */
   bots: BotsProps;
+  /** The Factory tab: its list, its badges, and whether the floor fills the main pane. */
+  factory: { list: ReactNode; waiting: number; running: number; showing: boolean; onTab: () => void };
 }) {
   const selected = projects.find((p) => p.id === selectedId);
   const [tab, setTab] = useState<Tab>(selected?.bot ? "bots" : "projects");
   // Opening a bot's chat from anywhere shows the Bots tab; opening a project shows Projects.
   useEffect(() => {
-    if (selected) setTab(selected.bot ? "bots" : "projects");
-  }, [selected?.id, selected?.bot]); // the whole project changes on every event; only a new selection should switch tabs
+    if (selected && !factory.showing) setTab(selected.bot ? "bots" : "projects");
+  }, [selected?.id, selected?.bot, factory.showing]); // the whole project changes on every event; only a new selection should switch tabs
+  useEffect(() => {
+    if (factory.showing) setTab("factory");
+  }, [factory.showing]);
   const [viewing, setViewing] = useState(false);
   const [filter, setFilter] = useState<MachineFilter>("all");
   const [open, setOpen] = useState<Flags>({});
@@ -98,12 +105,20 @@ export function Sidebar({
   return (
     <aside className="side" aria-label="Sidebar">
       <div className="side-tabs" role="tablist" aria-label="Sidebar">
-        <SideTab on={tab === "projects"} unread={unreadWhere(false)} onClick={() => setTab("projects")}>
-          Projects
-        </SideTab>
-        <SideTab on={tab === "bots"} unread={unreadWhere(true)} busy={busyBots(projects, bots.roster).size} onClick={() => setTab("bots")}>
-          Bots
-        </SideTab>
+        <SideTab on={tab === "projects"} icon={ICON.folder} label="Projects" unread={unreadWhere(false)} onClick={() => setTab("projects")} />
+        <SideTab on={tab === "bots"} icon={ICON.bot} label="Bots" unread={unreadWhere(true)} busy={busyBots(projects, bots.roster).size} onClick={() => setTab("bots")} />
+        <SideTab
+          on={tab === "factory"}
+          icon={ICON.factory}
+          label="Factory"
+          unread={false}
+          needs={factory.waiting}
+          busy={factory.running}
+          onClick={() => {
+            setTab("factory");
+            factory.onTab();
+          }}
+        />
         <Hint id="bots" ready={tab === "bots"} place="below">
           Bots are characters who remember you. Chat with one, put a few on a team, or build your own in the Break Room.
         </Hint>
@@ -111,7 +126,9 @@ export function Sidebar({
           Right-click a project in this list to rename it, fire its foreman or close it.
         </Hint>
       </div>
-      {tab === "bots" ? (
+      {tab === "factory" ? (
+        factory.list
+      ) : tab === "bots" ? (
         <BotsTab projects={projects} selectedId={selectedId} {...bots} unread={unread} onHoverOut={hover.hide} />
       ) : (
         <>
@@ -165,11 +182,13 @@ export function Sidebar({
   );
 }
 
-function SideTab({ on, unread, busy, onClick, children }: { on: boolean; unread: boolean; busy?: number; onClick: () => void; children: ReactNode }) {
+/** A sidebar tab: its icon always, its name only while it's the open one. `needs` is a red count, `busy` a copper one. */
+function SideTab({ on, icon, label, unread, needs, busy, onClick }: { on: boolean; icon: string; label: string; unread: boolean; needs?: number; busy?: number; onClick: () => void }) {
   return (
-    <button type="button" role="tab" aria-selected={on} className={on ? "on" : ""} onClick={onClick}>
-      {children}
-      {busy ? <span className="side-tab-count">{busy}</span> : null}
+    <button type="button" role="tab" aria-selected={on} aria-label={label} title={label} className={on ? "on" : ""} onClick={onClick}>
+      <Stroke d={icon} size={14} width={2} />
+      {on && label}
+      {needs ? <span className="side-tab-count needs">{needs}</span> : busy ? <span className="side-tab-count">{busy}</span> : null}
       {unread && <UnreadDot label="Unread" />}
     </button>
   );

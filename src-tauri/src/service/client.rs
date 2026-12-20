@@ -346,6 +346,20 @@ pub async fn factory_act(service: State<'_, Service>, act: Value) -> Result<Valu
     }
 }
 
+/// The jobs the factory is working right now, if the service is up; nothing runs without it.
+pub async fn factory_active(service: &Service) -> Vec<PathBuf> {
+    let Ok(mut conn) = reach(&service.dir).await else {
+        return Vec::new();
+    };
+    let answer = conn
+        .request(&json!({ "op": "factory", "act": { "do": "active" } }))
+        .await;
+    answer
+        .ok()
+        .and_then(|a| serde_json::from_value(a["active"].clone()).ok())
+        .unwrap_or_default()
+}
+
 /// Asks the service to quit before an update replaces its program; refused while orders run.
 pub async fn quit_for_update(app: &AppHandle) -> Result<(), String> {
     let service = app.state::<Service>();

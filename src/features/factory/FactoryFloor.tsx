@@ -1,0 +1,270 @@
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import type { FactoryAct, FloorView, HandedIn } from "../../shared/api";
+import { compactNumber, folderColor, withCommas } from "../../shared/format";
+import type { Provider } from "../../shared/types";
+import { ICON, Stroke } from "../../shared/ui/Icons";
+import { Select } from "../../shared/ui/Select";
+import { FactorySetup } from "./FactorySetup";
+import { HandIn } from "./HandIn";
+import { JobCard, ShippedRow, type CardActs } from "./JobCard";
+import { JobDrawer } from "./JobDrawer";
+import { allJobs, holdReason, isShipped, LANES, laneOf, shipBonuses, tally, todayStart, type FloorJob, type LaneId } from "./line";
+import type { Burst } from "./useFactory";
+
+const ALL = "";
+/** A lane with nothing in it shrinks to a strip this wide. */
+const EMPTY_LANE = "40px";
+const BURST_MS = 2800;
+/** The budget meter turns copper, then red, as the day's tokens run out. */
+const WARN_AT = 0.7;
+const STOP_AT = 0.9;
+
+export type FloorProps = {
+  view: FloorView | undefined;
+  error: string | undefined;
+  burst: Burst | undefined;
+  sentBack: Record<string, number>;
+  now: number;
+  act: <T = { ok: true }>(a: FactoryAct) => Promise<T | undefined>;
+  repo: string;
+  onRepo: (repo: string) => void;
+  openJob: string | undefined;
+  onOpenJob: (dir: string | undefined) => void;
+  setup: { repo?: string } | undefined;
+  onSetup: (setup: { repo?: string } | undefined) => void;
+  folders: string[];
+  agent: Provider;
+  shake: () => void;
+};
+
+function Budget({ spent, budget }: { spent: number; budget: number | null }) {
+  if (!budget) return <span className="fx-budget tiny dim">{compactNumber(spent)} tokens in the last day · no limit</span>;
+  const share = Math.min(1, spent / budget);
+  const tone = share >= STOP_AT ? "stop" : share >= WARN_AT ? "warn" : "";
+  return (
+    <span className={`fx-budget ${tone}`} title="Tokens spent by the factory in the last 24 hours">
+      <span className="tiny strong">LAST 24H</span>
+      <span className="fx-meter">
+        <i style={{ width: `${share * 100}%` }} />
+      </span>
+      <span className="mono tiny">
+        {compactNumber(spent)} / {compactNumber(budget)}
+      </span>
+    </span>
+  );
+}
+
+function ShipBurst({ burst }: { burst: Burst | undefined }) {
+  const [shown, setShown] = useState<Burst>();
+  useEffect(() => {
+    if (!burst) return;
+    setShown(burst);
+    const timer = setTimeout(() => setShown(undefined), BURST_MS);
+    return () => clearTimeout(timer);
+  }, [burst]);
+  if (!shown) return null;
+  return (
+    <div className="fx-burst" role="status">
+      <span className="tiny strong">PULL REQUEST OPEN</span>
+      <strong className="disp it">Shipped {shown.key}</strong>
+      <span className="fx-burst-pts disp">+{withCommas(shown.points)}</span>
+      <span className="tiny dim">
+        {shown.clean ? "+400 clean one-round inspection" : "Shipped"}
+        {shown.mult > 1 && ` · ×${shown.mult} for ships in a row`}
+      </span>
+    </div>
+  );
+}
+
+function NoFactory({ onSetup }: { onSetup: () => void }) {
+  return (
+    <div className="fx-empty">
+      <span className="fx-empty-icon">
+        <Stroke d={ICON.factory} size={34} width={1.8} />
+      </span>
+      <h2 className="disp it">Tickets in. Pull requests out.</h2>
+      <p className="dim">Hand the factory a ticket. A crew reads it, plans it, builds it, runs your checks, inspects it and opens a draft pull request. It stops for you when a plan is risky or a job keeps failing.</p>
+      <div className="fx-pills">
+        {LANES.filter((l) => l.id !== "needs-human").map((l) => (
+          <span key={l.id}>
+            <b className="mono">{l.n}</b> {l.name}
+          </span>
+        ))}
+      </div>
+      <button type="button" className="btn-hot" onClick={onSetup}>
+        <Stroke d={ICON.plus} size={14} width={2.6} />
+        Set up a factory
+      </button>
+      <span className="tiny faint">Tickets stay where they are. The factory reads them and never changes them.</span>
+    </div>
+  );
+}
+
+function Lane({ id, jobs, children }: { id: LaneId; jobs: FloorJob[]; children: ReactNode }) {
+  const lane = LANES.find((l) => l.id === id)!;
+  const empty = jobs.length === 0;
+  return (
+    <section className={`fx-lane ${id}${empty ? " empty" : ""}`} aria-label={lane.name}>
+      <header title={lane.does}>
+        <span className="mono faint">{lane.n}</span>
+        <span className="fx-lane-name">{lane.name}</span>
+        {!empty && <span className="fx-lane-count">{jobs.length}</span>}
+      </header>
+      {!empty && <div className="fx-lane-body scrolly">{children}</div>}
+    </section>
+  );
+}
+
+/** The factory floor: every job on the line, by station, and the controls for the whole floor. */
+export function FactoryFloor(p: FloorProps) {
+  const { view, now, act } = p;
+  const repos = view?.repos ?? [];
+  const jobs = useMemo(() => allJobs(view, p.repo || undefined), [view, p.repo]);
+  const t = tally(jobs, view?.active ?? [], now);
+  const held = view && holdReason(view);
+  const many = !p.repo && repos.length > 1;
+  const since = todayStart(new Date(now));
+  const points = jobs.filter(({ view: v }) => isShipped(v) && (v.notes.finished ?? 0) * 1000 >= since).reduce((s, j) => s + shipBonuses(j.view).reduce((a, b) => a + b.points, 0), 0);
+  const byLane = (id: LaneId) => jobs.filter(({ view: v }) => laneOf(v) === id).sort((a, b) => (id === "done" ? (b.view.notes.finished ?? 0) - (a.view.notes.finished ?? 0) : 0));
+  const columns = LANES.map((l) => (byLane(l.id).length ? (l.id === "done" ? "minmax(150px, 0.8fr)" : l.id === "needs-human" ? "minmax(220px, 1.4fr)" : "minmax(170px, 1fr)") : EMPTY_LANE)).join(" ");
+  const acts: CardActs = { open: p.onOpenJob, act: (a) => void act(a) };
+  const opened = p.openJob ? allJobs(view).find((j) => j.view.dir === p.openJob) : undefined;
+  const handInRepo = p.repo || repos[0]?.settings.path || "";
+  const [handIn, setHandIn] = useState(false);
+  const [handTo, setHandTo] = useState(handInRepo);
+  const openHandIn = () => {
+    setHandTo(handInRepo);
+    setHandIn(true);
+  };
+  const paused = view?.floor.paused ?? false;
+
+  if (!view && !p.error) return <div className="fx-floor fx-loading">Reading the floor…</div>;
+  return (
+    <div className="fx-floor">
+      <header className="fx-head">
+        <div className="row gap12 fx-head-top">
+          <h1 className="disp it">Factory</h1>
+          {repos.length > 0 && (
+            <Select
+              label="Repo"
+              value={p.repo}
+              options={[{ value: ALL, name: "All repos" }, ...repos.map((r) => ({ value: r.settings.path, name: r.name, extra: <i className="fx-dot" style={{ background: folderColor(r.name) }} /> }))]}
+              onChange={p.onRepo}
+            />
+          )}
+          <span className="grow" />
+          {view && repos.length > 0 && <Budget spent={view.spent} budget={view.floor.budget} />}
+          {repos.length > 0 && (
+            <>
+              <button type="button" className="icon-btn" title={paused ? "Resume the floor" : "Pause the floor"} aria-label={paused ? "Resume the floor" : "Pause the floor"} onClick={() => void act({ do: "pause", paused: !paused })}>
+                <Stroke d={paused ? ICON.play : ICON.pause} size={15} width={2.4} />
+              </button>
+              <button type="button" className="icon-btn" title="Factory setup" aria-label="Factory setup" onClick={() => p.onSetup({ repo: p.repo || undefined })}>
+                <Stroke d={ICON.gear} size={15} width={2} />
+              </button>
+              <button type="button" className="btn-cream" onClick={openHandIn}>
+                <Stroke d={ICON.plus} size={13} width={2.6} />
+                Tickets
+              </button>
+            </>
+          )}
+        </div>
+        {repos.length > 0 && (
+          <div className="row gap14 fx-tally">
+            {points > 0 && <span className="fx-pts mono">{withCommas(points)} pts</span>}
+            <span>
+              <b>{t.shippedToday}</b> shipped today
+            </span>
+            <span>
+              <b>{t.running}</b> running
+            </span>
+            {t.waiting > 0 && (
+              <span className="fx-smoulder">
+                <b>{t.waiting}</b> waiting on you
+              </span>
+            )}
+            {t.stalled > 0 && (
+              <span className="bad">
+                <b>{t.stalled}</b> stalled
+              </span>
+            )}
+          </div>
+        )}
+      </header>
+      {p.error && <p className="fx-problem small">{p.error}</p>}
+      {paused && (
+        <div className="fx-paused" role="status">
+          <Stroke d={ICON.pause} size={14} width={2.6} />
+          <span className="grow">
+            <strong>Paused.</strong> Every job holds its place; nothing spends tokens.
+          </span>
+          <button type="button" className="btn-line" onClick={() => void act({ do: "pause", paused: false })}>
+            Resume
+          </button>
+        </div>
+      )}
+      {!paused && held && jobs.some(({ view: v }) => v.job && v.job.stage !== "done" && v.job.stage !== "needs-human") && (
+        <div className="fx-paused" role="status">
+          <span className="grow">
+            <strong>{held}.</strong> Jobs hold their place until it clears.
+          </span>
+        </div>
+      )}
+      {repos.length === 0 && view ? (
+        <NoFactory onSetup={() => p.onSetup({})} />
+      ) : jobs.length === 0 ? (
+        <div className="fx-empty small-empty">
+          <h2 className="disp it">Line clear.</h2>
+          <p className="dim">Nothing on the line. Hand in a ticket and the crew starts on it.</p>
+          <button type="button" className="btn-hot" onClick={openHandIn}>
+            <Stroke d={ICON.plus} size={14} width={2.6} />
+            Hand in tickets
+          </button>
+        </div>
+      ) : (
+        <div className="fx-lanes" style={{ gridTemplateColumns: columns }}>
+          {LANES.map((l) => {
+            const inLane = byLane(l.id);
+            return (
+              <Lane key={l.id} id={l.id} jobs={inLane}>
+                {inLane.map((j) =>
+                  l.id === "done" ? (
+                    <ShippedRow key={j.view.dir} job={j} now={now} acts={acts} />
+                  ) : (
+                    <JobCard key={j.view.dir} job={j} active={view?.active.includes(j.view.dir) ?? false} held={held} many={many} dense={inLane.length > 4} now={now} sentBackAt={p.sentBack[j.view.dir]} acts={acts} />
+                  ),
+                )}
+              </Lane>
+            );
+          })}
+        </div>
+      )}
+      <ShipBurst burst={p.burst} />
+      {opened && <JobDrawer job={opened} act={(a) => void act(a)} onClose={() => p.onOpenJob(undefined)} shake={p.shake} />}
+      {handIn && repos.length > 0 && (
+        <HandIn
+          repos={repos}
+          repo={handTo}
+          onRepo={setHandTo}
+          onHandIn={(text, pasted) => act<HandedIn>({ do: "handIn", repo: handTo, text, pasted })}
+          onClose={() => setHandIn(false)}
+        />
+      )}
+      {p.setup && (
+        <FactorySetup
+          repos={repos}
+          start={p.setup.repo}
+          folders={p.folders}
+          agent={p.agent}
+          budget={view?.floor.budget ?? null}
+          onSaved={(repo, budget) => {
+            p.onSetup(undefined);
+            p.onRepo(repo);
+            void act({ do: "budget", tokens: budget }).then(() => act({ do: "wake" }));
+          }}
+          onClose={() => p.onSetup(undefined)}
+        />
+      )}
+    </div>
+  );
+}

@@ -10,6 +10,7 @@ const GROUP_LINE: Record<Group, string> = {
   Streaks: "Stay mad. Politeness breaks the streak.",
   HR: "Shut-ups, pink slips and firings.",
   Bots: "Build them, chat with them, fire them.",
+  Factory: "Tickets in, pull requests out, while you do something else.",
   "The grind": "Orders, tokens and hours. It adds up.",
   Insane: "Mythic. Months of rage, or one perfect run. Post it if you get one.",
   Hidden: "Nobody tells you how to get these.",
