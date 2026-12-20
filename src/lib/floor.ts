@@ -1,6 +1,6 @@
 import { currentShift } from "./crew";
 import { foremanName, helperName } from "./names";
-import type { Foreman, Helper, Message, Order, Project, Reply, SessionEntry, WorkEvent } from "./types";
+import type { Foreman, Helper, Message, Order, Project, Provider, Reply, SessionEntry, WorkEvent } from "./types";
 
 const MAX_MESSAGES_KEPT = 400;
 /** A helper's session keeps only its latest entries. */
@@ -34,15 +34,15 @@ export const newForeman = (handover?: string, taken: Iterable<string> = []): For
   shouts: 0,
 });
 
-/** A project fresh off the "+" button: nothing picked yet but a Claude Code foreman. */
-export function freshProject(): Project {
+/** A project fresh off the "+" button: nothing picked yet but its foreman's agent. */
+export function freshProject(provider: Provider = "claude"): Project {
   return {
     id: newId("p"),
     name: "new-project",
     folder: "",
     root: "",
     noProject: false,
-    provider: "claude",
+    provider,
     model: "",
     branch: { mode: "stay", branch: "", pull: false, worktree: false },
     branches: [],

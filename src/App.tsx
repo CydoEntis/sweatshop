@@ -38,6 +38,8 @@ import { activeTeam, MAX_ROUNDS, parseAssignments, pmPreamble, reportsPrompt, ta
 import { play, type Sound } from "./lib/sound";
 import { loadBots, loadFloor, loadCloneInto, loadRecent, loadProgress, loadSettings, loadStats, rememberFolder, rememberFolderOn, saveBots, saveCloneInto, saveFloor, saveProgress, saveSettings, saveStats, type Stats } from "./lib/storage";
 import type { AgentSkill, BranchPlan, Machine, Order, Project, Provider, RageLevel, Reply, Settings, ToastKind, WorkEvent } from "./lib/types";
+import { Welcome, type WelcomeNext } from "./components/Welcome";
+import { hints } from "./lib/hints";
 
 /** Streaming updates arrive many times a second; saving waits for a quiet moment. */
 const SAVE_DELAY_MS = 600;
@@ -578,7 +580,8 @@ export default function App() {
 
   // ——— Projects ———
 
-  const newProject = useCallback(() => {
+  /** A new project whose foreman starts as `agent`. */
+  const addProject = useCallback((agent: Provider) => {
     // An untouched draft is already waiting: go to it instead of stacking up empty ones.
     const blank = floorRef.current.projects.find(isBlankDraft);
     if (blank) {
@@ -586,13 +589,14 @@ export default function App() {
       setFloorOpen(false);
       return;
     }
-    const p = freshProject();
+    const p = freshProject(agent);
     dispatch({ type: "add", project: p });
     feat({ type: "project" });
     setFloorOpen(false);
     setJustIn(p.id);
     later("justIn", JUST_IN_MS, () => setJustIn(undefined));
   }, [later]);
+  const newProject = useCallback(() => addProject(settingsRef.current.agent), [addProject]);
 
   const patch = useCallback((projectId: string, change: Partial<Project>) => dispatch({ type: "patch", projectId, patch: change }), []);
 
@@ -756,11 +760,24 @@ export default function App() {
     [closeProject, latest],
   );
 
-  const startChat = useCallback(() => {
-    const p: Project = { ...freshProject(), noProject: true, name: "scratch chat" };
+  const addChat = useCallback((agent: Provider) => {
+    const p: Project = { ...freshProject(agent), noProject: true, name: "scratch chat" };
     dispatch({ type: "add", project: p });
     setFloorOpen(false);
   }, []);
+  const startChat = useCallback(() => addChat(settingsRef.current.agent), [addChat]);
+
+  const finishWelcome = useCallback(
+    (agent: Provider, next: WelcomeNext) => {
+      setSettings((s) => ({ ...s, agent, onboarded: true }));
+      if (next === "project") addProject(agent);
+      else if (next === "chat") addChat(agent);
+    },
+    [addProject, addChat],
+  );
+  useEffect(() => {
+    hints.setPaused(!settings.onboarded);
+  }, [settings.onboarded]);
 
   // ——— Bots ———
 
@@ -1829,6 +1846,7 @@ export default function App() {
             )}
           </main>
         </div>
+      {!settings.onboarded && <Welcome agent={settings.agent} onDone={finishWelcome} />}
       {sessionHelper && openSession && (
         <HelperSession
           helper={sessionHelper.helper}

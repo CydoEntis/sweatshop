@@ -247,6 +247,10 @@ export type Settings = {
   /** Talking orders into the message box. */
   voice: VoiceSettings;
   updateChannel: UpdateChannel;
+  /** The agent a new project's foreman starts as. */
+  agent: Provider;
+  /** The first-run screen has been through. */
+  onboarded: boolean;
 };
 
 /** Where notification cards sit: top or bottom, then left, middle or right. */

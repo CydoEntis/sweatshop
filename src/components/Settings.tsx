@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { accounts as checkAccounts, errorText, machineCheck, sshHosts, type Account, type Accounts, type MachineStatus, type SshHost } from "../lib/api";
+import { accountState, HOW_TO } from "../lib/accounts";
 import { newId } from "../lib/floor";
+import { hints, useHintsOn } from "../lib/hints";
 import { comboOf, isMac, showCombo, usable } from "../lib/keys";
 import { DEFAULT_KEYS } from "../lib/storage";
 import type { Bot } from "../lib/bots";
-import type { EffectsLevel, Keys, Machine, Notify, PermissionMode, Settings, ToastKind, ToastSpot, UpdateChannel } from "../lib/types";
+import type { EffectsLevel, Keys, Machine, Notify, PermissionMode, Provider, Settings, ToastKind, ToastSpot, UpdateChannel } from "../lib/types";
 import { BotPortrait } from "./BotPortrait";
 import type { Updates } from "../lib/useUpdates";
 import { Modal } from "./Dialogs";
@@ -108,7 +110,7 @@ export function SettingsDialog(props: Props) {
             </button>
           </div>
           {tab === "general" && <General {...props} />}
-          {tab === "models" && <AccountsTab />}
+          {tab === "models" && <AccountsTab agent={settings.agent} onAgent={(agent) => props.onChange({ ...settings, agent })} />}
           {tab === "permissions" && <Permissions {...props} />}
           {tab === "bots" && <BotsTab {...props} />}
           {tab === "notifications" && <NotificationsTab {...props} />}
@@ -145,6 +147,7 @@ const Label = ({ children }: { children: React.ReactNode }) => <h4 className="se
 function General({ settings, onChange, onReset, onClose }: Props) {
   const [armed, setArmed] = useState(false);
   const flip = (key: "sound" | "copyOnSelect") => onChange({ ...settings, [key]: !settings[key] });
+  const hintsOn = useHintsOn();
   return (
     <div className="col gap8">
       <Label>Feel</Label>
@@ -160,6 +163,18 @@ function General({ settings, onChange, onReset, onClose }: Props) {
       </Row>
       <Row title="Yelling comes out in CAPITALS" desc="An order you mostly yelled is written in capitals.">
         <Switch on={settings.voice.shoutCaps} disabled={!settings.voice.on} label="Yelling in capitals" onChange={() => onChange({ ...settings, voice: { ...settings.voice, shoutCaps: !settings.voice.shoutCaps } })} />
+      </Row>
+      <Label>Getting started</Label>
+      <Row title="Hints" desc="Short tips beside the thing they're about, each shown once.">
+        <button type="button" className="btn-quiet small-btn" onClick={() => hints.reset()}>
+          Show them again
+        </button>
+        <Switch on={hintsOn} label="Hints" onChange={() => hints.setOn(!hintsOn)} />
+      </Row>
+      <Row title="First-run setup" desc="The welcome screen that checks Claude Code and Codex.">
+        <button type="button" className="btn-quiet small-btn" onClick={() => (onChange({ ...settings, onboarded: false }), onClose())}>
+          Run it again
+        </button>
       </Row>
       <Label>Tone</Label>
       <Row title="The jokes stay in Sweatshop" desc="Rage, slang and personalities only show in Sweatshop's own screens. The work your agents do stays normal code and normal answers." />
@@ -401,13 +416,7 @@ function Shortcuts({ keys, onKeys }: { keys: Keys; onKeys: (keys: Keys) => void 
   );
 }
 
-const HOW_TO: Record<keyof Accounts, { name: string; install: string; signIn: string }> = {
-  claude: { name: "Claude Code", install: "npm install -g @anthropic-ai/claude-code", signIn: "claude auth login" },
-  codex: { name: "Codex (ChatGPT)", install: "npm install -g @openai/codex", signIn: "codex login" },
-  github: { name: "GitHub CLI", install: isMac ? "brew install gh" : "winget install GitHub.cli", signIn: "gh auth login" },
-};
-
-function AccountsTab() {
+function AccountsTab({ agent, onAgent }: { agent: Provider; onAgent: (agent: Provider) => void }) {
   const [found, setFound] = useState<Accounts>();
   const [problem, setProblem] = useState<string>();
   const [tries, setTries] = useState(0);
@@ -437,13 +446,22 @@ function AccountsTab() {
       {(Object.keys(HOW_TO) as (keyof Accounts)[]).map((id) => (
         <AccountRow key={id} id={id} account={found?.[id]} />
       ))}
+      <Row title="New projects start with" desc="The foreman's agent on a new project. You can switch it per project in the model menu.">
+        <span className="seg" role="radiogroup" aria-label="New projects start with">
+          {(["claude", "codex"] as const).map((id) => (
+            <button key={id} type="button" role="radio" aria-checked={agent === id} className={agent === id ? "on" : ""} onClick={() => onAgent(id)}>
+              {id === "claude" ? "Claude Code" : "Codex"}
+            </button>
+          ))}
+        </span>
+      </Row>
     </div>
   );
 }
 
 function AccountRow({ id, account }: { id: keyof Accounts; account?: Account }) {
   const how = HOW_TO[id];
-  const state = !account ? "checking" : !account.installed ? "missing" : account.signedIn ? "in" : account.signedIn === false ? "out" : "unknown";
+  const state = accountState(account);
   const pill = { checking: ["Checking…", "#857B6F"], missing: ["Not installed", "#FF6B57"], in: ["Signed in", "#6FD6A8"], out: ["Signed out", "#FF9F1C"], unknown: ["Installed", "#B3A899"] }[state];
   return (
     <div className="account">

@@ -14,6 +14,7 @@ import type { AlertKind } from "../lib/notify";
 import { STATUS_WORD as BOT_STATUS, TAG_COLOR, type Bot } from "../lib/bots";
 import { BotPortrait } from "./BotPortrait";
 import { AngryFlame, Flame, FolderMark, HelperAvatar, ICON, PROVIDERS, StatusIcon, Stroke } from "./Icons";
+import { Hint } from "./Hint";
 
 const MAX_NAME = 60;
 /** A card shows this many helper dots; the words beside them count the rest. */
@@ -186,6 +187,12 @@ export function Sidebar({
           <BusyCount n={busyBots(projects, bots.roster).size} />
           {Object.keys(unread).some((id) => projects.find((p) => p.id === id && p.bot)) && <span className="unread-dot" aria-label="Unread" />}
         </button>
+        <Hint id="bots" ready={tab === "bots"} place="below">
+          Bots are characters who remember you. Chat with one, put a few on a team, or build your own in the Break Room.
+        </Hint>
+        <Hint id="menu" ready={tab === "projects" && projects.some((p) => !p.bot && p.messages.some((m) => m.kind === "reply" && m.done))} place="below">
+          Right-click a project in this list to rename it, fire its foreman or close it.
+        </Hint>
       </div>
       {tab === "bots" ? (
         <BotsTab projects={projects} selectedId={selectedId} {...bots} unread={unread} onHoverOut={hoverOut} />

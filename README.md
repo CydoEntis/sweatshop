@@ -177,6 +177,10 @@ pnpm desktop:dev      # run from source
 pnpm desktop:build    # installers in src-tauri/target/release/bundle/
 ```
 
+The first launch checks that Claude Code or Codex is installed and signed in, shows the commands
+to fix it when neither is, and asks which one new foremen start as. After that, short hints show
+once each, beside the thing they're about. Settings → General brings both back.
+
 ## Releases and updates
 
 The code stays in this private repository; the installers go to the public

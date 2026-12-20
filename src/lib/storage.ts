@@ -40,6 +40,8 @@ export const DEFAULT_SETTINGS: Settings = {
   notify: { inApp: true, spot: "tr", kinds: { needs: true, done: true, bot: true, achievement: true }, staySecs: 9, desktop: true, sound: true },
   voice: { on: true, shoutCaps: true },
   updateChannel: "stable",
+  agent: "claude",
+  onboarded: false,
 };
 
 function read<T>(key: string): T | undefined {

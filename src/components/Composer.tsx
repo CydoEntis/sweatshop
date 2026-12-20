@@ -9,6 +9,7 @@ import { LEVELS, MAX_SWARM, MIN_SWARM } from "../lib/rage";
 import { parseAgentCommand, parseCommand, suggest, suggestAgent, type Skill, type SkillId } from "../lib/skills";
 import { NO_MODS, type AgentSkill, type BranchPlan, type Keys, type Machine, type Mods, type Project, type Provider, type RageLevel, type Reply } from "../lib/types";
 import { Dock } from "./Dock";
+import { Hint } from "./Hint";
 import { Markdown } from "./Markdown";
 import { AgentLogo, AngryFlame, FolderMark, ICON, PROVIDERS, Stroke } from "./Icons";
 import { modelLabel } from "../lib/models";
@@ -439,6 +440,7 @@ export function Composer(props: {
           </div>
         )}
         {props.btw && <BtwCard btw={props.btw} onClose={props.onCloseBtw} onToast={props.onToast} />}
+        {!fresh && <Tips project={project} busy={busy} focused={focused} crewHired={Boolean(showDock && shift?.crew.length)} shutUpKey={props.shutUpKey} voice={Boolean(props.voice)} />}
         <div ref={props.boxRef} className={`box ${props.boxClass}${dragging ? " dropping" : ""}`} style={{ borderColor: raging ? CAPS_BORDER : ["#463D33", "#FF9F1CB3", "#FF5A1F", "#FF1F3D"][level], boxShadow: raging ? `${GLOW[level]}, ${CAPS_GLOW}` : GLOW[level] }}>
           {dragging && (
             <div className="drop-hint" aria-hidden>
@@ -711,5 +713,26 @@ function WorkingOn({ project, swarm }: { project: Project; swarm: number }) {
       {worktree && <span className="wt">worktree</span>}
       {swarm > 0 && <span className="swarm-note">· asking for {swarm} helpers</span>}
     </span>
+  );
+}
+
+/** The one-time hints about the message box and the crew; at most one shows at a time. */
+function Tips(props: { project: Project; busy: boolean; focused: boolean; crewHired: boolean; shutUpKey: string; voice: boolean }) {
+  const ordered = props.project.messages.some((m) => m.kind === "reply" && m.done);
+  return (
+    <>
+      <Hint id="rage" ready={props.focused && !props.busy}>
+        <kbd>Caps Lock</kbd> and <kbd>!!!</kbd> heat up the floor{props.voice ? ", and so does yelling into the mic" : ""}. Angrier orders score more.
+      </Hint>
+      <Hint id="shutUp" ready={props.busy}>
+        <kbd>{showCombo(props.shutUpKey)}</kbd> or the stop button shuts everyone up, right now.
+      </Hint>
+      <Hint id="crew" ready={props.crewHired}>
+        That's the crew the foreman hired. Click a helper to see what it did, or to pink-slip it.
+      </Hint>
+      <Hint id="skills" ready={ordered && !props.busy}>
+        Type <kbd>/</kbd> for your agent's skills. <kbd>/btw</kbd> asks the foreman something on the side, even mid-order.
+      </Hint>
+    </>
   );
 }
