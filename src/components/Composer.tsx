@@ -74,7 +74,8 @@ export function Composer(props: {
   boxRef: RefObject<HTMLDivElement | null>;
   recent: string[];
   onToggleFloor: () => void;
-  onSend: (out: Outgoing) => Promise<boolean>;
+  /** `now` sends past the queue, stopping the foreman if it is busy. */
+  onSend: (out: Outgoing, now?: boolean) => Promise<boolean>;
   onSkill: (id: SkillId) => void;
   onMod: (id: SkillId, on: boolean) => void;
   onStop: () => void;
@@ -108,9 +109,11 @@ export function Composer(props: {
   onCloseBtw: () => void;
   /** The foreman's question waiting on the boss, shown as a picker over the box. */
   ask?: { id: string; ask: Ask; who: string; onAnswer: (text: string) => void; onDismiss: () => void } | false;
+  /** Words from the chat for the box: a quote goes on the end, an order to edit takes the box's place. */
+  insert?: { n: number; text: string; mode: "quote" | "edit" };
   /** Orders waiting for the foreman to finish, oldest first. */
   queued: string[];
-  onUnqueue: (index: number) => void;
+  onQueue: QueueActions;
   sendKey: Keys["send"];
   shutUpKey: string;
   /** Voice orders, when they're on: the shortcut and whether a yell comes out in capitals. */
@@ -232,12 +235,35 @@ export function Composer(props: {
     }
   }
 
+  /** The next send jumps the queue: set by Ctrl+Shift+Enter, read once by send. */
+  const sendNow = useRef(false);
+
+  // A quote lands under what's already typed, with an empty line to write on; an edit replaces it.
+  const lastInsert = useRef(props.insert?.n ?? 0);
+  useEffect(() => {
+    const ins = props.insert;
+    if (!ins || ins.n === lastInsert.current) return;
+    lastInsert.current = ins.n;
+    setDraft((d) => (ins.mode === "edit" ? ins.text : `${d.trim() ? `${d.trimEnd()}\n\n` : ""}${ins.text}\n\n`));
+    requestAnimationFrame(() => {
+      const el = area.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+      el.scrollTop = el.scrollHeight;
+    });
+  }, [props.insert]);
+
   async function send(words: string, withMods: Mods, agent?: { skill: AgentSkill; args: string }) {
-    const sent = await props.onSend({ words, keys: keys.current, mods: withMods, images: images.map((i) => i.path), skill: agent?.skill, args: agent?.args, voice: spoke.current });
+    const now = sendNow.current;
+    sendNow.current = false;
+    const sent = await props.onSend({ words, keys: keys.current, mods: withMods, images: images.map((i) => i.path), skill: agent?.skill, args: agent?.args, voice: spoke.current }, now);
     if (!sent) return;
     spoke.current = undefined;
     setDraft("");
+    // The project keeps no copy of words already sent, or they'd come back next time the box opens.
     saved.current = "";
+    onPatch.current({ draft: undefined });
     setMods(NO_MODS);
     setImages([]);
     keys.current = [];
@@ -303,6 +329,12 @@ export function Composer(props: {
       return;
     }
     const mod = e.ctrlKey || e.metaKey;
+    // Ctrl+Shift+Enter (Cmd on a Mac) sends now: past the queue, stopping the foreman if it's busy.
+    if (e.key === "Enter" && mod && e.shiftKey) {
+      e.preventDefault();
+      sendNow.current = true;
+      return submit();
+    }
     const sends = props.sendKey === "modEnter" ? e.key === "Enter" && mod : e.key === "Enter" && !e.shiftKey && !mod;
     if (sends) {
       e.preventDefault();
@@ -450,19 +482,7 @@ export function Composer(props: {
         )}
         {props.btw && <BtwCard btw={props.btw} onClose={props.onCloseBtw} onToast={props.onToast} />}
         {props.ask && !busy && <AskCard key={props.ask.id} ask={props.ask.ask} who={props.ask.who} onAnswer={props.ask.onAnswer} onDismiss={props.ask.onDismiss} />}
-        {props.queued.length > 0 && (
-          <div className="queue-list msgin" aria-label="Queued orders">
-            {props.queued.map((words, i) => (
-              <div key={i} className="queue-row">
-                <span className="queue-tag">{i === 0 ? "Next" : `#${i + 1}`}</span>
-                <span className="ellipsis grow">{words}</span>
-                <button type="button" className="side-icon small" aria-label="Remove from the queue" title="Remove from the queue" onClick={() => props.onUnqueue(i)}>
-                  <Stroke d="M6 6l12 12M18 6L6 18" size={10} width={2.4} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
+        {props.queued.length > 0 && <QueueStack queued={props.queued} actions={props.onQueue} sendNowKey={showCombo("Mod+Shift+Enter")} />}
         {!fresh && <Tips project={project} busy={busy} focused={focused} crewHired={Boolean(showDock && shift?.crew.length)} shutUpKey={props.shutUpKey} voice={Boolean(props.voice)} />}
         <div ref={props.boxRef} className={`box ${props.boxClass}${dragging ? " dropping" : ""}`} style={{ borderColor: raging ? CAPS_BORDER : ["#463D33", "#FF9F1CB3", "#FF5A1F", "#FF1F3D"][level], boxShadow: raging ? `${GLOW[level]}, ${CAPS_GLOW}` : GLOW[level] }}>
           {dragging && (
@@ -773,5 +793,61 @@ function Tips(props: { project: Project; busy: boolean; focused: boolean; crewHi
         Type <kbd>/</kbd> for your agent's skills. <kbd>/btw</kbd> asks the foreman something on the side, even mid-order.
       </Hint>
     </>
+  );
+}
+
+export type QueueActions = { remove: (index: number) => void; edit: (index: number, words: string) => void; sendNow: (index: number) => void };
+
+/** Orders waiting their turn: folded to the next one, opened to see, change, send now or drop each. */
+function QueueStack({ queued, actions, sendNowKey }: { queued: string[]; actions: QueueActions; sendNowKey: string }) {
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<{ index: number; words: string }>();
+  const shown = open ? queued : queued.slice(0, 1);
+  const save = () => {
+    if (editing && editing.words.trim()) actions.edit(editing.index, editing.words.trim());
+    setEditing(undefined);
+  };
+  return (
+    <div className={`queue-stack msgin${open ? " open" : ""}${queued.length > 1 && !open ? " stacked" : ""}`} aria-label="Queued orders">
+      {shown.map((words, i) => (
+        <div key={i} className="queue-row">
+          <span className="queue-tag">{i === 0 ? "Next" : `#${i + 1}`}</span>
+          {editing?.index === i ? (
+            <input
+              className="queue-edit"
+              autoFocus
+              aria-label="Change this queued order"
+              value={editing.words}
+              onChange={(e) => setEditing({ index: i, words: e.target.value })}
+              onBlur={save}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  save();
+                } else if (e.key === "Escape") {
+                  e.stopPropagation();
+                  setEditing(undefined);
+                }
+              }}
+            />
+          ) : (
+            <button type="button" className="queue-words ellipsis" title="Click to change it" onClick={() => setEditing({ index: i, words })}>
+              {words}
+            </button>
+          )}
+          <button type="button" className="queue-act" title={`Stop the foreman and send this now (${sendNowKey} sends the box now)`} onClick={() => actions.sendNow(i)}>
+            Send now
+          </button>
+          <button type="button" className="side-icon small" aria-label="Remove from the queue" title="Remove from the queue" onClick={() => actions.remove(i)}>
+            <Stroke d="M6 6l12 12M18 6L6 18" size={10} width={2.4} />
+          </button>
+        </div>
+      ))}
+      {queued.length > 1 && (
+        <button type="button" className="queue-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? "Fold the queue" : `+${queued.length - 1} more queued`}
+        </button>
+      )}
+    </div>
   );
 }

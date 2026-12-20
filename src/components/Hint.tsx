@@ -6,7 +6,9 @@ export function Hint({ id, ready, place = "above", children }: { id: HintId; rea
   const { show, dismiss } = useHint(id, ready);
   if (!show) return null;
   return (
-    <div className={`tip tip-${place}`} role="status">
+    // Pressing a button here mustn't take focus from the message box: the rage tip only shows
+    // while the box is focused, and would vanish before its own click landed.
+    <div className={`tip tip-${place}`} role="status" onMouseDown={(e) => e.preventDefault()}>
       <p>{children}</p>
       <span className="tip-acts">
         <button type="button" className="tip-ok" onClick={dismiss}>

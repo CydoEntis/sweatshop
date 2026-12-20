@@ -124,6 +124,9 @@ export default function App() {
   /** The project whose name is being edited in the sidebar. */
   const [renaming, setRenaming] = useState<string>();
   const [palette, setPalette] = useState(false);
+  /** Words put into the message box from the chat: a quote, or an order to change and resend. */
+  const [insert, setInsert] = useState<{ n: number; text: string; mode: "quote" | "edit" }>();
+  const toBox = useCallback((text: string, mode: "quote" | "edit") => setInsert((i) => ({ n: (i?.n ?? 0) + 1, text, mode })), []);
   /** A question put away with Escape, by project: the reply it came in. */
   const [askAway, setAskAway] = useState<Record<string, string>>({});
   /** The open right-click menu: on a project in the sidebar, or anywhere in the main pane. */
@@ -369,7 +372,9 @@ export default function App() {
       const p = latest(projectId);
       const reply = p?.messages.find((m): m is Reply => m.kind === "reply" && m.id === replyId);
       const alert = p && reply && alertFor(p, reply, newId("al"));
-      if (!alert || (floorRef.current.selectedId === projectId && windowFocused.current)) return;
+      // Someone looking at this very chat sees the reply land; it needs no toast or sound.
+      const looking = floorRef.current.selectedId === projectId && (windowFocused.current || document.hasFocus());
+      if (!alert || looking) return;
       setUnread((all) => ({ ...all, [projectId]: alert.kind }));
       const how = settingsRef.current.notify;
       if (!how.kinds[toastKind(alert.kind)]) return;
@@ -1321,13 +1326,22 @@ export default function App() {
   const [queue, setQueue] = useState<Record<string, Outgoing[]>>({});
   const draining = useRef(new Set<string>());
 
-  /** Sends an order to the open project, or queues it behind the one the foreman is on. */
+  /**
+   * Sends an order to the open project, or queues it behind the one the foreman is on. Sent "now",
+   * it jumps the queue and the foreman is stopped so it goes at once.
+   */
   const send = useCallback(
-    async (out: Outgoing): Promise<boolean> => {
+    async (out: Outgoing, now = false): Promise<boolean> => {
       const id = floorRef.current.selectedId;
       const p = floorRef.current.projects.find((x) => x.id === id);
       if (!id || !p?.foreman || !out.words.trim()) return false;
-      if (isBusy(p) || busyFiring[id] || (queue[id]?.length ?? 0) > 0) {
+      const busy = isBusy(p) || busyFiring[id];
+      if (now && busy) {
+        setQueue((q) => ({ ...q, [id]: [out, ...(q[id] ?? [])] }));
+        void shutUpRef.current(id, true);
+        return true;
+      }
+      if (busy || (queue[id]?.length ?? 0) > 0) {
         setQueue((q) => ({ ...q, [id]: [...(q[id] ?? []), out] }));
         return true;
       }
@@ -1395,7 +1409,7 @@ export default function App() {
   // ——— Management ———
 
   const shutUp = useCallback(
-    async (projectId: string) => {
+    async (projectId: string, keepQueue = false) => {
       const p = latest(projectId);
       const running = p && runningReply(p);
       if (!p || !running) {
@@ -1403,8 +1417,9 @@ export default function App() {
         return;
       }
       if (stopping[projectId]) return;
-      // Shut up means stop: whatever was queued behind this order is dropped too.
-      setQueue(({ [projectId]: _dropped, ...rest }) => rest);
+      // Shut up means stop: whatever was queued behind this order is dropped too, unless an order
+      // is being sent now and the queue is what it jumped.
+      if (!keepQueue) setQueue(({ [projectId]: _dropped, ...rest }) => rest);
       const working = running.crew.filter((h) => h.status === "working").length;
       setStopping((s) => ({ ...s, [projectId]: true }));
       addHeat(projectId, SHUT_UP_HEAT);
@@ -1862,7 +1877,7 @@ export default function App() {
               <div className="main-row">
                 <div className="chat-col">
                   {(!selected.fresh || selected.bot) && (
-                    <Chat project={selected} bot={bots.find((b) => b.id === selected.bot)} accent={accent} shakeClass="" stopAbove={composerHeight + CHAT_GAP} onOpenHelper={(id) => openHelper(selected.id, id)} onDownload={(top, path) => void download(selected.id, top, path)} onToast={showToast} heat={level} face={bots.find((b) => b.id === (selected.bot ?? selected.team?.pm))?.look} />
+                    <Chat project={selected} bot={bots.find((b) => b.id === selected.bot)} accent={accent} shakeClass="" stopAbove={composerHeight + CHAT_GAP} onOpenHelper={(id) => openHelper(selected.id, id)} onDownload={(top, path) => void download(selected.id, top, path)} onToast={showToast} onQuote={(text) => toBox(text, "quote")} onEdit={(text) => toBox(text, "edit")} heat={level} face={bots.find((b) => b.id === (selected.bot ?? selected.team?.pm))?.look} />
                   )}
                   <Composer
                     key={selected.id}
@@ -1918,8 +1933,21 @@ export default function App() {
                     btw={btws[selected.id]}
                     onBtw={(question) => void askBtw(selected.id, question)}
                     onCloseBtw={() => closeBtw(selected.id)}
+                    insert={insert}
                     queued={(queue[selected.id] ?? []).map((o) => o.words)}
-                    onUnqueue={(i) => setQueue((q) => ({ ...q, [selected.id]: (q[selected.id] ?? []).filter((_, j) => j !== i) }))}
+                    onQueue={{
+                      remove: (i) => setQueue((q) => ({ ...q, [selected.id]: (q[selected.id] ?? []).filter((_, j) => j !== i) })),
+                      edit: (i, words) => setQueue((q) => ({ ...q, [selected.id]: (q[selected.id] ?? []).map((o, j) => (j === i ? { ...o, words } : o)) })),
+                      sendNow: (i) => {
+                        const id = selected.id;
+                        setQueue((q) => {
+                          const list = q[id] ?? [];
+                          const picked = list[i];
+                          return picked ? { ...q, [id]: [picked, ...list.filter((_, j) => j !== i)] } : q;
+                        });
+                        if (isBusy(selected)) void shutUp(id, true);
+                      },
+                    }}
                     ask={asking && { id: asking.reply.id, ask: asking.ask, who: bossName(selected), onAnswer: (text) => void send({ words: text, keys: [], mods: NO_MODS, images: [] }), onDismiss: () => setAskAway((a) => ({ ...a, [selected.id]: asking.reply.id })) }}
                     sendKey={settings.keys.send}
                     shutUpKey={settings.keys.shutUp}

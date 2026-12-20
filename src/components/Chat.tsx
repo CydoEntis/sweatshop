@@ -39,7 +39,41 @@ function Dots({ color }: { color: string }) {
   );
 }
 
-function OrderBubble({ m }: { m: Order }) {
+/** Turns text into a Markdown quote, each line marked, for the message box. */
+const quoteOf = (text: string) =>
+  text
+    .trim()
+    .split("\n")
+    .map((line) => (line.trim() ? `> ${line}` : ">"))
+    .join("\n");
+
+/** The part of `el` the boss has selected, if they selected inside it. */
+function selectedIn(el: HTMLElement | null): string {
+  const sel = window.getSelection();
+  if (!el || !sel || sel.isCollapsed || !sel.anchorNode || !el.contains(sel.anchorNode)) return "";
+  return sel.toString();
+}
+
+/** Copy and Quote, or Copy and Edit, shown while the pointer is over a message. */
+function MessageActions({ items }: { items: { label: string; title: string; run: () => void }[] }) {
+  return (
+    <span className="msg-acts">
+      {items.map((a) => (
+        <button key={a.label} type="button" title={a.title} onClick={a.run}>
+          {a.label}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+const copyText = (text: string, onToast: (t: string) => void, what: string) =>
+  void navigator.clipboard.writeText(text).then(
+    () => onToast(`${what} copied`),
+    () => onToast(`Couldn't copy the ${what.toLowerCase()}`),
+  );
+
+function OrderBubble({ m, onEdit, onToast }: { m: Order; onEdit: (text: string) => void; onToast: (text: string) => void }) {
   const [open, setOpen] = useState(false);
   const L = LEVELS[m.level];
   const swarm = m.mods.max ? 16 : m.mods.swarm;
@@ -56,6 +90,13 @@ function OrderBubble({ m }: { m: Order }) {
     .join(" · ");
   return (
     <div className="order">
+      <span className="order-line">
+        <MessageActions
+          items={[
+            { label: "Copy", title: "Copy this order", run: () => copyText(m.words, onToast, "Order") },
+            { label: "Edit", title: "Put this order back in the box to change and send again", run: () => onEdit(m.words) },
+          ]}
+        />
       <div className="bubble-me" style={{ opacity: m.scrapped ? 0.55 : 1 }}>
         {m.images.length > 0 && (
           <span className="order-imgs">
@@ -67,6 +108,7 @@ function OrderBubble({ m }: { m: Order }) {
         {m.words}
         {m.scrapped && <span className="scrapped">Changes scrapped</span>}
       </div>
+      </span>
       <div className="order-meta" title={detail || undefined}>
         <span style={{ color: L.color }} className="strong">
           {L.name} · +{withCommas(m.points)}
@@ -123,6 +165,7 @@ function ReplyBlock({
   onOpenHelper,
   onDownload,
   onToast,
+  onQuote,
   face,
   heat,
 }: {
@@ -132,12 +175,14 @@ function ReplyBlock({
   onOpenHelper: (id: string) => void;
   onDownload: (top: string, path: string) => void;
   onToast: (text: string) => void;
+  onQuote: (text: string) => void;
   /** A bot chat's portrait, in place of the factory face. */
   face?: BotLook;
   /** How hot the floor is, 0 to 3: the factory face reddens with it. */
   heat: number;
 }) {
   const [open, setOpen] = useState<Section>();
+  const textBox = useRef<HTMLDivElement>(null);
   const live = !m.done;
   // A question block shows as a picker over the message box; here only its question stays.
   const { text: words, ask } = splitAsk(m.text);
@@ -156,6 +201,15 @@ function ReplyBlock({
   const crewWord = `${crew.length} ${crew.some((h) => h.look) ? "bot" : "helper"}${crew.length === 1 ? "" : "s"}${working ? ` · ${working} working` : failed ? ` · ${failed} failed` : ""}`;
   return (
     <div className="reply">
+      {m.done && words.trim() && (
+        <MessageActions
+          items={[
+            { label: "Copy", title: "Copy this reply as Markdown", run: () => copyText(words.trim(), onToast, "Reply") },
+            // A selection inside the reply quotes just that part.
+            { label: "Quote", title: "Quote this reply (or the part you selected) in the message box", run: () => onQuote(quoteOf(selectedIn(textBox.current) || words)) },
+          ]}
+        />
+      )}
       <Face provider={m.provider ?? project.provider} face={face} heat={heat} />
       <div className="reply-body">
         {(m.cut || m.scrapped || live) && (
@@ -166,7 +220,7 @@ function ReplyBlock({
           </div>
         )}
         {words.trim() && (
-          <div className="reply-text">
+          <div className="reply-text" ref={textBox}>
             <Markdown text={words.trim()} onCopied={onToast} />
           </div>
         )}
@@ -178,7 +232,7 @@ function ReplyBlock({
         )}
         {m.error && <div className="reply-error mono">{m.error}</div>}
         {alone && <div className="alone">Asked for {m.asked} helpers. Hired nobody and did it alone.</div>}
-        {(m.tools.length > 0 || (crew.length > 0 && !live) || files > 0 || (!live && m.text.trim())) && (
+        {(m.tools.length > 0 || (crew.length > 0 && !live) || files > 0) && (
           <div className="reply-foot">
             {/* While the shift runs, the crew lives in the helpers bar on the message box. */}
             {crew.length > 0 && !live && (
@@ -195,21 +249,6 @@ function ReplyBlock({
             {m.tools.length > 0 && (
               <button type="button" className={open === "tools" ? "on" : ""} aria-expanded={open === "tools"} onClick={() => toggle("tools")}>
                 {m.tools.length} tool call{m.tools.length === 1 ? "" : "s"}
-              </button>
-            )}
-            {!live && m.text.trim() && (
-              <button
-                type="button"
-                className="reply-copy"
-                title="Copy this reply as Markdown"
-                onClick={() =>
-                  void navigator.clipboard.writeText(words.trim()).then(
-                    () => onToast("Reply copied"),
-                    () => onToast("Couldn't copy the reply"),
-                  )
-                }
-              >
-                Copy
               </button>
             )}
           </div>
@@ -278,6 +317,8 @@ export const Chat = memo(function Chat({
   onOpenHelper,
   onDownload,
   onToast,
+  onQuote,
+  onEdit,
   face,
   bot,
   heat,
@@ -290,6 +331,10 @@ export const Chat = memo(function Chat({
   onOpenHelper: (id: string) => void;
   onDownload: (top: string, path: string) => void;
   onToast: (text: string) => void;
+  /** Puts a quote of a reply in the message box. */
+  onQuote: (text: string) => void;
+  /** Puts an order's words back in the message box, to change and send again. */
+  onEdit: (text: string) => void;
   /** A bot chat's portrait, in place of the factory face. */
   face?: BotLook;
   /** The bot this chat is with: the chat opens with them saying hello. */
@@ -388,8 +433,8 @@ export const Chat = memo(function Chat({
                   </div>
                 </div>
               )}
-              {m.kind === "order" && <OrderBubble m={m} />}
-              {m.kind === "reply" && <ReplyBlock m={m} project={project} accent={accent} onOpenHelper={onOpenHelper} onDownload={onDownload} onToast={onToast} face={face} heat={heat} />}
+              {m.kind === "order" && <OrderBubble m={m} onEdit={onEdit} onToast={onToast} />}
+              {m.kind === "reply" && <ReplyBlock m={m} project={project} accent={accent} onOpenHelper={onOpenHelper} onDownload={onDownload} onToast={onToast} onQuote={onQuote} face={face} heat={heat} />}
             </div>
           ))}
           {project.messages.length === 0 && !project.fresh && <div className="dim centre">Give the foreman an order. They'll hire helpers, split the job, and work in parallel.</div>}
