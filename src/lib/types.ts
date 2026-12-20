@@ -213,6 +213,8 @@ export type EffectsLevel = "off" | "low" | "full";
 
 /** Shortcuts as "Mod+N" (Ctrl, or Cmd on a Mac), "Escape", "Alt+Shift+F". */
 export type Keys = {
+  /** Opens the command palette. */
+  palette: string;
   newProject: string;
   shutUp: string;
   floor: string;

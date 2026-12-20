@@ -30,7 +30,7 @@ const ICON: Record<SettingsTab, string> = {
   updates: "M12 3v12 M7 10l5 5 5-5 M5 21h14",
 };
 
-const TABS: { id: SettingsTab; label: string; blurb: string }[] = [
+export const SETTINGS_TABS: { id: SettingsTab; label: string; blurb: string }[] = [
   { id: "general", label: "General", blurb: "How Sweatshop sounds and behaves." },
   { id: "models", label: "Models & keys", blurb: "The agents on this computer and who they're signed in as." },
   { id: "permissions", label: "Permissions", blurb: "What the foreman and crew may do without asking." },
@@ -72,13 +72,13 @@ type Props = {
 
 export function SettingsDialog(props: Props) {
   const { settings, tab, onTab, onClose, trophies } = props;
-  const here = TABS.find((t) => t.id === tab) ?? TABS[0]!;
+  const here = SETTINGS_TABS.find((t) => t.id === tab) ?? SETTINGS_TABS[0]!;
   return (
     <Modal label="Settings" width={980} onClose={onClose}>
       <div className="set">
         <nav className="set-nav" aria-label="Settings sections">
           <h2 className="disp it set-title">Settings</h2>
-          {TABS.map((t) => (
+          {SETTINGS_TABS.map((t) => (
             <button key={t.id} type="button" aria-current={tab === t.id ? "page" : undefined} className={`set-tab${tab === t.id ? " on" : ""}`} onClick={() => onTab(t.id)}>
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 <path d={ICON[t.id]} />
@@ -331,6 +331,7 @@ function Effects({ settings, onChange, reducedBySystem }: Props) {
 }
 
 const ACTIONS: { id: Exclude<keyof Keys, "send">; name: string }[] = [
+  { id: "palette", name: "Command palette (jump anywhere, run anything)" },
   { id: "newProject", name: "New project" },
   { id: "shutUp", name: "Shut up (stop the foreman and crew)" },
   { id: "floor", name: "Open or close the floor" },

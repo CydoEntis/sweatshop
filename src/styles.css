@@ -644,27 +644,6 @@ button:disabled {
   background: var(--c-17130f, #17130f);
   color: var(--ink);
 }
-.side-search {
-  flex: 1;
-  height: 30px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0 4px 0 9px;
-  border-radius: 7px;
-  background: var(--c-15110e, #15110e);
-  color: var(--dim2);
-}
-.side-search input {
-  flex: 1;
-  min-width: 0;
-  height: 28px;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: var(--ink);
-  font-size: 13px;
-}
 .side-scroll {
   flex: 1;
   min-height: 0;
@@ -6261,40 +6240,16 @@ button.trow:hover {
 .view-menu {
   top: calc(100% + 6px);
   right: 0;
-  width: 250px;
-  padding: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  width: 236px;
   z-index: 40;
 }
-.view-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+.view-item {
+  padding: 6px 8px;
+  font-size: 13px;
 }
-.view-chips button {
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: 12.5px;
-  color: var(--dim);
-  background: var(--c-17130f, #17130f);
-}
-.view-chips button:hover {
-  color: var(--ink);
-}
-.view-chips button.on {
-  color: #14100c;
-  background: var(--orange);
-  font-weight: 650;
-}
-.view-switch {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 4px;
-  padding: 8px 2px 2px;
-  border-top: 1px solid var(--c-26211c, #26211c);
+.view-item svg {
+  color: var(--orange);
+  flex: none;
 }
 
 /* ——— Theme textures: the hard-work themes add a surface, under everything ——— */
@@ -6485,4 +6440,130 @@ button.trow:hover {
   gap: 10px;
   padding-top: 4px;
   font-size: 13px;
+}
+
+/* ——— Command palette ——— */
+.palette-back {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 12vh;
+  background: #0008;
+  animation: tip-in 0.12s ease-out;
+}
+.palette {
+  width: min(600px, calc(100vw - 40px));
+  max-height: 64vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: var(--c-171411, #171411);
+  box-shadow:
+    0 0 0 1px var(--c-2a231d, #2a231d),
+    0 24px 60px #000c;
+  overflow: hidden;
+}
+.palette-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  height: 52px;
+  flex: none;
+  color: var(--dim);
+  border-bottom: 1px solid var(--c-26211c, #26211c);
+}
+.palette-field input {
+  flex: 1;
+  height: 100%;
+  background: none;
+  border: 0;
+  outline: none;
+  color: var(--ink);
+  font-size: 15px;
+}
+.palette-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px;
+}
+.palette-group {
+  padding: 10px 10px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--dim2);
+}
+.palette-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: left;
+  color: var(--ink);
+  font-size: 13.5px;
+}
+.palette-row.on {
+  background: var(--c-2a231d, #2a231d);
+}
+.palette-hint {
+  color: var(--dim2);
+  font-size: 12.5px;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.palette-row kbd,
+.palette-foot kbd,
+.palette-open kbd {
+  font: 600 11px/1 "JetBrains Mono", ui-monospace, monospace;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: var(--c-221c17, #221c17);
+  color: var(--dim);
+}
+.palette-empty {
+  padding: 18px 12px;
+  color: var(--dim);
+  font-size: 13px;
+}
+.palette-foot {
+  display: flex;
+  gap: 16px;
+  flex: none;
+  padding: 8px 14px;
+  border-top: 1px solid var(--c-26211c, #26211c);
+  color: var(--dim2);
+  font-size: 11.5px;
+}
+.palette-foot kbd + kbd {
+  margin-left: 3px;
+}
+.palette-foot kbd:last-of-type {
+  margin-right: 4px;
+}
+/* The way in from the title bar, centred over the chat. */
+.palette-open {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  width: min(380px, 34vw);
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 10px;
+  border-radius: 8px;
+  background: var(--c-15110e, #15110e);
+  box-shadow: inset 0 0 0 1px var(--c-221c17, #221c17);
+  color: var(--dim2);
+  font-size: 12.5px;
+}
+.palette-open:hover {
+  color: var(--dim);
+  box-shadow: inset 0 0 0 1px var(--c-3a322a, #3a322a);
 }

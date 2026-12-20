@@ -16,7 +16,7 @@ export const GROUP_BYS: { id: SideView["group"]; name: string }[] = [
   { id: "status", name: "Status" },
   { id: "project", name: "Project" },
   { id: "machine", name: "Machine" },
-  { id: "none", name: "Nothing" },
+  { id: "none", name: "No grouping" },
 ];
 
 export const SORT_BYS: { id: SideView["sort"]; name: string }[] = [

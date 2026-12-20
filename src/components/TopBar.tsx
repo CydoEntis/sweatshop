@@ -1,7 +1,7 @@
 import type { RefObject } from "react";
 import { sessionTitle } from "../lib/floor";
 import { compactNumber, withCommas } from "../lib/format";
-import { isMac } from "../lib/keys";
+import { isMac, showCombo } from "../lib/keys";
 import { LEVELS } from "../lib/rage";
 import { rankFor, STREAK_WINDOW_MS } from "../lib/score";
 import type { Project, RageLevel } from "../lib/types";
@@ -9,8 +9,8 @@ import { MARK } from "./Brand";
 import { AgentLogo, ICON, PROVIDERS, Stroke } from "./Icons";
 import { WindowControls } from "./WindowControls";
 
-/** The window's title bar: the brand, and the window's own buttons. Drag it to move the window. */
-export function TitleBar({ level }: { level: RageLevel }) {
+/** The window's title bar: the brand, the way into the command palette, and the window's own buttons. Drag it to move the window. */
+export function TitleBar({ level, palette }: { level: RageLevel; palette: { keys: string; onOpen: () => void } }) {
   return (
     // Drag it to move the window, double-click to maximise.
     <header className={`top${isMac ? " mac" : ""}`} data-tauri-drag-region="deep">
@@ -20,6 +20,11 @@ export function TitleBar({ level }: { level: RageLevel }) {
         <span className="disp it logo-word">SWEATSHOP</span>
       </div>
       <span className="grow" />
+      <button type="button" className="palette-open" title="Jump to a project or bot, or run an action" onClick={palette.onOpen}>
+        <Stroke d={ICON.search} size={13} width={2.2} />
+        <span className="grow">Search or run a command</span>
+        <kbd>{showCombo(palette.keys)}</kbd>
+      </button>
       <WindowControls />
     </header>
   );

@@ -5,7 +5,7 @@ import { lastOrder, runningReply, sessionTitle, sideBucket, type SideBucket } fr
 import { GROUP_BYS, machineOf, sideGroups, SORT_BYS, THIS_PC, type SideView } from "../lib/sideView";
 import { compactNumber, folderName, homePath, minSec, shortAgo } from "../lib/format";
 import { levelForHeat } from "../lib/heat";
-import { isMac, matches, showCombo } from "../lib/keys";
+import { isMac, showCombo } from "../lib/keys";
 import { EFFORTS, modelName } from "../lib/models";
 import { helperTag } from "../lib/names";
 import { LEVELS } from "../lib/rage";
@@ -16,7 +16,6 @@ import { STATUS_WORD as BOT_STATUS, TAG_COLOR, type Bot } from "../lib/bots";
 import { BotPortrait } from "./BotPortrait";
 import { AngryFlame, Flame, FolderMark, HelperAvatar, ICON, PROVIDERS, StatusIcon, Stroke } from "./Icons";
 import { Hint } from "./Hint";
-import { Switch } from "./Settings";
 
 const MAX_NAME = 60;
 /** A card shows this many helper dots; the words beside them count the rest. */
@@ -31,9 +30,9 @@ const HOVER_HEIGHT = 340;
 /** A machine's online check is reused for this long before the sidebar asks again. */
 const CHECK_TTL_MS = 120_000;
 
-const SEARCH_KEY = "Mod+K";
 const MONITOR = "M3 4h18v12H3zM8 20h8M12 16v4";
 const PLUS = "M12 5v14M5 12h14";
+const TICK = "M5 12.5l4.5 4.5L19 7";
 const SLIDERS = "M4 7h10M18 7h2M4 17h4M12 17h8M14 4.5v5M8 14.5v5";
 const OS_NAME = isMac ? "macOS" : typeof navigator !== "undefined" && /Win/.test(navigator.platform) ? "Windows" : "Linux";
 const ONLINE = "#6FD6A8";
@@ -125,40 +124,18 @@ export function Sidebar({
   useEffect(() => {
     if (selected) setTab(selected.bot ? "bots" : "projects");
   }, [selected?.id, selected?.bot]); // the whole project changes on every event; only a new selection should switch tabs
-  const [query, setQuery] = useState<string>();
   const [viewing, setViewing] = useState(false);
   const [filter, setFilter] = useState<MachineFilter>("all");
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [allRows, setAllRows] = useState<Record<string, boolean>>({});
   const [hover, setHover] = useState<{ id: string; top: number; left: number }>();
   const hoverTimer = useRef<number>(undefined);
-  const searchField = useRef<HTMLInputElement>(null);
-
-  const openSearch = () => {
-    setQuery((q) => q ?? "");
-    requestAnimationFrame(() => searchField.current?.focus());
-  };
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!matches(e, SEARCH_KEY)) return;
-      e.preventDefault();
-      setQuery((q) => q ?? "");
-      requestAnimationFrame(() => searchField.current?.focus());
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
   useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
   // A filter for a machine that has since been removed would hide everything.
   const shownFilter = filter === "all" || filter === THIS_PC || machines.some((m) => m.id === filter) ? filter : "all";
 
-  const q = query?.trim().toLowerCase() ?? "";
   const work = projects.filter((p) => !p.bot);
-  const visible = work.filter((p) => {
-    if (shownFilter !== "all" && machineOf(p) !== shownFilter) return false;
-    if (!q) return true;
-    return [sessionTitle(p), projectFolder(p), branchOf(p) ?? "", p.machine?.name ?? ""].some((text) => text.toLowerCase().includes(q));
-  });
+  const visible = work.filter((p) => shownFilter === "all" || machineOf(p) === shownFilter);
 
   const hoverIn = (id: string, el: HTMLElement) => {
     window.clearTimeout(hoverTimer.current);
@@ -202,44 +179,16 @@ export function Sidebar({
       ) : (
         <>
       <div className="side-top">
-        {query === undefined ? (
-          <>
-            <button type="button" className="side-new" title={`New project (${showCombo(newKey)})`} onClick={onNew}>
-              <Stroke d={PLUS} size={14} width={2.2} />
-              New project
-            </button>
-            <button type="button" className="side-icon" aria-label="Search projects" title={`Search (${showCombo(SEARCH_KEY)})`} onClick={openSearch}>
-              <Stroke d={ICON.search} size={14} width={2.2} />
-            </button>
-            <ViewMenu view={view} open={viewing} onOpen={setViewing} onView={onView} />
-          </>
-        ) : (
-          <div className="side-search">
-            <Stroke d={ICON.search} size={13} width={2.2} />
-            <input
-              ref={searchField}
-              aria-label="Search projects"
-              placeholder="Search sessions"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onBlur={() => !query && setQuery(undefined)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  e.stopPropagation();
-                  setQuery(undefined);
-                }
-              }}
-            />
-            <button type="button" className="side-icon small" aria-label="Close search" onClick={() => setQuery(undefined)}>
-              <Stroke d="M6 6l12 12M18 6L6 18" size={11} width={2.4} />
-            </button>
-          </div>
-        )}
+        <button type="button" className="side-new" title={`New project (${showCombo(newKey)})`} onClick={onNew}>
+          <Stroke d={PLUS} size={14} width={2.2} />
+          New project
+        </button>
+        <ViewMenu view={view} open={viewing} onOpen={setViewing} onView={onView} />
       </div>
 
       <div className="scrolly side-scroll" onScroll={hoverOut}>
         {work.length === 0 && <p className="side-empty">No projects yet.</p>}
-        {work.length > 0 && visible.length === 0 && <p className="side-empty">No projects match.</p>}
+        {work.length > 0 && visible.length === 0 && <p className="side-empty">No projects on this machine.</p>}
         {sideGroups(visible, view, machines, now).map((g) => {
           const items = g.items;
           return (
@@ -854,7 +803,7 @@ function WaveDots() {
   );
 }
 
-/** How the project list is grouped and sorted, behind the button beside search. */
+/** How the project list is grouped and sorted: a plain menu of choices, ticked when picked. */
 function ViewMenu({ view, open, onOpen, onView }: { view: SideView; open: boolean; onOpen: (open: boolean) => void; onView: (view: SideView) => void }) {
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -871,36 +820,26 @@ function ViewMenu({ view, open, onOpen, onView }: { view: SideView; open: boolea
     };
   }, [open, onOpen]);
   const changed = view.group !== "status" || view.sort !== "recent" || view.showMachine;
+  const choice = (key: string, label: string, on: boolean, pick: () => void, role: "menuitemradio" | "menuitemcheckbox" = "menuitemradio") => (
+    <button key={key} type="button" role={role} aria-checked={on} className="menu-item view-item" onClick={pick}>
+      <span className="grow">{label}</span>
+      {on && <Stroke d={TICK} size={13} width={2.6} />}
+    </button>
+  );
   return (
     <span className="view-wrap" ref={box}>
-      <button type="button" className={`side-icon${open || changed ? " on" : ""}`} aria-label="Group and sort" aria-expanded={open} title="Group and sort" onClick={() => onOpen(!open)}>
+      <button type="button" className={`side-icon${open || changed ? " on" : ""}`} aria-label="Group and sort" aria-haspopup="menu" aria-expanded={open} title="Group and sort" onClick={() => onOpen(!open)}>
         <Stroke d={SLIDERS} size={14} width={2.2} />
       </button>
       {open && (
-        <div className="pop-menu view-menu" role="dialog" aria-label="Group and sort">
+        <div className="pop-menu view-menu" role="menu" aria-label="Group and sort">
           <span className="menu-label">Group by</span>
-          <div className="view-chips" role="radiogroup" aria-label="Group by">
-            {GROUP_BYS.map((g) => (
-              <button key={g.id} type="button" role="radio" aria-checked={view.group === g.id} className={view.group === g.id ? "on" : ""} onClick={() => onView({ ...view, group: g.id })}>
-                {g.name}
-              </button>
-            ))}
-          </div>
+          {GROUP_BYS.map((g) => choice(`g-${g.id}`, g.name, view.group === g.id, () => onView({ ...view, group: g.id })))}
+          <span className="menu-gap" role="separator" />
           <span className="menu-label">Sort by</span>
-          <div className="view-chips" role="radiogroup" aria-label="Sort by">
-            {SORT_BYS.map((o) => (
-              <button key={o.id} type="button" role="radio" aria-checked={view.sort === o.id} className={view.sort === o.id ? "on" : ""} onClick={() => onView({ ...view, sort: o.id })}>
-                {o.name}
-              </button>
-            ))}
-          </div>
-          <div className="view-switch">
-            <span className="col gap2 grow">
-              <span className="strong">Show the machine</span>
-              <span className="tiny dim">On every card, This PC too.</span>
-            </span>
-            <Switch on={view.showMachine} label="Show the machine on every card" onChange={() => onView({ ...view, showMachine: !view.showMachine })} />
-          </div>
+          {SORT_BYS.map((o) => choice(`s-${o.id}`, o.name, view.sort === o.id, () => onView({ ...view, sort: o.id })))}
+          <span className="menu-gap" role="separator" />
+          {choice("machine", "Show the machine on every card", view.showMachine, () => onView({ ...view, showMachine: !view.showMachine }), "menuitemcheckbox")}
         </div>
       )}
     </span>

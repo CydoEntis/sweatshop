@@ -26,7 +26,7 @@ export type Stats = {
 
 const NO_STATS: Stats = { score: 0, streak: 0, bestStreak: 0, boils: 0, lastReplyAt: 0, helpersHired: 0, slips: 0, foremenFired: 0 };
 
-export const DEFAULT_KEYS: Keys = { newProject: "Mod+N", shutUp: "Escape", floor: "Mod+J", voice: "Mod+Shift+M", send: "enter" };
+export const DEFAULT_KEYS: Keys = { palette: "Mod+K", newProject: "Mod+N", shutUp: "Escape", floor: "Mod+J", voice: "Mod+Shift+M", send: "enter" };
 
 export const DEFAULT_SETTINGS: Settings = {
   permissionMode: "acceptEdits",

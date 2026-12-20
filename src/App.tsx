@@ -5,7 +5,11 @@ import { Chat } from "./components/Chat";
 import { Composer, type Btw, type Outgoing } from "./components/Composer";
 import { ContextMenu, type MenuAt, type MenuEntry } from "./components/ContextMenu";
 import { Confirm, TokensDialog } from "./components/Dialogs";
-import { PERMISSIONS, SettingsDialog, type SettingsTab } from "./components/Settings";
+import { PERMISSIONS, SETTINGS_TABS, SettingsDialog, type SettingsTab } from "./components/Settings";
+import { CommandPalette } from "./components/CommandPalette";
+import type { PaletteItem } from "./lib/palette";
+import { GROUP_BYS, SORT_BYS } from "./lib/sideView";
+import { EFFECTS } from "./components/LookControls";
 import { FloorDrawer } from "./components/FloorDrawer";
 import { HelperSession } from "./components/HelperSession";
 import { BreakRoom } from "./components/BreakRoom";
@@ -25,7 +29,7 @@ import { PaneHead, ScoreCard, TitleBar } from "./components/TopBar";
 import { agentSkills, botHome, downloadFile, errorText, gitChanged, gitCheckpoint, gitClone, gitInfo, gitPrepare, gitScrap, followJob, remoteOf, runForeman, scratchDir, sendFiles, stopJob } from "./lib/api";
 import { burnRate, canSlip, currentShift, findHelper, projectTokens } from "./lib/crew";
 import { foremanName, helperTag } from "./lib/names";
-import { bossName, card, floorReducer, freshProject, isBlankDraft, isBusy, lastOrder, newId, projectLabel, recapOf, restore, runningReply, shiftCount, sys } from "./lib/floor";
+import { bossName, card, floorReducer, freshProject, isBlankDraft, isBusy, lastOrder, newId, projectLabel, recapOf, restore, runningReply, sessionTitle, shiftCount, sys } from "./lib/floor";
 import { clock, folderName, parentFolder } from "./lib/format";
 import { Fx, LOW_EFFECTS, prefersReducedMotion, RUSH_PER_KEY, rushNow } from "./lib/fx";
 import { matches } from "./lib/keys";
@@ -40,7 +44,7 @@ import { loadBots, loadFloor, loadCloneInto, loadRecent, loadProgress, loadSetti
 import type { AgentSkill, BranchPlan, Machine, Order, Project, Provider, RageLevel, Reply, Settings, ToastKind, WorkEvent } from "./lib/types";
 import { Welcome, type Setup } from "./components/Welcome";
 import { hints } from "./lib/hints";
-import { applyScale, applyTheme, applyType } from "./lib/theme";
+import { applyScale, applyTheme, applyType, THEMES } from "./lib/theme";
 
 /** Streaming updates arrive many times a second; saving waits for a quiet moment. */
 const SAVE_DELAY_MS = 600;
@@ -117,6 +121,7 @@ export default function App() {
   const [closing, setClosing] = useState<string>();
   /** The project whose name is being edited in the sidebar. */
   const [renaming, setRenaming] = useState<string>();
+  const [palette, setPalette] = useState(false);
   /** The open right-click menu: on a project in the sidebar, or anywhere in the main pane. */
   const [menu, setMenu] = useState<{ projectId: string; at: MenuAt; where: "side" | "main"; copy?: string }>();
   const closeMenu = useCallback(() => setMenu(undefined), []);
@@ -1627,7 +1632,10 @@ export default function App() {
       if (e.defaultPrevented || e.key === "Escape") return;
       const keys = settingsRef.current.keys;
       const p = floorRef.current.projects.find((x) => x.id === floorRef.current.selectedId);
-      if (matches(e, keys.newProject)) {
+      if (matches(e, keys.palette)) {
+        e.preventDefault();
+        setPalette((o) => !o);
+      } else if (matches(e, keys.newProject)) {
         e.preventDefault();
         newProject();
       } else if (matches(e, keys.floor) && p && !p.fresh) {
@@ -1686,6 +1694,35 @@ export default function App() {
     return items;
   };
 
+  /** Everything the command palette offers, built when it opens. */
+  const paletteItems = (): PaletteItem[] => {
+    const items: PaletteItem[] = [];
+    const set = (patch: Partial<Settings>) => setSettings((s) => ({ ...s, ...patch }));
+    if (selected && !selected.fresh) {
+      if (isBusy(selected)) items.push({ id: "chat-shutup", group: "This chat", label: "Shut up", hint: "stop the foreman and crew", keys: settings.keys.shutUp, run: () => void shutUp(selected.id) });
+      for (const m of menuItems(selected, "main")) if (m !== "gap") items.push({ id: `chat-${m.label}`, group: "This chat", label: m.label, run: m.onPick });
+    }
+    for (const p of floor.projects) {
+      if (p.bot) continue;
+      const where = [p.noProject ? "no folder" : folderName(p.root), p.machine?.name].filter(Boolean).join(" · ");
+      items.push({ id: `p-${p.id}`, group: "Projects", label: sessionTitle(p), hint: where, run: () => dispatch({ type: "select", projectId: p.id }) });
+    }
+    for (const b of bots) if (b.status !== "fired") items.push({ id: `b-${b.id}`, group: "Bots", label: b.name, hint: b.line, run: () => chatWithBot(b.id) });
+    items.push(
+      { id: "a-new", group: "Actions", label: "New project", keys: settings.keys.newProject, run: newProject },
+      { id: "a-hall", group: "Actions", label: "Open the Break Room", hint: "bots", run: () => openHall() },
+      { id: "a-build", group: "Actions", label: "Build a new bot", run: () => openHall(blankBot(newId("bot"))) },
+      { id: "a-trophies", group: "Actions", label: "Achievements", run: openTrophies },
+      { id: "a-sound", group: "Actions", label: settings.sound ? "Turn sound off" : "Turn sound on", run: () => set({ sound: !settings.sound }) },
+    );
+    for (const g of GROUP_BYS) if (g.id !== settings.sideView.group) items.push({ id: `a-g-${g.id}`, group: "Actions", label: `Group projects by ${g.name.toLowerCase()}`, run: () => set({ sideView: { ...settings.sideView, group: g.id } }) });
+    for (const o of SORT_BYS) if (o.id !== settings.sideView.sort) items.push({ id: `a-s-${o.id}`, group: "Actions", label: `Sort projects by ${o.name.toLowerCase()}`, run: () => set({ sideView: { ...settings.sideView, sort: o.id } }) });
+    for (const t of THEMES) items.push({ id: `l-${t.id}`, group: "Look", label: `Theme: ${t.name}`, hint: t.id === settings.theme ? "current" : t.desc, run: () => set({ theme: t.id }) });
+    for (const e of EFFECTS) items.push({ id: `l-fx-${e.id}`, group: "Look", label: `Effects: ${e.name}`, hint: e.id === settings.effects ? "current" : undefined, run: () => set({ effects: e.id }) });
+    for (const t of SETTINGS_TABS) items.push({ id: `s-${t.id}`, group: "Settings", label: `Settings: ${t.label}`, hint: t.blurb, run: () => openSettings(t.id) });
+    return items;
+  };
+
   const menuItems = (p: Project, where: "side" | "main", copy?: string): MenuEntry[] => {
     const close: MenuEntry = { label: p.fresh ? "Discard draft" : "Close project", danger: true, onPick: () => askClose(p.id) };
     const rename: MenuEntry = { label: "Rename", onPick: () => setRenaming(p.id) };
@@ -1705,7 +1742,7 @@ export default function App() {
     <div ref={rootRef} className={`app${quaking && !reduced ? " boil" : ""}${reduced ? " still" : ""}`} style={{ borderTop: `${TOP_BAR[stage]} solid ${accent}` }} onKeyDown={onRootKey}>
       <BotDefs />
       <div className="vignette" aria-hidden style={{ boxShadow: VIGNETTE[stage] }} />
-      <TitleBar level={level} />
+      <TitleBar level={level} palette={{ keys: settings.keys.palette, onOpen: () => setPalette(true) }} />
       <div className="body">
           <Sidebar
             update={updates.offer && { version: updates.offer.version, onOpen: () => openSettings("updates") }}
@@ -1961,6 +1998,7 @@ export default function App() {
           onGo={() => void closeProject(closing)}
         />
       )}
+      {palette && <CommandPalette items={paletteItems()} onClose={() => setPalette(false)} />}
       {modal === "settings" && (
         <SettingsDialog
           settings={settings}
