@@ -9,7 +9,11 @@ fn main() {
             eprintln!("--service needs the data folder");
             std::process::exit(2);
         };
-        if let Err(e) = sweatshop_lib::run_service(dir.into()) {
+        let build = match (args.next(), args.next()) {
+            (Some(flag), Some(id)) if flag == "--build" => Some(id.to_string_lossy().into_owned()),
+            _ => None,
+        };
+        if let Err(e) = sweatshop_lib::run_service(dir.into(), build) {
             eprintln!("{e}");
             std::process::exit(1);
         }

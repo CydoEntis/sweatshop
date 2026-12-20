@@ -19,8 +19,8 @@ mod validate;
 mod voice;
 
 /// Runs the background service instead of the window, when started with `--service <dir>`.
-pub fn run_service(dir: std::path::PathBuf) -> Result<(), String> {
-    service::main(dir)
+pub fn run_service(dir: std::path::PathBuf, build: Option<String>) -> Result<(), String> {
+    service::main(dir, build)
 }
 
 pub fn run() {

@@ -106,9 +106,11 @@ pub async fn reach(dir: &Path) -> Result<Conn, String> {
 fn spawn(dir: &Path) -> Result<(), String> {
     let exe =
         std::env::current_exe().map_err(|e| format!("can't find Sweatshop's program: {e}"))?;
-    let mut cmd = std::process::Command::new(exe);
+    let mut cmd = std::process::Command::new(program(&exe, dir)?);
     cmd.arg("--service")
         .arg(dir)
+        .arg("--build")
+        .arg(service::build_id())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -128,6 +130,42 @@ fn spawn(dir: &Path) -> Result<(), String> {
     cmd.spawn()
         .map(drop)
         .map_err(|e| format!("couldn't start the Sweatshop service: {e}"))
+}
+
+/// What the service runs from. Windows locks a running program's file, so a service running
+/// Sweatshop itself would stop a rebuild or an update from replacing it; there it runs from its
+/// own copy in the data folder, one per build. Elsewhere a running program can be replaced, so it
+/// runs Sweatshop itself.
+#[cfg(windows)]
+fn program(exe: &Path, dir: &Path) -> Result<PathBuf, String> {
+    use std::hash::{Hash, Hasher};
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).map_err(|e| format!("couldn't make {}: {e}", bin.display()))?;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    service::build_id().hash(&mut hasher);
+    let copy = bin.join(format!("sweatshop-service-{:016x}.exe", hasher.finish()));
+    if !copy.exists() {
+        // Copied under another name first, so a half-written copy never runs.
+        let part = copy.with_extension("part");
+        std::fs::copy(exe, &part)
+            .map_err(|e| format!("couldn't copy Sweatshop for its service: {e}"))?;
+        std::fs::rename(&part, &copy)
+            .map_err(|e| format!("couldn't copy Sweatshop for its service: {e}"))?;
+    }
+    // Copies from older builds go; one an old service still runs is locked and goes next time.
+    if let Ok(entries) = std::fs::read_dir(&bin) {
+        for entry in entries.flatten() {
+            if entry.path() != copy {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+    Ok(copy)
+}
+
+#[cfg(not(windows))]
+fn program(exe: &Path, _dir: &Path) -> Result<PathBuf, String> {
+    Ok(exe.to_path_buf())
 }
 
 /// Asks an out-of-date service to quit; it only does when nothing is running.

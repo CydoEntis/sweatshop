@@ -135,7 +135,9 @@ between orders gives the new one a recap of the chat.
 ## Closing the window
 
 Orders run in a background service, not in the window: the same program started with
-`--service`, which the window starts when it isn't running. Closing the window, the window
+`--service`, which the window starts when it isn't running. On Windows it runs from its own copy
+of the program in the `bin` folder of Sweatshop's data folder, because Windows won't let a running
+program's file be replaced, and a service holding it would block a rebuild. Closing the window, the window
 crashing, or the window restarting doesn't stop a foreman; reopen Sweatshop and each order
 carries on where you left it, with everything it did meanwhile. Bot team rounds and handover
 notes are run by the window, so those stop with it.

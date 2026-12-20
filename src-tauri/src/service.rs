@@ -61,6 +61,14 @@ fn records_dir(dir: &Path) -> PathBuf {
 
 /// Which program and build this is: the path of the program file and when it last changed.
 pub fn build_id() -> String {
+    BUILD.get_or_init(own_build_id).clone()
+}
+
+/// The build this process belongs to. A service started from a copy of the program (see
+/// service_client::program) is told the original's, so the windows still recognise it.
+static BUILD: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+fn own_build_id() -> String {
     let exe = std::env::current_exe().ok();
     let changed = exe
         .as_ref()
@@ -334,8 +342,13 @@ fn clear_old_records(dir: &Path) {
     }
 }
 
-/// Runs the service until it has been idle long enough. Called with `--service <data dir>`.
-pub fn main(dir: PathBuf) -> Result<(), String> {
+/// Runs the service until it has been idle long enough. Called with `--service <data dir>`, and
+/// `--build <id>` when it runs from a copy of the program.
+pub fn main(dir: PathBuf, build: Option<String>) -> Result<(), String> {
+    if let Some(build) = build {
+        // Set once, before anything reads it.
+        let _ = BUILD.set(build);
+    }
     fs::create_dir_all(records_dir(&dir))
         .map_err(|e| format!("couldn't make {}: {e}", dir.display()))?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
