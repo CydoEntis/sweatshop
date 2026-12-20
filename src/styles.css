@@ -323,7 +323,6 @@ button:disabled {
   align-items: center;
   gap: 14px;
   padding: 0 12px 0 18px;
-  border-bottom: 1px solid var(--line);
   transition: background 0.5s;
   position: relative;
   z-index: 20;
@@ -358,7 +357,6 @@ button:disabled {
 .where .wt {
   margin-left: 6px;
   padding: 0 5px;
-  border: 1px solid var(--line2);
   border-radius: 4px;
   font-size: 10.5px;
 }
@@ -529,7 +527,6 @@ button:disabled {
   position: absolute;
   z-index: 40;
   background: #171411;
-  border: 1px solid #463d33;
   border-radius: 12px;
   padding: 6px;
   box-shadow: 0 16px 40px #000c;
@@ -611,7 +608,6 @@ button:disabled {
   width: 100%;
   height: 32px;
   background: #0a0908;
-  border: 1px solid var(--line2);
   border-radius: 7px;
   padding: 0 9px;
   font-size: 12px;
@@ -635,7 +631,6 @@ button:disabled {
   margin-top: 2px;
 }
 .check.boxed {
-  border: 1px solid var(--line2);
   border-radius: 10px;
   padding: 10px;
   margin-top: 6px;
@@ -646,7 +641,6 @@ button:disabled {
 .side {
   width: var(--side);
   flex: none;
-  border-right: 1px solid #1e1a16;
   background: #0c0a09;
   display: flex;
   flex-direction: column;
@@ -901,7 +895,6 @@ button:disabled {
 .sc-rows {
   margin: 2px 0 8px 18px;
   padding-left: 8px;
-  border-left: 1px solid #26211c;
   display: flex;
   flex-direction: column;
 }
@@ -944,7 +937,6 @@ button:disabled {
   pointer-events: none;
   border-radius: 12px;
   background: #141110;
-  border: 1px solid #2e2721;
   box-shadow: 0 16px 48px #000d;
   animation: msgin 0.14s ease-out;
 }
@@ -953,7 +945,6 @@ button:disabled {
   flex-direction: column;
   gap: 6px;
   padding: 12px 14px 10px;
-  border-bottom: 1px solid #221d18;
 }
 .hc-line {
   display: flex;
@@ -1010,7 +1001,6 @@ button:disabled {
   flex-direction: column;
   gap: 5px;
   padding: 8px 14px 12px;
-  border-top: 1px solid #221d18;
 }
 .hc-crew-head {
   font-size: 11.5px;
@@ -1037,7 +1027,6 @@ button:disabled {
   flex-direction: column;
   gap: 2px;
   padding: 8px 8px 10px;
-  border-top: 1px solid #1e1a16;
   background: #0b0908;
 }
 .side-mach-bar {
@@ -1142,7 +1131,6 @@ button:disabled {
   gap: 2px;
   margin-top: 4px;
   padding-top: 6px;
-  border-top: 1px solid #1a1613;
 }
 .side-settings {
   flex: 1;
@@ -1256,7 +1244,6 @@ button:disabled {
 .bubble-me {
   max-width: min(560px, 88%);
   background: #221e1a;
-  border: 1px solid var(--line2);
   padding: 11px 15px;
   border-radius: 16px 16px 4px 16px;
   white-space: pre-wrap;
@@ -1277,7 +1264,6 @@ button:disabled {
   max-width: 120px;
   object-fit: cover;
   border-radius: 6px;
-  border: 1px solid var(--line2);
 }
 .thumb-missing {
   display: inline-grid;
@@ -1376,7 +1362,6 @@ button:disabled {
 }
 .code-block {
   background: #0d0b0a;
-  border: 1px solid var(--line);
   border-radius: 8px;
   padding: 10px 12px;
   margin: 8px 0;
@@ -1598,7 +1583,7 @@ button:disabled {
 .box {
   position: relative;
   background: #120f0d;
-  border: 1.5px solid #463d33;
+  border: 1.5px solid #2a231d;
   border-radius: 18px;
   transition:
     border-color 0.3s,
@@ -1652,7 +1637,6 @@ button:disabled {
   display: grid;
   place-items: center;
   border-radius: 10px;
-  border: 1px solid var(--line2);
   color: var(--ink2);
 }
 .img-btn:hover {
@@ -1793,7 +1777,6 @@ button:disabled {
   width: 64px;
   height: 64px;
   border-radius: 8px;
-  border: 1px solid var(--line2);
   overflow: hidden;
   display: grid;
   place-items: center;
@@ -1871,7 +1854,6 @@ button:disabled {
   align-items: center;
   gap: 2px;
   padding: 7px 8px 6px;
-  border-bottom: 1px solid var(--line);
   border-radius: 16px 16px 0 0;
   background: #0e0c0a;
 }
@@ -1950,7 +1932,6 @@ button:disabled {
 /* ——— Helpers bar on top of the message box ——— */
 
 .dock {
-  border-bottom: 1px solid var(--line);
   border-radius: 16px 16px 0 0;
   background: #0e0c0a;
   overflow: hidden;
@@ -1976,7 +1957,6 @@ button:disabled {
   font-size: 10.5px;
   font-weight: 700;
   color: var(--dim);
-  border: 1px solid var(--line2);
   border-radius: 999px;
   padding: 0 7px;
   white-space: nowrap;
@@ -2118,7 +2098,6 @@ button:disabled {
 .floor {
   width: clamp(420px, 40%, 560px);
   flex: none;
-  border-left: 1px solid var(--line);
   background-color: #0c0a09;
   background-image: linear-gradient(#fff8ee05 1px, transparent 1px), linear-gradient(90deg, #fff8ee05 1px, transparent 1px);
   background-size: 28px 28px;
@@ -2164,7 +2143,6 @@ button:disabled {
   width: 34px;
   height: 34px;
   border-radius: 9px;
-  border: 1px solid var(--line2);
   color: var(--ink);
 }
 .close.filled {
@@ -2352,7 +2330,6 @@ button:disabled {
   gap: 2px;
   margin-top: 0;
   padding-top: 6px;
-  border-top: 1px solid var(--line);
 }
 .chatter > .disp {
   font-size: 13px;
@@ -2384,7 +2361,6 @@ button:disabled {
   width: min(460px, 92%);
   box-sizing: border-box;
   background: #141110;
-  border: 1px solid #463d33;
   border-radius: 16px;
   box-shadow: -20px 0 60px #000c;
   display: flex;
@@ -2397,7 +2373,6 @@ button:disabled {
   flex-direction: column;
   gap: 8px;
   padding: 14px 14px 10px 16px;
-  border-bottom: 1px solid var(--line);
 }
 .session-task {
   font-size: 16px;
@@ -2431,7 +2406,6 @@ button:disabled {
   line-height: 1.5;
 }
 .step-card {
-  border: 1px solid var(--line);
   border-radius: 10px;
   overflow: hidden;
   background: #0a0908;
@@ -2447,7 +2421,6 @@ button:disabled {
 .step-out {
   font-size: 11.5px;
   padding: 6px 10px;
-  border-top: 1px solid var(--line);
   white-space: pre;
   overflow-x: auto;
 }
@@ -2486,7 +2459,6 @@ button:disabled {
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
-  border-top: 1px solid var(--line);
   font-size: 12px;
   color: var(--dim2);
 }
@@ -2507,7 +2479,6 @@ button:disabled {
   max-height: calc(100vh - 40px);
   box-sizing: border-box;
   background: #171411;
-  border: 1px solid var(--line2);
   border-radius: 20px;
   padding: 24px;
   display: flex;
@@ -2547,7 +2518,6 @@ button:disabled {
   font-weight: 800;
 }
 .btn-quiet {
-  border: 1px solid var(--line2);
   background: #221e1a;
   color: var(--ink);
 }
@@ -2573,7 +2543,6 @@ button:disabled {
 
 .tabs {
   display: flex;
-  border: 1px solid var(--line2);
   border-radius: 10px;
   padding: 3px;
   gap: 4px;
@@ -2607,7 +2576,6 @@ button:disabled {
   gap: 10px;
   align-items: flex-start;
   padding: 10px 12px;
-  border: 1px solid var(--line2);
   border-radius: 10px;
   cursor: pointer;
 }
@@ -2635,7 +2603,6 @@ button:disabled {
   align-items: center;
   padding: 6px 4px;
   font-size: 13px;
-  border-bottom: 1px solid var(--line);
 }
 .cmd-yellow {
   color: var(--yellow);
@@ -2645,7 +2612,6 @@ button:disabled {
   grid-template-columns: 140px 90px 1fr;
   gap: 10px;
   padding: 8px 4px;
-  border-bottom: 1px solid var(--line);
 }
 
 .stat-grid {
@@ -2906,7 +2872,6 @@ button.trow:hover {
   font-weight: 700;
   color: var(--ink2);
   background: #1e1a16;
-  border: 1px solid var(--line2);
   border-radius: 5px;
   padding: 2px 7px;
 }
@@ -3329,7 +3294,6 @@ button.trow:hover {
   padding: 0 10px;
   border-radius: 9px;
   background: #0e0c0a;
-  border: 1px solid #332c25;
   color: #968c7f;
   flex: none;
 }
@@ -3374,7 +3338,6 @@ button.trow:hover {
 }
 .pick-chat {
   flex: none;
-  border-top: 1px solid #26211c;
   border-radius: 0 0 8px 8px;
   margin-top: 2px;
   padding-top: 9px;
@@ -3405,11 +3368,11 @@ button.trow:hover {
 .settings-body {
   min-height: 300px;
 }
-.settings-body code {
+.settings-body code,
+.set-body code {
   font-family: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
   font-size: 11.5px;
   background: #0e0c0a;
-  border: 1px solid #332c25;
   border-radius: 5px;
   padding: 1px 5px;
   color: var(--ink);
@@ -3432,13 +3395,11 @@ button.trow:hover {
   align-items: center;
   gap: 10px;
   padding: 6px 4px;
-  border-bottom: 1px solid #26211c;
 }
 .kbd-btn {
   min-width: 110px;
   padding: 5px 10px;
   border-radius: 7px;
-  border: 1px solid #463d33;
   background: #0e0c0a;
   font-family: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
   font-size: 12px;
@@ -3455,7 +3416,6 @@ button.trow:hover {
   padding: 10px 12px;
   border-radius: 10px;
   background: #120f0d;
-  border: 1px solid #26211c;
 }
 .account .pill {
   border: 1px solid;
@@ -3490,7 +3450,6 @@ button.trow:hover {
 .working-on .wt,
 .tag {
   padding: 0 5px;
-  border: 1px solid var(--line2);
   border-radius: 4px;
   font-size: 10.5px;
   color: var(--dim);
@@ -3509,7 +3468,6 @@ button.trow:hover {
   gap: 12px;
   margin-left: -18px;
   padding-left: 18px;
-  border-right: 1px solid #1e1a16;
   background: #0c0a09;
 }
 .top .where {
@@ -3681,7 +3639,6 @@ button.trow:hover {
   flex: none;
   overflow: hidden;
   padding: 8px 0;
-  border-right: 1px solid #221d18;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -3858,7 +3815,6 @@ button.trow:hover {
   display: flex;
   flex-direction: column;
   padding: 8px;
-  border-left: 1px solid #221d18;
 }
 .mp-effort-head {
   display: flex;
@@ -3867,7 +3823,6 @@ button.trow:hover {
   flex: none;
   padding: 0 6px;
   margin-bottom: 6px;
-  border-bottom: 1px solid #221d18;
   font-size: 12.5px;
   color: var(--dim2);
 }
@@ -3898,7 +3853,6 @@ button.trow:hover {
 }
 .mp-foot {
   padding: 9px 12px;
-  border-top: 1px solid #221d18;
   background: #100e0c;
   font-size: 11.5px;
   color: var(--yellow);
@@ -4007,7 +3961,6 @@ button.trow:hover {
 }
 .md-code {
   background: #241e18;
-  border: 1px solid #2f271f;
   border-radius: 5px;
   padding: 0 5px;
   font-size: 0.86em;
@@ -4089,7 +4042,6 @@ button.trow:hover {
 }
 .md-table-wrap {
   overflow-x: auto;
-  border: 1px solid var(--line2);
   border-radius: 10px;
   background: #0e0c0b;
 }
@@ -4127,7 +4079,6 @@ button.trow:hover {
   white-space: nowrap;
 }
 .md-pre {
-  border: 1px solid var(--line2);
   border-radius: 10px;
   background: #0d0b0a;
   overflow: hidden;
@@ -4138,7 +4089,6 @@ button.trow:hover {
   justify-content: space-between;
   padding: 4px 6px 4px 12px;
   background: #16120f;
-  border-bottom: 1px solid var(--line);
   font-size: 11px;
   color: var(--dim2);
 }
@@ -4207,7 +4157,6 @@ button.trow:hover {
   cursor: default;
 }
 .btn-line {
-  border: 1px solid var(--line2);
   color: var(--ink2);
 }
 .btn-line:hover {
@@ -4264,7 +4213,6 @@ button.trow:hover {
   flex-direction: column;
   gap: 10px;
   padding: 12px;
-  border: 1px solid var(--line2);
   border-radius: 14px;
   background: #13100d;
 }
@@ -4338,7 +4286,6 @@ button.trow:hover {
 .bot-stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  border-top: 1px solid var(--line);
   padding-top: 8px;
   font-size: 10.5px;
   color: var(--dim2);
@@ -4401,7 +4348,6 @@ button.trow:hover {
 }
 .builder-art {
   position: relative;
-  border: 1px solid var(--line2);
   border-radius: 14px;
   overflow: hidden;
 }
@@ -4459,7 +4405,6 @@ button.trow:hover {
   display: flex;
   align-items: center;
   gap: 12px;
-  border-top: 1px solid var(--line);
   padding-top: 12px;
   margin-top: 6px;
 }
@@ -4479,7 +4424,6 @@ button.trow:hover {
   padding: 3px;
   border-radius: 10px;
   background: #0e0c0a;
-  border: 1px solid var(--line);
 }
 .side-tabs button {
   flex: 1;
@@ -4564,7 +4508,6 @@ button.trow:hover {
   gap: 9px;
   padding: 6px 8px;
   border-radius: 10px;
-  border: 1px solid var(--line2);
   background: #13100d;
   text-align: left;
   font-size: 12.5px;
@@ -4841,7 +4784,6 @@ button.trow:hover {
   padding: 12px 14px;
   border-radius: 10px;
   background: #17130f;
-  border: 1px solid var(--line2);
 }
 .update-notes {
   white-space: pre-wrap;
@@ -5584,4 +5526,66 @@ button.trow:hover {
 }
 .side-trophies:hover {
   background: #17130f;
+}
+
+/* ——— No borders: areas are told apart by shade. Rails #0C0A08, panels #15110E–#17130F,
+   controls #1C1814, pressed #221C17–#2A231D; selected is a fill, status a faint wash. ——— */
+.top {
+  background: #0c0a08;
+}
+.where .wt,
+.check.boxed,
+.thumb-missing,
+.img-btn,
+.close.bordered,
+.btn-line,
+.builder-art,
+.step-card,
+.account,
+.crew-pick,
+.update-offer,
+.field,
+.tabs,
+.perm {
+  background: #1c1814;
+}
+.tag {
+  background: #221c17;
+}
+.pop-menu,
+.hover-card {
+  background: #1c1814;
+}
+.pick-search {
+  background: #0f0c0a;
+}
+.code-block,
+.md-pre,
+.md-table-wrap {
+  background: #15110e;
+}
+.md-pre-head {
+  background: #1c1814;
+}
+.floor {
+  background-color: #100d0b;
+}
+.session {
+  background: #17130f;
+}
+.kbd,
+.kbd-btn {
+  background: #2a231d;
+}
+.side-tabs {
+  background: #15110e;
+}
+.perm.on {
+  background: #2a231d;
+}
+.perm.danger.on {
+  background: #ff6b571f;
+}
+.set-body code {
+  background: #0f0c0a;
 }
