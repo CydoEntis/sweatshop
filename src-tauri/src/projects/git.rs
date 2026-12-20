@@ -90,6 +90,15 @@ async fn repo_top(folder: &str, machine: Option<Machine>) -> Result<Place, Strin
         .ok_or_else(|| NOT_A_REPO.to_owned())
 }
 
+/// The project's `origin` remote, as git has it.
+pub async fn origin(folder: &str, machine: Option<Machine>) -> Result<String, String> {
+    let top = repo_top(folder, machine).await?;
+    git(&top, &["remote", "get-url", "origin"], None)
+        .await
+        .map(|url| url.trim().to_owned())
+        .map_err(|_| "this project has no origin remote".to_owned())
+}
+
 /// The repository's top folder: git reports paths from there, and a foreman in a subfolder
 /// can still change files above it.
 async fn top_level(folder: &Place) -> Option<Place> {

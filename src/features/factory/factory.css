@@ -1118,3 +1118,39 @@ button.fx-title:hover {
 .fx-plane-place label:not(.grow) {
   flex: 0 1 120px;
 }
+
+/* ——— While the floor loads, and when it can't be read ——— */
+.fx-skel-title {
+  width: 180px;
+  height: 26px;
+  border-radius: 8px;
+}
+.fx-skel-tally {
+  width: 260px;
+}
+.fx-skel-card {
+  flex: none;
+  height: 92px;
+  border-radius: 10px;
+}
+.fx-down {
+  display: grid;
+  place-items: center;
+}
+.fx-down-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(520px, 100%);
+}
+.fx-down-title {
+  font-size: 30px;
+  color: var(--fx-red);
+}
+.fx-down-card p {
+  margin: 0;
+  line-height: 1.5;
+}
+.fx-stale {
+  align-items: flex-start;
+}

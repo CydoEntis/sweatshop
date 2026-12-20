@@ -1,3 +1,5 @@
+import { ErrorNote } from "../../shared/ui/ErrorNote";
+import { Skeleton } from "../../shared/ui/Skeleton";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { errorText, factoryFile, followJob, type FactoryAct, type StationRun } from "../../shared/api";
 import { folderColor } from "../../shared/format";
@@ -66,8 +68,8 @@ function FileView({ dir, file }: { dir: string; file: string }) {
       live = false;
     };
   }, [dir, file]);
-  if (error) return <p className="faint">{error}</p>;
-  if (text === undefined) return <p className="faint">Reading {file}…</p>;
+  if (error) return <ErrorNote className="small" lead={`Couldn't read ${file}`} text={error} />;
+  if (text === undefined) return <Skeleton rows={6} label={`Reading ${file}`} widths={["55%", "90%", "80%", "95%", "70%", "40%"]} />;
   return <Markdown text={text} />;
 }
 

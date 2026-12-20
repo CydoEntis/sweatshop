@@ -46,6 +46,7 @@ pub fn run() {
             factory::window::factory_tickets,
             factory::window::factory_ticket_labels,
             factory::window::factory_ticket_text,
+            projects::pulls::pull_requests,
             factory::window::tracker_keys,
             factory::window::tracker_key_save,
             factory::window::tracker_key_remove,

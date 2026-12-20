@@ -52,17 +52,27 @@ export function CrashScreen({ crash }: { crash: Crash }) {
 }
 
 /** One chat broke: the rest of the app keeps working. */
-export function PaneCrash({ crash, retry }: { crash: Crash; retry: () => void }) {
+export function PaneCrash({
+  crash,
+  retry,
+  what = "This chat",
+  still = "It's still saved. Try again, or switch to another project.",
+}: {
+  crash: Crash;
+  retry: () => void;
+  what?: string;
+  still?: string;
+}) {
   return (
     <div className="pane-crash" role="alert">
-      <span className="strong">This chat hit a bug and couldn't be drawn.</span>
-      <span className="small dim">It's still saved. Try again, or switch to another project.</span>
+      <span className="strong">{what} hit a bug and couldn't be drawn.</span>
+      <span className="small dim">{still}</span>
       <pre className="error-raw mono">{crash.error.message}</pre>
       <span className="row gap8">
         <button type="button" className="btn-cream" onClick={retry}>
           Try again
         </button>
-        <CopyButton text={crashText("A chat", crash)} label="Copy the details" />
+        <CopyButton text={crashText(what, crash)} label="Copy the details" />
       </span>
     </div>
   );

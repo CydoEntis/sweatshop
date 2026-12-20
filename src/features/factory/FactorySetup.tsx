@@ -1,3 +1,4 @@
+import { Skeleton } from "../../shared/ui/Skeleton";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import {
@@ -353,7 +354,13 @@ export function FactorySetup({
       </div>
       <div className="fx-setup-body">
         {tab === "stations" &&
-          (lineView && line ? <LineEditor view={lineView} line={line} onChange={setLine} /> : <p className="small dim">{form.repo ? "Reading the line…" : "Pick a repo first."}</p>)}
+          (lineView && line ? (
+            <LineEditor view={lineView} line={line} onChange={setLine} />
+          ) : form.repo ? (
+            <Skeleton rows={5} icon label="Reading who works each station" widths={["35%", "45%", "40%", "50%", "30%"]} />
+          ) : (
+            <p className="small dim">Pick a repo first.</p>
+          ))}
         {tab === "rules" && (
           <div className="fx-setup-grid">
             <section>

@@ -405,10 +405,11 @@ export default function App() {
         <main className="main" style={{ background: MAIN_BG[glow] }} onContextMenu={onMainMenu}>
           {selected && <PaneHead project={selected} accent={accent} mood={mood} moodShort={moodShort} tokens={totals.total} wasted={totals.wasted} onTokens={() => setModal("tokens")} />}
           {factoryOpen ? (
-            <CrashGuard where="The factory" fallback={(crash, retry) => <PaneCrash crash={crash} retry={retry} />}>
+            <CrashGuard where="The factory" fallback={(crash, retry) => <PaneCrash crash={crash} retry={retry} what="The factory floor" still="Jobs keep running in the background. Try again, or open a project." />}>
               <FactoryFloor
                 view={factory.view}
                 error={factory.error}
+                onRetry={() => void factory.refresh()}
                 burst={factory.burst}
                 sentBack={factory.sentBack}
                 now={now}

@@ -259,6 +259,29 @@ export type TicketQuery = { search?: string; mine?: boolean; label?: string };
 export const factoryTickets = (repo: string, query: TicketQuery) => invoke<{ tickets: ListedTicket[]; more: boolean }>("factory_tickets", { repo, query });
 export const factoryTicketLabels = (repo: string) => invoke<{ name: string; color: string | null }[]>("factory_ticket_labels", { repo });
 export const factoryTicketText = (repo: string, key: string) => invoke<string>("factory_ticket_text", { repo, key });
+/** One open pull request, as `gh` reads it. Sweatshop only lists them; it never merges. */
+export type Pull = {
+  number: number;
+  title: string;
+  branch: string;
+  base: string;
+  author: string | null;
+  bot: boolean;
+  draft: boolean;
+  checks: { passed: number; failed: number; running: number };
+  /** Null when the repo asks for no review. */
+  review: "approved" | "changes" | "required" | null;
+  updated: string | null;
+  url: string | null;
+  labels: { name: string; color: string | null }[];
+  additions: number;
+  deletions: number;
+  files: number;
+};
+/** `repo` is `owner/name`. */
+export type PullPage = { repo: string; pulls: Pull[]; more: boolean };
+export const pullRequests = (folder: string, query: { search?: string; mine?: boolean }, machine?: Remote) => invoke<PullPage>("pull_requests", { folder, machine, query });
+
 /** Which trackers have a key saved; never the keys themselves. */
 export const trackerKeys = () => invoke<KeyedTracker[]>("tracker_keys");
 /** Tries the key, saves it in the secure store, and answers with whose it is. */

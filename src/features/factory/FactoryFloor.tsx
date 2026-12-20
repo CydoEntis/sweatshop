@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { FactoryAct, FloorView, HandedIn } from "../../shared/api";
 import { compactNumber, folderColor, withCommas } from "../../shared/format";
 import type { Provider } from "../../shared/types";
+import { ErrorBody, ErrorNote } from "../../shared/ui/ErrorNote";
 import { ICON, Stroke } from "../../shared/ui/Icons";
 import { Select } from "../../shared/ui/Select";
 import { FactorySetup } from "./FactorySetup";
@@ -22,6 +23,7 @@ const STOP_AT = 0.9;
 export type FloorProps = {
   view: FloorView | undefined;
   error: string | undefined;
+  onRetry: () => void;
   burst: Burst | undefined;
   sentBack: Record<string, number>;
   now: number;
@@ -115,6 +117,62 @@ function Lane({ id, jobs, children }: { id: LaneId; jobs: FloorJob[]; children: 
   );
 }
 
+/** Cards per lane while the floor loads, so the placeholder looks like a floor with work on it. */
+const SKELETON_CARDS = [2, 1, 3, 1, 2, 0, 1];
+
+function FloorSkeleton() {
+  const columns = SKELETON_CARDS.map((n) => (n ? "minmax(150px, 1fr)" : EMPTY_LANE)).join(" ");
+  return (
+    <div className="fx-floor" role="status" aria-label="Reading the factory floor">
+      <header className="fx-head">
+        <span className="skel-bar fx-skel-title" />
+        <span className="skel-bar fx-skel-tally" />
+      </header>
+      <div className="fx-lanes" style={{ gridTemplateColumns: columns }}>
+        {LANES.map((l, i) => {
+          const cards = SKELETON_CARDS[i] ?? 0;
+          return (
+            <section key={l.id} className={`fx-lane ${l.id}${cards ? "" : " empty"}`}>
+              <header>
+                <span className="mono faint">{l.n}</span>
+                <span className="fx-lane-name">{l.name}</span>
+              </header>
+              {cards > 0 && (
+                <div className="fx-lane-body">
+                  {Array.from({ length: cards }, (_, c) => (
+                    <span key={c} className="skel-bar skel-block fx-skel-card" />
+                  ))}
+                </div>
+              )}
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** The floor couldn't be read at all: usually the background service isn't running. */
+function FloorDown({ error, onRetry }: { error: string; onRetry: () => void }) {
+  return (
+    <div className="fx-floor fx-down" role="alert">
+      <div className="fx-down-card">
+        <span className="disp it fx-down-title">The factory isn't answering.</span>
+        <p className="dim">Sweatshop couldn't read the floor from its background service. Jobs already on the line are saved and pick up where they were once it's back.</p>
+        <div className="error-note">
+          <ErrorBody text={error} />
+        </div>
+        <span className="row gap8">
+          <button type="button" className="btn-cream" onClick={onRetry}>
+            <Stroke d={ICON.retry} size={13} width={2.4} />
+            Try again
+          </button>
+        </span>
+      </div>
+    </div>
+  );
+}
+
 /** The factory floor: every job on the line, by station, and the controls for the whole floor. */
 export function FactoryFloor(p: FloorProps) {
   const { view, now, act } = p;
@@ -138,7 +196,7 @@ export function FactoryFloor(p: FloorProps) {
   };
   const paused = view?.floor.paused ?? false;
 
-  if (!view && !p.error) return <div className="fx-floor fx-loading">Reading the floor…</div>;
+  if (!view) return p.error ? <FloorDown error={p.error} onRetry={p.onRetry} /> : <FloorSkeleton />;
   return (
     <div className="fx-floor">
       <header className="fx-head">
@@ -191,7 +249,14 @@ export function FactoryFloor(p: FloorProps) {
           </div>
         )}
       </header>
-      {p.error && <p className="fx-problem small">{p.error}</p>}
+      {p.error && (
+        <div className="fx-stale row gap8">
+          <ErrorNote className="small grow" lead="Lost touch with the factory, so this is what it last showed" text={p.error} />
+          <button type="button" className="icon-btn" title="Try again" aria-label="Try reading the floor again" onClick={p.onRetry}>
+            <Stroke d={ICON.retry} size={15} width={2.2} />
+          </button>
+        </div>
+      )}
       {paused && (
         <div className="fx-paused" role="status">
           <Stroke d={ICON.pause} size={14} width={2.6} />

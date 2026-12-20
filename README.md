@@ -173,6 +173,11 @@ Sweatshop only reads: it never changes, comments on or closes a ticket. A picked
 ticket starts its job with the text already read. Plane needs its address, workspace and project id
 in Factory setup; Linear can be narrowed to one team.
 
+**Pull requests.** Each GitHub project can list its open pull requests through your own `gh`,
+with their checks, review state and size; the factory's own are linked to the job that opened them.
+A project on another machine lists the same way, by its `origin`. Sweatshop only lists them: it
+never merges, approves, comments or closes.
+
 **What each station may do.** Nobody is watching to approve anything, so each station gets only the
 tools its job needs: planners, reviewers and the approver read and run read-only git; the builder
 edits its own worktree and runs only the repo's checks, its setup commands and the commands you

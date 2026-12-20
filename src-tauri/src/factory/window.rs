@@ -21,6 +21,7 @@ use crate::factory::pipeline;
 use crate::factory::settings::{self, Floor, JobNotes, RepoSettings};
 use crate::factory::tickets::{self, tracker_read_tools};
 use crate::projects::place::data_folder;
+use crate::projects::pulls::github_repo;
 use crate::service::Provider;
 use crate::service::client::{Service, factory_active};
 use crate::validate;
@@ -151,21 +152,7 @@ fn job_view(dir: PathBuf, pipeline: Option<&pipeline::Pipeline>) -> JobView {
 
 /// A GitHub remote's web page: `https://github.com/owner/repo`.
 fn github_page(remote: &str) -> Option<String> {
-    let rest = remote
-        .trim()
-        .strip_prefix("https://github.com/")
-        .or_else(|| remote.trim().strip_prefix("git@github.com:"))
-        .or_else(|| remote.trim().strip_prefix("ssh://git@github.com/"))?;
-    let path = rest.trim_end_matches('/').trim_end_matches(".git");
-    let mut parts = path.split('/');
-    let (owner, name) = (parts.next()?, parts.next()?);
-    let ok = |s: &str| {
-        !s.is_empty()
-            && s.chars()
-                .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
-    };
-    (ok(owner) && ok(name) && parts.next().is_none())
-        .then(|| format!("https://github.com/{owner}/{name}"))
+    github_repo(remote).map(|repo| format!("https://github.com/{repo}"))
 }
 
 /// The floor is read every couple of seconds; the remote seldom changes, so it's asked once.
