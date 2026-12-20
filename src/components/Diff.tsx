@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { errorText, gitFileDiff, remoteOf, type FileDiff } from "../lib/api";
 import { lineCount, parseDiff, type DiffLine } from "../lib/diff";
 import { fileKind, splitPath } from "../lib/fileKind";
@@ -11,6 +11,9 @@ type ChangedFile = Changed["files"][number];
 
 /** Lines shown before "Show all": enough for a normal edit, without freezing the chat on a huge one. */
 const FIRST_LINES = 400;
+/** A reply's diffs show by themselves up to this many files and changed lines; past that, click a file. */
+const AUTO_OPEN_FILES = 4;
+const AUTO_OPEN_LINES = 600;
 
 /** A file's badge: a small tile in its language's colour, like a file-type icon. */
 export function FileIcon({ path, size = 18 }: { path: string; size?: number }) {
@@ -107,21 +110,23 @@ function DiffBody({ diff, path }: { diff: FileDiff; path: string }) {
 
 type Loaded = { state: "loading" } | { state: "ok"; diff: FileDiff } | { state: "error"; text: string };
 
-function FileRow({ file, changed, project, onDownload }: { file: ChangedFile; changed: Changed; project: Project; onDownload: (top: string, path: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const [loaded, setLoaded] = useState<Loaded>();
+function FileRow({ file, changed, project, onDownload, startOpen }: { file: ChangedFile; changed: Changed; project: Project; onDownload: (top: string, path: string) => void; startOpen: boolean }) {
   const { dir, name } = splitPath(file.path);
   const { before, after } = changed;
   const canDiff = Boolean(before && after);
-  const toggle = () => {
-    if (!canDiff || !before || !after) return;
-    setOpen(!open);
-    if (open || loaded?.state === "ok" || loaded?.state === "loading") return;
+  const [open, setOpen] = useState(startOpen && canDiff);
+  const [loaded, setLoaded] = useState<Loaded>();
+  // Opening (by click or by itself) fetches the diff once.
+  useEffect(() => {
+    if (!open || loaded || !before || !after) return;
     setLoaded({ state: "loading" });
     gitFileDiff(changed.top, before, after, file.path, remoteOf(project.machine)).then(
       (diff) => setLoaded({ state: "ok", diff }),
       (e: unknown) => setLoaded({ state: "error", text: errorText(e) }),
     );
+  }, [open, loaded, before, after, changed.top, file.path, project.machine]);
+  const toggle = () => {
+    if (canDiff) setOpen(!open);
   };
   return (
     <div className={`cf${open ? " open" : ""}`}>
@@ -163,10 +168,13 @@ function FileRow({ file, changed, project, onDownload }: { file: ChangedFile; ch
 
 /** The files a shift changed: a card with each file's icon and line counts; click one for its diff. */
 export function ChangedFiles({ changed, project, onDownload }: { changed: Changed; project: Project; onDownload: (top: string, path: string) => void }) {
+  // A normal-sized change shows its diffs right in the chat; a big one lists its files to click into.
+  const lines = changed.files.reduce((n, f) => n + (f.added ?? 0) + (f.removed ?? 0), 0);
+  const showAll = changed.files.length <= AUTO_OPEN_FILES && lines <= AUTO_OPEN_LINES;
   return (
     <div className="changed-card">
       {changed.files.map((f) => (
-        <FileRow key={f.path} file={f} changed={changed} project={project} onDownload={onDownload} />
+        <FileRow key={f.path} file={f} changed={changed} project={project} onDownload={onDownload} startOpen={showAll && !f.gone} />
       ))}
       {changed.more && <p className="diff-note">Only the first {changed.files.length} files are listed.</p>}
     </div>

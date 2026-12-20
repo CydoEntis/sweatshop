@@ -65,8 +65,9 @@ and the capitals off.
 ## What changed
 
 When the project is a git repository, each reply lists the files its order changed, with a
-coloured badge for the file type and the lines added and removed. Click a file to see its diff,
-with syntax highlighting; it compares the files just before the order with how the order left
+coloured badge for the file type and the lines added and removed. A change of up to 4 files and
+600 lines shows its diffs right in the chat, with syntax highlighting; a bigger one lists its files
+to click into. A diff compares the files just before the order with how the order left
 them, so later work doesn't change it. Code blocks in replies are highlighted the same way.
 
 ## Notifications
