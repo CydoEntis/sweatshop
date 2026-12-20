@@ -14,6 +14,7 @@ use crate::events::{
     CrewOutcome, Effort, Finish, MAX_BLOCK_LINES, PermissionMode, Sink, WorkEvent, output_tail,
     send, shorten,
 };
+use crate::far::{self, FarJob};
 use crate::place::Place;
 use crate::remote::{self, Machine};
 use crate::{images, programs, validate};
@@ -105,31 +106,54 @@ pub async fn execute(
     drive(&folder, run, sink, cancel).await
 }
 
-/// JSON-RPC over the app server's stdin and stdout, one message per line.
+/// The app server's input and output: its own pipes here, or files on another machine that
+/// outlive the connection there.
+enum Pipe {
+    Here {
+        stdin: ChildStdin,
+        lines: Lines<BufReader<ChildStdout>>,
+    },
+    There(Box<FarJob>),
+}
+
+/// JSON-RPC over the app server's input and output, one message per line.
 struct Rpc {
-    stdin: ChildStdin,
-    lines: Lines<BufReader<ChildStdout>>,
+    pipe: Pipe,
     next_id: u64,
 }
 
 impl Rpc {
+    fn here(child: &mut tokio::process::Child) -> Result<Self, String> {
+        Ok(Rpc {
+            pipe: Pipe::Here {
+                stdin: child.stdin.take().ok_or("codex has no stdin")?,
+                lines: BufReader::new(child.stdout.take().ok_or("codex has no stdout")?).lines(),
+            },
+            next_id: 1,
+        })
+    }
+
     async fn write(&mut self, message: Value) -> Result<(), String> {
-        let mut line = message.to_string();
-        line.push('\n');
-        self.stdin
-            .write_all(line.as_bytes())
-            .await
-            .map_err(|e| format!("couldn't talk to codex: {e}"))
+        let line = message.to_string();
+        match &mut self.pipe {
+            Pipe::Here { stdin, .. } => stdin
+                .write_all(format!("{line}\n").as_bytes())
+                .await
+                .map_err(|e| format!("couldn't talk to codex: {e}")),
+            Pipe::There(job) => job.write_line(&line).await,
+        }
     }
 
     async fn read(&mut self) -> Result<Value, String> {
         loop {
-            let line = self
-                .lines
-                .next_line()
-                .await
-                .map_err(|e| format!("couldn't read codex's output: {e}"))?
-                .ok_or("codex stopped unexpectedly")?;
+            let line = match &mut self.pipe {
+                Pipe::Here { lines, .. } => lines
+                    .next_line()
+                    .await
+                    .map_err(|e| format!("couldn't read codex's output: {e}"))?,
+                Pipe::There(job) => job.next_line().await?,
+            }
+            .ok_or("codex stopped unexpectedly")?;
             // The app server speaks one JSON message per line; a blank line carries nothing.
             if let Ok(message) = serde_json::from_str::<Value>(&line) {
                 return Ok(message);
@@ -233,11 +257,7 @@ pub async fn codex_models() -> Result<Vec<CodexModel>, String> {
         .kill_on_drop(true)
         .spawn()
         .map_err(|e| format!("couldn't start Codex ({}): {e}", program.display()))?;
-    let mut rpc = Rpc {
-        stdin: child.stdin.take().ok_or("codex has no stdin")?,
-        lines: BufReader::new(child.stdout.take().ok_or("codex has no stdout")?).lines(),
-        next_id: 1,
-    };
+    let mut rpc = Rpc::here(&mut child)?;
     let mut quiet = Listener {
         crew: Translator::default(),
         on_event: None,
@@ -292,11 +312,7 @@ pub async fn codex_skills(
         .kill_on_drop(true)
         .spawn()
         .map_err(|e| format!("couldn't start Codex: {e}"))?;
-    let mut rpc = Rpc {
-        stdin: child.stdin.take().ok_or("codex has no stdin")?,
-        lines: BufReader::new(child.stdout.take().ok_or("codex has no stdout")?).lines(),
-        next_id: 1,
-    };
+    let mut rpc = Rpc::here(&mut child)?;
     let mut quiet = Listener {
         crew: Translator::default(),
         on_event: None,
@@ -389,44 +405,46 @@ async fn drive(
     cancel: &mut tokio::sync::oneshot::Receiver<()>,
 ) -> Result<Finish, String> {
     let pictures = picture_paths(folder, &run.images).await?;
-    let (mut cmd, shown) = match folder {
+    let (mut rpc, mut local) = match folder {
         Place::Here(dir) => {
             let program = programs::find("codex")
                 .ok_or_else(|| programs::not_found("codex", INSTALL_HINT))?;
-            let mut cmd = programs::command(&program);
-            cmd.current_dir(dir).arg("app-server");
-            (cmd, program.display().to_string())
+            let mut child = programs::command(&program)
+                .current_dir(dir)
+                .arg("app-server")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .kill_on_drop(true)
+                .spawn()
+                .map_err(|e| format!("couldn't start Codex ({}): {e}", program.display()))?;
+            let mut stderr = child.stderr.take().ok_or("codex has no stderr")?;
+            let stderr_task = tokio::spawn(async move {
+                let mut buf = String::new();
+                // Only the tail is shown; a read error leaves whatever was read so far.
+                let _ = stderr.read_to_string(&mut buf).await;
+                buf
+            });
+            (Rpc::here(&mut child)?, Some((child, stderr_task)))
         }
-        Place::There(machine, dir) => (
-            remote::agent(
+        Place::There(machine, dir) => {
+            let job = far::start(
                 machine,
                 dir,
                 &run.job_id,
                 "codex",
                 &["app-server".to_owned()],
-            )?,
-            format!("ssh {}", machine.host),
-        ),
-    };
-    let mut child = cmd
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|e| format!("couldn't start Codex ({shown}): {e}"))?;
-
-    let mut stderr = child.stderr.take().ok_or("codex has no stderr")?;
-    let stderr_task = tokio::spawn(async move {
-        let mut buf = String::new();
-        // Only the tail is shown; a read error leaves whatever was read so far.
-        let _ = stderr.read_to_string(&mut buf).await;
-        buf
-    });
-    let mut rpc = Rpc {
-        stdin: child.stdin.take().ok_or("codex has no stdin")?,
-        lines: BufReader::new(child.stdout.take().ok_or("codex has no stdout")?).lines(),
-        next_id: 1,
+                far::Input::Lines,
+            )
+            .await?;
+            (
+                Rpc {
+                    pipe: Pipe::There(Box::new(job)),
+                    next_id: 1,
+                },
+                None,
+            )
+        }
     };
 
     let mut listener = Listener {
@@ -515,13 +533,24 @@ async fn drive(
     .await;
 
     // The app server keeps running after a turn; this run is over, so it goes.
-    let _ = child.kill().await;
-    // Closing ssh ends the far side's app server once it reads the end of its input; a
-    // stopped crew may be mid-command, so it is stopped there too.
-    if let (Some(machine), Ok(Finish::Cancelled)) = (folder.machine(), &outcome) {
-        remote::stop_agent(machine, &run.job_id).await;
-    }
-    let stderr_text = stderr_task.await.unwrap_or_default();
+    let stderr_text = match (&mut local, &mut rpc.pipe) {
+        (Some((child, _)), _) => {
+            let _ = child.kill().await;
+            match local.take() {
+                Some((_, task)) => task.await.unwrap_or_default(),
+                None => String::new(),
+            }
+        }
+        (None, Pipe::There(job)) => {
+            let tail = match &outcome {
+                Err(_) => job.ended().await.map(|e| e.stderr).unwrap_or_default(),
+                Ok(_) => String::new(),
+            };
+            job.stop().await;
+            tail
+        }
+        (None, Pipe::Here { .. }) => String::new(),
+    };
     outcome.map_err(|e| {
         let tail = programs::tail(stderr_text.trim(), STDERR_TAIL_CHARS);
         if tail.is_empty() {

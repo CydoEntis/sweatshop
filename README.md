@@ -158,6 +158,12 @@ branches, worktrees and `/scrap` then all run there. Dropped files are copied in
 folder (pictures go with the order instead), Ctrl+V pastes a screenshot, and the files an order
 changed can be downloaded from the reply.
 
+On another machine the foreman runs in the background there, reading its order from a file and
+writing its output to one in `~/.sweatshop/jobs` (deleted after 3 days). Sweatshop follows that
+output over ssh; when the connection drops (wifi, a VPN, the laptop sleeping) it connects again,
+for up to two hours, and carries on from where it was, so the order isn't lost. A machine set to
+end a user's programs when they log out (systemd's `KillUserProcesses=yes`) would still stop it.
+
 ## Run it
 
 Needs Node 24+, pnpm 10, Rust 1.90+, the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)

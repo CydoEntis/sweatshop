@@ -4,6 +4,7 @@ mod claude;
 mod clone;
 mod codex;
 mod events;
+mod far;
 mod files;
 mod git;
 mod images;

@@ -12,6 +12,7 @@ use crate::events::{
     CrewOutcome, Effort, Finish, PermissionMode, Sink, WorkEvent, diff_lines, output_tail, send,
     shorten,
 };
+use crate::far;
 use crate::place::Place;
 use crate::remote::{self, Machine};
 use crate::{images, programs, validate};
@@ -151,19 +152,17 @@ async fn drive(
     } else {
         order_with_images(&run.prompt, &pictures)?
     };
-    let (mut cmd, shown) = match folder {
-        Place::Here(dir) => {
-            let program = programs::find("claude")
-                .ok_or_else(|| programs::not_found("claude", INSTALL_HINT))?;
-            let mut cmd = programs::command(&program);
-            cmd.current_dir(dir).args(&args);
-            (cmd, program.display().to_string())
+    let dir = match folder {
+        Place::Here(dir) => dir,
+        Place::There(machine, dir) => {
+            return drive_far(machine, dir, run, &args, input, on_event, cancel).await;
         }
-        Place::There(machine, dir) => (
-            remote::agent(machine, dir, &run.job_id, "claude", &args)?,
-            format!("ssh {}", machine.host),
-        ),
     };
+    let program =
+        programs::find("claude").ok_or_else(|| programs::not_found("claude", INSTALL_HINT))?;
+    let shown = program.display().to_string();
+    let mut cmd = programs::command(&program);
+    cmd.current_dir(dir).args(&args);
     // The prompt goes in on stdin so a prompt that starts with "-" is never read as a flag.
     cmd.stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -196,9 +195,6 @@ async fn drive(
         tokio::select! {
             _ = &mut *cancel => {
                 child.kill().await.map_err(|e| format!("couldn't stop claude: {e}"))?;
-                if let Some(machine) = folder.machine() {
-                    remote::stop_agent(machine, &run.job_id).await;
-                }
                 return Ok(Finish::Cancelled);
             }
             line = lines.next_line() => {
@@ -218,14 +214,58 @@ async fn drive(
         .map_err(|e| format!("claude didn't exit cleanly: {e}"))?;
     let stderr_text = stderr_task.await.unwrap_or_default();
     if !status.success() && !reported_error {
-        if let Some(machine) = folder.machine()
-            && status.code() == Some(remote::SSH_FAILED)
-        {
-            return Err(remote::explain(stderr_text.trim(), &machine.host));
-        }
         return Err(format!(
             "claude exited with {status}: {}",
             programs::tail(stderr_text.trim(), STDERR_TAIL_CHARS)
+        ));
+    }
+    Ok(Finish::Done)
+}
+
+/// The same on another machine, where the order runs on even when the connection drops.
+async fn drive_far(
+    machine: &Machine,
+    dir: &str,
+    run: &ClaudeRun,
+    args: &[String],
+    input: String,
+    on_event: &dyn Sink,
+    cancel: &mut tokio::sync::oneshot::Receiver<()>,
+) -> Result<Finish, String> {
+    let mut job = far::start(
+        machine,
+        dir,
+        &run.job_id,
+        "claude",
+        args,
+        far::Input::Whole(input.into_bytes()),
+    )
+    .await?;
+    let mut reported_error = false;
+    loop {
+        tokio::select! {
+            _ = &mut *cancel => {
+                job.stop().await;
+                return Ok(Finish::Cancelled);
+            }
+            line = job.next_line() => {
+                let Some(line) = line? else { break };
+                for event in parse_line(&line) {
+                    reported_error |= matches!(event, WorkEvent::Error { .. });
+                    send(on_event, event)?;
+                }
+            }
+        }
+    }
+    let ended = job.ended().await?;
+    if ended.code != Some(0) && !reported_error {
+        let code = ended
+            .code
+            .map_or_else(|| "no exit code".to_owned(), |c| c.to_string());
+        return Err(format!(
+            "claude on {} exited with {code}: {}",
+            machine.host,
+            programs::tail(ended.stderr.trim(), STDERR_TAIL_CHARS)
         ));
     }
     Ok(Finish::Done)
