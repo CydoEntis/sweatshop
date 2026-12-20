@@ -21,7 +21,7 @@ import { PROVIDERS } from "./components/Icons";
 import { BannerWord, BonusPops, EmptyFloor, POP_STAGGER_MS, ShoutWord, type Banner, type Pops, type Shout } from "./components/Overlays";
 import { EFFORTS, modelLabel, modelName } from "./lib/models";
 import { Sidebar } from "./components/Sidebar";
-import { TopBar } from "./components/TopBar";
+import { PaneHead, TitleBar } from "./components/TopBar";
 import { agentSkills, botHome, downloadFile, errorText, gitChanged, gitCheckpoint, gitClone, gitInfo, gitPrepare, gitScrap, followJob, remoteOf, runForeman, scratchDir, sendFiles, stopJob } from "./lib/api";
 import { burnRate, canSlip, currentShift, findHelper, projectTokens } from "./lib/crew";
 import { foremanName, helperTag } from "./lib/names";
@@ -1706,15 +1706,10 @@ export default function App() {
     <div ref={rootRef} className={`app${quaking && !reduced ? " boil" : ""}${reduced ? " still" : ""}`} style={{ borderTop: `${TOP_BAR[stage]} solid ${accent}` }} onKeyDown={onRootKey}>
       <BotDefs />
       <div className="vignette" aria-hidden style={{ boxShadow: VIGNETTE[stage] }} />
-      <TopBar
-        project={selected}
+      <TitleBar
         level={level}
         accent={accent}
         headBg={HEAD_BG[stage]}
-        mood={mood}
-        moodShort={moodShort}
-        tokens={totals.total}
-        wasted={totals.wasted}
         score={stats.score}
         shown={shown}
         bump={bump}
@@ -1722,12 +1717,9 @@ export default function App() {
         streakSince={stats.lastReplyAt}
         now={now}
         sound={settings.sound}
-        canFire={Boolean(selected?.foreman && !busyFiring[selected.id])}
         scoreRef={scoreRef}
-        onTokens={() => setModal("tokens")}
         onSound={() => setSettings((s) => ({ ...s, sound: !s.sound }))}
         onSettings={() => openSettings("general")}
-        onFire={() => setModal("fire")}
         trophies={{ got: Object.keys(progress.unlocked).length, total: ACHIEVEMENTS.length }}
         onTrophies={openTrophies}
       />
@@ -1774,6 +1766,19 @@ export default function App() {
               setMenu({ projectId: selected.id, at: { x: e.clientX, y: e.clientY }, where: "main", copy: window.getSelection()?.toString() ?? "" });
             }}
           >
+            {selected && (
+              <PaneHead
+                project={selected}
+                accent={accent}
+                mood={mood}
+                moodShort={moodShort}
+                tokens={totals.total}
+                wasted={totals.wasted}
+                canFire={Boolean(selected.foreman && !busyFiring[selected.id])}
+                onTokens={() => setModal("tokens")}
+                onFire={() => setModal("fire")}
+              />
+            )}
             {selected ? (
               <div className="main-row">
                 <div className="chat-col">

@@ -282,7 +282,8 @@ export function lastOrder(project: Project): Order | undefined {
 
 /** The sidebar's headline for a project: the boss's own name for it, else what they last asked for. */
 export function sessionTitle(p: Project): string {
-  if (p.renamed) return p.name;
+  // A bot's chat is the bot's name, from its first hello.
+  if (p.renamed || p.bot) return p.name;
   if (p.fresh) return DRAFT_TITLE;
   // Work on its own branch or worktree goes by the branch; otherwise by how the first order began.
   if (p.branch.mode === "new" || p.branch.worktree) {

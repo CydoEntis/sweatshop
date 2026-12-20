@@ -149,6 +149,7 @@ describe("the sidebar", () => {
     expect(sessionTitle({ ...p, branch: { mode: "existing", branch: "dev", pull: false, worktree: true } })).toBe("dev");
     expect(sessionTitle({ ...p, branch: { mode: "existing", branch: "dev", pull: false, worktree: false } })).toBe("make it fast");
     expect(sessionTitle({ ...freshProject(), draft: "half typed" })).toBe("Drafting");
+    expect(sessionTitle({ ...freshProject(), name: "Night Owl", bot: "bot-1" })).toBe("Night Owl");
   });
 
   it("cuts a long first order down to its first few words", () => {
