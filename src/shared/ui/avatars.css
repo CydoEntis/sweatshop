@@ -18,10 +18,9 @@
   overflow: hidden;
 }
 .avatar.foreman img {
-  width: 118%;
-  height: 118%;
-  max-width: none;
-  object-fit: cover;
+  width: 80%;
+  height: 80%;
+  object-fit: contain;
 }
 .avatar .presence {
   position: absolute;

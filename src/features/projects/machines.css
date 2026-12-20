@@ -85,8 +85,8 @@
 
 /* The mascot in the top bar: calm is plain, hotter floors glow and then shake. */
 .brand-face {
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
   object-fit: contain;
   flex: none;
   user-select: none;

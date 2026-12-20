@@ -5,7 +5,7 @@ import { isMac, showCombo } from "../../shared/keys";
 import { LEVELS } from "../rage/rage";
 import { multiplier, rankFor, STREAK_WINDOW_MS } from "../rage/score";
 import type { Project, RageLevel } from "../../shared/types";
-import { MARK } from "../../shared/ui/Brand";
+import { MARK, WORDMARK } from "../../shared/ui/Brand";
 import { AgentLogo, ICON, PROVIDERS, Stroke } from "../../shared/ui/Icons";
 import { WindowControls } from "../../shared/ui/WindowControls";
 
@@ -17,7 +17,7 @@ export function TitleBar({ level, palette }: { level: RageLevel; palette: { keys
       <div className="brand">
         {/* The same factory as the app icon; it glows and shakes as the floor heats up. */}
         <img className={`brand-face lv${level}`} src={MARK} alt="" title={`The floor is ${LEVELS[level].name.toLowerCase()}`} draggable={false} />
-        <span className="disp it logo-word">SWEATSHOP</span>
+        <img className="logo-word" src={WORDMARK} alt="Sweatshop" draggable={false} />
       </div>
       <span className="grow" />
       <button type="button" className="palette-open" title="Jump to a project or bot, or run an action" onClick={palette.onOpen}>

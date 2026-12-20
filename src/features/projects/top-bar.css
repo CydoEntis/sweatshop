@@ -14,8 +14,9 @@
 }
 
 .logo-word {
-  font-size: 16px;
-  font-weight: 900;
+  height: 24px;
+  width: auto;
+  user-select: none;
 }
 
 .where {
