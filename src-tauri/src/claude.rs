@@ -6,15 +6,12 @@ use std::process::Stdio;
 
 use serde::Deserialize;
 use serde_json::Value;
-use tauri::State;
-use tauri::ipc::Channel;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 use crate::events::{
-    CrewOutcome, Effort, Finish, PermissionMode, WorkEvent, diff_lines, finish, output_tail, send,
+    CrewOutcome, Effort, Finish, PermissionMode, Sink, WorkEvent, diff_lines, output_tail, send,
     shorten,
 };
-use crate::jobs::Jobs;
 use crate::place::Place;
 use crate::remote::{self, Machine};
 use crate::{images, programs, validate};
@@ -79,17 +76,20 @@ fn check(run: &ClaudeRun) -> Result<Place, String> {
     Place::open(&run.folder, run.machine.clone())
 }
 
-#[tauri::command]
-pub async fn claude_run(
-    jobs: State<'_, Jobs>,
-    run: ClaudeRun,
-    on_event: Channel<WorkEvent>,
-) -> Result<(), String> {
-    let folder = check(&run)?;
-    let mut cancel = jobs.register(&run.job_id)?;
-    let outcome = drive(&folder, &run, &on_event, &mut cancel).await;
-    jobs.finish(&run.job_id);
-    finish(&on_event, outcome)
+impl ClaudeRun {
+    pub fn job_id(&self) -> &str {
+        &self.job_id
+    }
+}
+
+/// Checks the order and runs it to the end; its events go to `sink` as they happen.
+pub async fn execute(
+    run: &ClaudeRun,
+    sink: &dyn Sink,
+    cancel: &mut tokio::sync::oneshot::Receiver<()>,
+) -> Result<Finish, String> {
+    let folder = check(run)?;
+    drive(&folder, run, sink, cancel).await
 }
 
 fn args(run: &ClaudeRun, with_pictures: bool) -> Vec<String> {
@@ -141,7 +141,7 @@ fn args(run: &ClaudeRun, with_pictures: bool) -> Vec<String> {
 async fn drive(
     folder: &Place,
     run: &ClaudeRun,
-    on_event: &Channel<WorkEvent>,
+    on_event: &dyn Sink,
     cancel: &mut tokio::sync::oneshot::Receiver<()>,
 ) -> Result<Finish, String> {
     let pictures = images::check(&run.images)?;

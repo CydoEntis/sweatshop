@@ -7,16 +7,13 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tauri::State;
-use tauri::ipc::Channel;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{ChildStdin, ChildStdout};
 
 use crate::events::{
-    CrewOutcome, Effort, Finish, MAX_BLOCK_LINES, PermissionMode, WorkEvent, finish, output_tail,
+    CrewOutcome, Effort, Finish, MAX_BLOCK_LINES, PermissionMode, Sink, WorkEvent, output_tail,
     send, shorten,
 };
-use crate::jobs::Jobs;
 use crate::place::Place;
 use crate::remote::{self, Machine};
 use crate::{images, programs, validate};
@@ -82,12 +79,18 @@ fn check_skills(skills: &[SkillRef]) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
-pub async fn codex_run(
-    jobs: State<'_, Jobs>,
-    run: CodexRun,
-    on_event: Channel<WorkEvent>,
-) -> Result<(), String> {
+impl CodexRun {
+    pub fn job_id(&self) -> &str {
+        &self.job_id
+    }
+}
+
+/// Checks the order and runs it to the end; its events go to `sink` as they happen.
+pub async fn execute(
+    run: &CodexRun,
+    sink: &dyn Sink,
+    cancel: &mut tokio::sync::oneshot::Receiver<()>,
+) -> Result<Finish, String> {
     validate::job_id(&run.job_id)?;
     validate::prompt(&run.prompt)?;
     if let Some(id) = &run.thread_id {
@@ -99,10 +102,7 @@ pub async fn codex_run(
     check_skills(&run.skills)?;
     let folder = Place::open(&run.folder, run.machine.clone())?;
     images::check(&run.images)?;
-    let mut cancel = jobs.register(&run.job_id)?;
-    let outcome = drive(&folder, &run, &on_event, &mut cancel).await;
-    jobs.finish(&run.job_id);
-    finish(&on_event, outcome)
+    drive(&folder, run, sink, cancel).await
 }
 
 /// JSON-RPC over the app server's stdin and stdout, one message per line.
@@ -151,7 +151,7 @@ impl Rpc {
 struct Listener<'a> {
     crew: Translator,
     /// None while only asking the server something, such as which models it has.
-    on_event: Option<&'a Channel<WorkEvent>>,
+    on_event: Option<&'a dyn Sink>,
 }
 
 impl Listener<'_> {
@@ -385,7 +385,7 @@ async fn picture_paths(folder: &Place, paths: &[String]) -> Result<Vec<String>, 
 async fn drive(
     folder: &Place,
     run: &CodexRun,
-    on_event: &Channel<WorkEvent>,
+    on_event: &dyn Sink,
     cancel: &mut tokio::sync::oneshot::Receiver<()>,
 ) -> Result<Finish, String> {
     let pictures = picture_paths(folder, &run.images).await?;

@@ -1,5 +1,4 @@
 use serde::{Deserialize, Serialize};
-use tauri::ipc::Channel;
 
 /// What a running job reports to the window, one message at a time.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -113,10 +112,13 @@ impl Effort {
     }
 }
 
-pub fn send(channel: &Channel<WorkEvent>, event: WorkEvent) -> Result<(), String> {
-    channel
-        .send(event)
-        .map_err(|e| format!("the window stopped listening: {e}"))
+/// Where a running job's events go: the service's record of the job, which the window reads.
+pub trait Sink: Sync {
+    fn emit(&self, event: WorkEvent) -> Result<(), String>;
+}
+
+pub fn send(sink: &dyn Sink, event: WorkEvent) -> Result<(), String> {
+    sink.emit(event)
 }
 
 /// How a job ended, before the last event goes to the window.
@@ -126,16 +128,16 @@ pub enum Finish {
 }
 
 /// Sends the job's last events: its error if it failed, then cancelled or done.
-pub fn finish(channel: &Channel<WorkEvent>, outcome: Result<Finish, String>) -> Result<(), String> {
+pub fn finish(sink: &dyn Sink, outcome: Result<Finish, String>) -> Result<(), String> {
     let last = match outcome {
         Ok(Finish::Done) => WorkEvent::Done,
         Ok(Finish::Cancelled) => WorkEvent::Cancelled,
         Err(message) => {
-            send(channel, WorkEvent::Error { message })?;
+            send(sink, WorkEvent::Error { message })?;
             WorkEvent::Done
         }
     };
-    send(channel, last)
+    send(sink, last)
 }
 
 const DETAIL_MAX_CHARS: usize = 90;

@@ -15,7 +15,8 @@ export type FloorAction =
   | { type: "foreman"; projectId: string; foreman: Foreman | undefined }
   | { type: "say"; projectId: string; message: Message }
   | { type: "order"; projectId: string; order: Order; reply: Reply }
-  | { type: "event"; projectId: string; replyId: string; event: WorkEvent; now: number }
+  /** `logged`: the event came from the foreman job's record in the background service. */
+  | { type: "event"; projectId: string; replyId: string; event: WorkEvent; now: number; logged?: boolean }
   | { type: "slip"; projectId: string; helperIds: string[] }
   | { type: "promote"; projectId: string; helperId: string }
   | { type: "scrap"; projectId: string; orderId: string }
@@ -200,7 +201,11 @@ export function floorReducer(state: FloorState, action: FloorAction): FloorState
         const reply = p.messages.find((m): m is Reply => m.kind === "reply" && m.id === action.replyId);
         // A session belongs to the foreman who gave this reply, not to a replacement hired since.
         const ownsSession = event.type === "session" && p.foreman && reply?.who === p.foreman.badge;
-        const next = mapReplies(p, (r) => (r.id === action.replyId ? applyEvent(r, event, action.now) : r));
+        const next = mapReplies(p, (r) => {
+          if (r.id !== action.replyId) return r;
+          const after = applyEvent(r, event, action.now);
+          return action.logged ? { ...after, seen: (r.seen ?? 0) + 1 } : after;
+        });
         return {
           ...next,
           foreman: ownsSession && p.foreman ? { ...p.foreman, sessionId: event.id } : p.foreman,
@@ -327,13 +332,14 @@ export function recapOf(messages: readonly Message[]): string {
 
 export const shiftCount = (project: Project) => project.messages.filter((m) => m.kind === "reply" && !m.handover).length;
 
-/** After a restart nothing is running any more, so unfinished replies are marked cut off. */
+/**
+ * The floor as saved. Unfinished replies stay unfinished: the background service may still be
+ * running them, and the window follows them again (or cuts them off) once it's open.
+ */
 export function restore(state: FloorState): FloorState {
-  const now = Date.now();
   const projects = state.projects
     // A draft with nothing in it holds nothing worth keeping; one with a folder, a name or words in it stays.
-    .filter((p) => !p.fresh || !isBlankDraft(p))
-    .map((p) => mapReplies(p, (r) => (r.done ? r : applyEvent(r, { type: "cancelled" }, now))));
+    .filter((p) => !p.fresh || !isBlankDraft(p));
   const selectedId = projects.some((p) => p.id === state.selectedId) ? state.selectedId : projects[0]?.id;
   return { projects, selectedId };
 }

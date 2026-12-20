@@ -100,7 +100,7 @@ describe("the floor", () => {
     if (h) expect(wasted(h, true)).toBe(h.tokens);
   });
 
-  it("drops unstarted projects and cuts unfinished replies on restart", () => {
+  it("drops unstarted projects and keeps unfinished replies for the service to finish", () => {
     let s = start();
     const id = s.selectedId ?? "";
     s = floorReducer(s, { type: "order", projectId: id, order: order(), reply: reply() });
@@ -108,7 +108,17 @@ describe("the floor", () => {
     const back = restore(s);
     expect(back.projects).toHaveLength(1);
     expect(back.selectedId).toBe(id);
-    expect(back.projects[0]!.messages[1]).toMatchObject({ done: true, cut: true });
+    expect(back.projects[0]!.messages[1]).toMatchObject({ done: false });
+  });
+
+  it("counts the recorded events a reply has taken in, and only those", () => {
+    let s = start();
+    const id = s.selectedId ?? "";
+    s = floorReducer(s, { type: "order", projectId: id, order: order(), reply: reply() });
+    s = floorReducer(s, { type: "event", projectId: id, replyId: "r1", event: { type: "text", text: "a" }, now: 1, logged: true });
+    s = floorReducer(s, { type: "event", projectId: id, replyId: "r1", event: { type: "paragraph" }, now: 2 });
+    s = floorReducer(s, { type: "event", projectId: id, replyId: "r1", event: { type: "text", text: "b" }, now: 3, logged: true });
+    expect(s.projects[0]!.messages[1]).toMatchObject({ text: "a\n\nb", seen: 2 });
   });
 
   it("keeps a draft that has words, a folder or a name in it", () => {

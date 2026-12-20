@@ -22,7 +22,7 @@ import { BannerWord, BonusPops, EmptyFloor, POP_STAGGER_MS, ShoutWord, type Bann
 import { EFFORTS, modelLabel, modelName } from "./lib/models";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
-import { agentSkills, botHome, downloadFile, errorText, gitChanged, gitCheckpoint, gitClone, gitInfo, gitPrepare, gitScrap, remoteOf, runForeman, scratchDir, sendFiles, stopJob } from "./lib/api";
+import { agentSkills, botHome, downloadFile, errorText, gitChanged, gitCheckpoint, gitClone, gitInfo, gitPrepare, gitScrap, followJob, remoteOf, runForeman, scratchDir, sendFiles, stopJob } from "./lib/api";
 import { burnRate, canSlip, currentShift, findHelper, projectTokens } from "./lib/crew";
 import { foremanName, helperTag } from "./lib/names";
 import { card, floorReducer, freshProject, isBlankDraft, isBusy, lastOrder, newId, projectLabel, recapOf, restore, runningReply, shiftCount, sys } from "./lib/floor";
@@ -205,10 +205,21 @@ export default function App() {
     if (settingsRef.current.sound) play(sound);
   }, []);
 
+  // Saved at most every SAVE_DELAY_MS but never put off: while an order streams, the floor changes
+  // constantly, and a window closed mid-order must have saved it so it can follow the order again.
+  const saveTimer = useRef<number>(undefined);
   useEffect(() => {
-    const timer = setTimeout(() => saveFloor(floor), SAVE_DELAY_MS);
-    return () => clearTimeout(timer);
+    if (saveTimer.current !== undefined) return;
+    saveTimer.current = window.setTimeout(() => {
+      saveTimer.current = undefined;
+      saveFloor(floorRef.current);
+    }, SAVE_DELAY_MS);
   }, [floor]);
+  useEffect(() => {
+    const now = () => saveFloor(floorRef.current);
+    window.addEventListener("pagehide", now);
+    return () => window.removeEventListener("pagehide", now);
+  }, []);
   useEffect(() => saveSettings(settings), [settings]);
   useEffect(() => saveStats(stats), [stats]);
   useEffect(() => saveProgress(progress), [progress]);
@@ -998,7 +1009,8 @@ export default function App() {
       let roundText = "";
       let cancelled = false;
       let pmTokens = 0;
-      const onEvent = (event: WorkEvent) => {
+      // `at` is set when the event comes from the job's record in the background service.
+      const onEvent = (event: WorkEvent, at?: number) => {
         if (event.type === "text") {
           text += event.text;
           roundText += event.text;
@@ -1008,7 +1020,7 @@ export default function App() {
         // On a team, the reply only ends once the last round is in.
         if (team && event.type === "done") return;
         if (event.type === "hire" && floorRef.current.selectedId === projectId) sfx("clock");
-        dispatch({ type: "event", projectId, replyId: reply.id, event, now: Date.now() });
+        dispatch({ type: "event", projectId, replyId: reply.id, event, now: at ?? Date.now(), logged: at !== undefined });
       };
       const runPm = (words: string, pictures: string[], called?: { name: string; path: string }[]) => {
         const now = latest(projectId) ?? p;
@@ -1075,6 +1087,41 @@ export default function App() {
     },
     [latest, notifyEnd, patch, runTeamBot, sfx],
   );
+
+  // Orders the background service kept running while the window was closed: follow each one from
+  // the event this window saw last. Team rounds and handover notes are run from the window, so
+  // those can't carry on and are cut off.
+  useEffect(() => {
+    const cut = (projectId: string, replyId: string) => dispatch({ type: "event", projectId, replyId, event: { type: "cancelled" }, now: Date.now() });
+    for (const p of floorRef.current.projects) {
+      p.messages.forEach((m, i) => {
+        // Already followed: in development React runs this twice.
+        if (m.kind !== "reply" || m.done || runs.current.has(m.id)) return;
+        if (p.team || m.handover) return cut(p.id, m.id);
+        const whole = followJob(m.id, m.seen ?? 0, (event, at) => dispatch({ type: "event", projectId: p.id, replyId: m.id, event, now: at, logged: true }))
+          .then(
+            (how) => {
+              if (how !== "ended") cut(p.id, m.id);
+            },
+            (error: unknown) => {
+              dispatch({ type: "event", projectId: p.id, replyId: m.id, event: { type: "error", message: `Lost track of this order: ${errorText(error)}` }, now: Date.now() });
+              cut(p.id, m.id);
+            },
+          )
+          .then(() => {
+            runs.current.delete(m.id);
+            const order = p.messages[i - 1];
+            if (order?.kind === "order" && order.checkpoint) void listChanged(p.id, m.id, p.folder, order.checkpoint);
+            window.setTimeout(() => {
+              notifyEnd(p.id, m.id);
+              shiftFeat(p.id, m.id);
+            }, 0);
+          });
+        runs.current.set(m.id, whole);
+      });
+    }
+    // Once, for what the window found when it opened.
+  }, []);
 
 
   /** Puts a fresh project on its branch (or in a scratch folder) before its first order. */

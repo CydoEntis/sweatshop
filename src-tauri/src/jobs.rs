@@ -1,10 +1,7 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
 
-use tauri::State;
 use tokio::sync::oneshot;
-
-use crate::validate;
 
 /// Running jobs by id, each with the sender that tells it to stop.
 #[derive(Default)]
@@ -32,6 +29,10 @@ impl Jobs {
         self.map().remove(id);
     }
 
+    pub fn running(&self) -> usize {
+        self.map().len()
+    }
+
     /// True when the job was running and has been told to stop.
     pub fn stop(&self, id: &str) -> bool {
         match self.map().remove(id) {
@@ -40,12 +41,6 @@ impl Jobs {
             None => false,
         }
     }
-}
-
-#[tauri::command]
-pub fn stop_job(jobs: State<'_, Jobs>, job_id: String) -> Result<bool, String> {
-    validate::job_id(&job_id)?;
-    Ok(jobs.stop(&job_id))
 }
 
 #[cfg(test)]

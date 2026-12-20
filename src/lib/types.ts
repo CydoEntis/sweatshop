@@ -129,6 +129,9 @@ export type Reply = {
   endedAt?: number;
   /** The files the shift changed, from the repository's top folder. */
   changed?: { top: string; files: { path: string; gone: boolean }[]; more: boolean };
+  /** How many of the foreman job's recorded events this reply has taken in, so a reopened window
+   * asks the background service only for the rest. */
+  seen?: number;
 };
 
 export type SysLine = { kind: "sys"; id: string; text: string };

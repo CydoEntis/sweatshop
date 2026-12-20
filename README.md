@@ -132,6 +132,20 @@ run, so a team uses several times what one foreman does. Shut up stops the PM an
 the PM sends it to the Fired pile and puts the project back on the standard crew; changing the crew
 between orders gives the new one a recap of the chat.
 
+## Closing the window
+
+Orders run in a background service, not in the window: the same program started with
+`--service`, which the window starts when it isn't running. Closing the window, the window
+crashing, or the window restarting doesn't stop a foreman; reopen Sweatshop and each order
+carries on where you left it, with everything it did meanwhile. Bot team rounds and handover
+notes are run by the window, so those stop with it.
+
+The service keeps each order's events in the `jobs` folder of Sweatshop's data folder (deleted
+after 3 days) and its own notes in `service.log` there. It listens on 127.0.0.1 only and answers
+only programs that know the token in its `service-v1.json` file, which only you can read. It quits
+by itself after 10 minutes with nothing running and no window open. An update waits until no
+order is running, because it has to stop the service to replace the program.
+
 ## Other machines
 
 Settings → Machines adds a computer you reach with ssh, or one listed in your `~/.ssh/config`.

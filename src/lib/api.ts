@@ -39,18 +39,31 @@ export async function agentSkills(provider: Provider, folder: string, machine?: 
   return names.map((name) => ({ name, desc: CLAUDE_BUILTINS[name] }));
 }
 
-function channel(onEvent: (event: WorkEvent) => void) {
-  const ch = new Channel<WorkEvent>();
-  ch.onmessage = onEvent;
+/** An event from the background service's record of a job, and when it happened (ms). */
+type Stamped = { at: number; event: WorkEvent };
+export type OnEvent = (event: WorkEvent, at: number) => void;
+
+function channel(onEvent: OnEvent) {
+  const ch = new Channel<Stamped>();
+  ch.onmessage = (m) => onEvent(m.event, m.at);
   return ch;
 }
 
-/** Resolves once the order has finished; its events arrive through `onEvent` before that. */
-export function runForeman(provider: Provider, run: Run, onEvent: (event: WorkEvent) => void) {
-  if (provider === "claude") return invoke<void>("claude_run", { run, onEvent: channel(onEvent) });
+/**
+ * Runs an order in the background service and resolves once it has finished; its events arrive
+ * through `onEvent` before that. Closing the window doesn't stop the order: `followJob` picks it
+ * up again.
+ */
+export function runForeman(provider: Provider, run: Run, onEvent: OnEvent) {
   const { sessionId, ...rest } = run;
-  return invoke<void>("codex_run", { run: { ...rest, threadId: sessionId }, onEvent: channel(onEvent) });
+  const order = provider === "claude" ? run : { ...rest, threadId: sessionId };
+  return invoke<void>("agent_run", { provider, run: order, onEvent: channel(onEvent) });
 }
+
+/** How following a job ended: it finished, the service running it died, or no service knows it. */
+export type Followed = "ended" | "lost" | "unknown";
+/** Follows an order the service ran while the window was closed, from its `from`th event on. */
+export const followJob = (jobId: string, from: number, onEvent: OnEvent) => invoke<Followed>("agent_watch", { jobId, from, onEvent: channel(onEvent) });
 
 export const stopJob = (jobId: string) => invoke<boolean>("stop_job", { jobId });
 

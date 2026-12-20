@@ -80,6 +80,8 @@ pub async fn update_install(app: AppHandle, pending: State<'_, Pending>) -> Resu
         .map_err(|_| "update state is broken")?
         .take()
         .ok_or("no update to install; check again")?;
+    // The update replaces the program the service runs from, so the service has to stop first.
+    crate::service_client::quit_for_update(&app).await?;
     let mut done = 0;
     let progress = app.clone();
     update

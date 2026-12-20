@@ -11,9 +11,16 @@ mod jobs;
 mod place;
 mod programs;
 mod remote;
+mod service;
+mod service_client;
 mod updates;
 mod validate;
 mod voice;
+
+/// Runs the background service instead of the window, when started with `--service <dir>`.
+pub fn run_service(dir: std::path::PathBuf) -> Result<(), String> {
+    service::main(dir)
+}
 
 pub fn run() {
     tauri::Builder::default()
@@ -24,16 +31,16 @@ pub fn run() {
         .setup(|app| {
             voice::enable_microphone(app);
             updates::register(app);
+            service_client::attach(app)?;
             Ok(())
         })
-        .manage(jobs::Jobs::default())
         .invoke_handler(tauri::generate_handler![
-            claude::claude_run,
-            codex::codex_run,
+            service_client::agent_run,
+            service_client::agent_watch,
+            service_client::stop_job,
             codex::codex_models,
             codex::codex_skills,
             claude::claude_commands,
-            jobs::stop_job,
             accounts::accounts,
             accounts::machine_check,
             clone::github_repos,
