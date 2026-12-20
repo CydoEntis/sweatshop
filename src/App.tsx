@@ -1725,6 +1725,8 @@ export default function App() {
               />
             }
             sound={{ on: settings.sound, onToggle: () => setSettings((s) => ({ ...s, sound: !s.sound })) }}
+            view={settings.sideView}
+            onView={(sideView) => setSettings((s) => ({ ...s, sideView }))}
             projects={floor.projects}
             selectedId={floor.selectedId}
             heats={heats}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { errorText, machineCheck } from "../lib/api";
 import { currentShift, elapsed, projectTokens, STATUS_COLOR, STATUS_WORD } from "../lib/crew";
 import { lastOrder, runningReply, sessionTitle, sideBucket, type SideBucket } from "../lib/floor";
+import { GROUP_BYS, machineOf, sideGroups, SORT_BYS, THIS_PC, type SideView } from "../lib/sideView";
 import { compactNumber, folderName, homePath, minSec, shortAgo } from "../lib/format";
 import { levelForHeat } from "../lib/heat";
 import { isMac, matches, showCombo } from "../lib/keys";
@@ -15,6 +16,7 @@ import { STATUS_WORD as BOT_STATUS, TAG_COLOR, type Bot } from "../lib/bots";
 import { BotPortrait } from "./BotPortrait";
 import { AngryFlame, Flame, FolderMark, HelperAvatar, ICON, PROVIDERS, StatusIcon, Stroke } from "./Icons";
 import { Hint } from "./Hint";
+import { Switch } from "./Settings";
 
 const MAX_NAME = 60;
 /** A card shows this many helper dots; the words beside them count the rest. */
@@ -30,14 +32,9 @@ const HOVER_HEIGHT = 340;
 const CHECK_TTL_MS = 120_000;
 
 const SEARCH_KEY = "Mod+K";
-const GROUPS: { id: SideBucket; label: string }[] = [
-  { id: "needs", label: "Needs you" },
-  { id: "working", label: "Working" },
-  { id: "idle", label: "Idle" },
-];
 const MONITOR = "M3 4h18v12H3zM8 20h8M12 16v4";
 const PLUS = "M12 5v14M5 12h14";
-const THIS_PC = "here";
+const SLIDERS = "M4 7h10M18 7h2M4 17h4M12 17h8M14 4.5v5M8 14.5v5";
 const OS_NAME = isMac ? "macOS" : typeof navigator !== "undefined" && /Win/.test(navigator.platform) ? "Windows" : "Linux";
 const ONLINE = "#6FD6A8";
 
@@ -46,7 +43,6 @@ type MachineFilter = string;
 type Check = { state: "checking" | "online" | "offline"; detail?: string };
 type Access = { name: string; danger: boolean };
 
-const machineOf = (p: Project) => p.machine?.id ?? THIS_PC;
 const lastReply = (p: Project) => p.messages.findLast((m): m is Reply => m.kind === "reply" && !m.handover);
 const liveCrew = (p: Project) => (currentShift(p)?.crew ?? []).filter((h) => h.status !== "slipped");
 const crewColor = (h: Helper, rage: string) => (h.status === "working" ? rage : STATUS_COLOR[h.status]);
@@ -79,6 +75,8 @@ export function Sidebar({
   onSettings,
   score,
   sound,
+  view,
+  onView,
   update,
   bots,
   unread,
@@ -107,6 +105,9 @@ export function Sidebar({
   /** Your score, rank and achievements, above Settings. */
   score: ReactNode;
   sound: { on: boolean; onToggle: () => void };
+  /** How the project list is grouped and sorted. */
+  view: SideView;
+  onView: (view: SideView) => void;
   /** A newer Sweatshop, waiting to be installed from Settings. */
   update?: { version: string; onOpen: () => void };
   /** Projects and bot chats that finished or need the boss since they last looked. */
@@ -127,6 +128,7 @@ export function Sidebar({
     if (selected) setTab(selected.bot ? "bots" : "projects");
   }, [selected?.id, selected?.bot]); // the whole project changes on every event; only a new selection should switch tabs
   const [query, setQuery] = useState<string>();
+  const [viewing, setViewing] = useState(false);
   const [filter, setFilter] = useState<MachineFilter>("all");
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [allRows, setAllRows] = useState<Record<string, boolean>>({});
@@ -211,6 +213,7 @@ export function Sidebar({
             <button type="button" className="side-icon" aria-label="Search projects" title={`Search (${showCombo(SEARCH_KEY)})`} onClick={openSearch}>
               <Stroke d={ICON.search} size={14} width={2.2} />
             </button>
+            <ViewMenu view={view} open={viewing} onOpen={setViewing} onView={onView} />
           </>
         ) : (
           <div className="side-search">
@@ -239,20 +242,22 @@ export function Sidebar({
       <div className="scrolly side-scroll" onScroll={hoverOut}>
         {work.length === 0 && <p className="side-empty">No projects yet.</p>}
         {work.length > 0 && visible.length === 0 && <p className="side-empty">No projects match.</p>}
-        {GROUPS.map((g) => {
-          const items = visible.filter((p) => sideBucket(p) === g.id);
-          if (!items.length) return null;
+        {sideGroups(visible, view, machines, now).map((g) => {
+          const items = g.items;
           return (
-            <section key={g.id} className="side-group" aria-label={g.label}>
-              <h2 className="side-group-head">
-                {g.label}
-                <span className="mono">{items.length}</span>
-              </h2>
+            <section key={g.id} className="side-group" aria-label={g.label || "Projects"}>
+              {g.label && (
+                <h2 className="side-group-head">
+                  <span className="ellipsis">{g.label}</span>
+                  <span className="mono">{items.length}</span>
+                </h2>
+              )}
               {items.map((p) => (
                 <ProjectCard
                   key={p.id}
                   project={p}
-                  bucket={g.id}
+                  bucket={sideBucket(p)}
+                  showMachine={view.showMachine}
                   on={p.id === selectedId}
                   heat={heats[p.id] ?? 0}
                   now={now}
@@ -292,6 +297,7 @@ export function Sidebar({
 function ProjectCard({
   project: p,
   bucket,
+  showMachine,
   on,
   heat,
   now,
@@ -312,6 +318,7 @@ function ProjectCard({
 }: {
   project: Project;
   bucket: SideBucket;
+  showMachine: boolean;
   unread?: AlertKind;
   on: boolean;
   heat: number;
@@ -374,7 +381,7 @@ function ProjectCard({
               <span className="ellipsis mono">{branch}</span>
             </span>
           )}
-          {p.machine && <span className="sc-machine">@{p.machine.name}</span>}
+          {(p.machine || showMachine) && <span className="sc-machine">@{p.machine?.name ?? "This PC"}</span>}
         </span>
         {crew.length > 0 && (
           <span className="sc-crew">
@@ -852,6 +859,59 @@ function WaveDots() {
       <span>.</span>
       <span>.</span>
       <span>.</span>
+    </span>
+  );
+}
+
+/** How the project list is grouped and sorted, behind the button beside search. */
+function ViewMenu({ view, open, onOpen, onView }: { view: SideView; open: boolean; onOpen: (open: boolean) => void; onView: (view: SideView) => void }) {
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const shut = (e: PointerEvent) => {
+      if (!(e.target instanceof Node) || !box.current?.contains(e.target)) onOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onOpen(false);
+    window.addEventListener("pointerdown", shut);
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("pointerdown", shut);
+      window.removeEventListener("keydown", esc);
+    };
+  }, [open, onOpen]);
+  const changed = view.group !== "status" || view.sort !== "recent" || view.showMachine;
+  return (
+    <span className="view-wrap" ref={box}>
+      <button type="button" className={`side-icon${open || changed ? " on" : ""}`} aria-label="Group and sort" aria-expanded={open} title="Group and sort" onClick={() => onOpen(!open)}>
+        <Stroke d={SLIDERS} size={14} width={2.2} />
+      </button>
+      {open && (
+        <div className="pop-menu view-menu" role="dialog" aria-label="Group and sort">
+          <span className="menu-label">Group by</span>
+          <div className="view-chips" role="radiogroup" aria-label="Group by">
+            {GROUP_BYS.map((g) => (
+              <button key={g.id} type="button" role="radio" aria-checked={view.group === g.id} className={view.group === g.id ? "on" : ""} onClick={() => onView({ ...view, group: g.id })}>
+                {g.name}
+              </button>
+            ))}
+          </div>
+          <span className="menu-label">Sort by</span>
+          <div className="view-chips" role="radiogroup" aria-label="Sort by">
+            {SORT_BYS.map((o) => (
+              <button key={o.id} type="button" role="radio" aria-checked={view.sort === o.id} className={view.sort === o.id ? "on" : ""} onClick={() => onView({ ...view, sort: o.id })}>
+                {o.name}
+              </button>
+            ))}
+          </div>
+          <div className="view-switch">
+            <span className="col gap2 grow">
+              <span className="strong">Show the machine</span>
+              <span className="tiny dim">On every card, This PC too.</span>
+            </span>
+            <Switch on={view.showMachine} label="Show the machine on every card" onChange={() => onView({ ...view, showMachine: !view.showMachine })} />
+          </div>
+        </div>
+      )}
     </span>
   );
 }

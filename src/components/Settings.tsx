@@ -316,18 +316,15 @@ function Effects({ settings, onChange, reducedBySystem }: Props) {
     <div className="col gap14">
       <LookControls look={settings} reducedBySystem={reducedBySystem} onChange={(patch) => onChange({ ...settings, ...patch })} />
       <div className="col gap8" aria-disabled={off} style={{ opacity: off ? 0.45 : 1 }}>
-        <label className="check">
-          <input type="checkbox" disabled={off} checked={settings.shake} onChange={() => onChange({ ...settings, shake: !settings.shake })} />
-          Shake the message box and the screen
-        </label>
-        <label className="check">
-          <input type="checkbox" disabled={off} checked={settings.words} onChange={() => onChange({ ...settings, words: !settings.words })} />
-          Big stamped words (SHUT UP, FIRED, banners)
-        </label>
-        <label className="check">
-          <input type="checkbox" disabled={off} checked={settings.popups} onChange={() => onChange({ ...settings, popups: !settings.popups })} />
-          Bonus pop-ups beside the chat after each order
-        </label>
+        <Row title="Shake" desc="The message box and the screen shake when you rage.">
+          <Switch on={settings.shake} label="Shake" disabled={off} onChange={() => onChange({ ...settings, shake: !settings.shake })} />
+        </Row>
+        <Row title="Stamped words" desc="SHUT UP, FIRED and the banners, big across the screen.">
+          <Switch on={settings.words} label="Stamped words" disabled={off} onChange={() => onChange({ ...settings, words: !settings.words })} />
+        </Row>
+        <Row title="Bonus pop-ups" desc="The points you earned, beside the chat after each order.">
+          <Switch on={settings.popups} label="Bonus pop-ups" disabled={off} onChange={() => onChange({ ...settings, popups: !settings.popups })} />
+        </Row>
       </div>
     </div>
   );
@@ -473,6 +470,18 @@ function AccountRow({ id, account }: { id: keyof Accounts; account?: Account }) 
 
 const MAX_PORT = 65535;
 
+/** Online, offline, or being checked, as a dot and a word. */
+function MachinePill({ status }: { status: MachineStatus | "checking" | string | undefined }) {
+  const state = status === undefined || status === "checking" ? "checking" : typeof status === "object" && status.reachable ? "online" : "offline";
+  const word = state === "checking" ? "Checking…" : state === "online" ? (typeof status === "object" && !status.claude && !status.codex ? "Online · no agent" : "Online") : "Offline";
+  return (
+    <span className={`mach-pill ${state}${state === "online" && typeof status === "object" && !status.claude && !status.codex ? " warn" : ""}`}>
+      <span className="mach-pill-dot" aria-hidden />
+      {word}
+    </span>
+  );
+}
+
 function Machines({ machines, onMachines }: { machines: Machine[]; onMachines: (m: Machine[]) => void }) {
   const [name, setName] = useState("");
   const [host, setHost] = useState("");
@@ -496,6 +505,12 @@ function Machines({ machines, onMachines }: { machines: Machine[]; onMachines: (
       (e: unknown) => setStatus((s) => ({ ...s, [m.id]: errorText(e) })),
     );
   };
+
+  // Every machine is checked once when the tab opens, so each row says whether it's online right
+  // now; one added later is checked as it's added.
+  useEffect(() => {
+    for (const m of machines) test(m);
+  }, []);
 
   const portNumber = port.trim() ? Number(port) : undefined;
   const portOk = portNumber === undefined || (Number.isInteger(portNumber) && portNumber > 0 && portNumber <= MAX_PORT);
@@ -526,14 +541,17 @@ function Machines({ machines, onMachines }: { machines: Machine[]; onMachines: (
           <div key={m.id} className="account">
             <div className="row gap10">
               <span className="col gap2 grow minw0">
-                <span className="strong">{m.name}</span>
+                <span className="row gap8">
+                  <span className="strong">{m.name}</span>
+                  <MachinePill status={st} />
+                </span>
                 <span className="mono tiny dim">
                   {m.host}
                   {m.port ? `:${m.port}` : ""}
                 </span>
               </span>
               <button type="button" className="btn-quiet small-btn" disabled={st === "checking"} onClick={() => test(m)}>
-                {st === "checking" ? "Testing…" : "Test"}
+                {st === "checking" ? "Checking…" : "Check again"}
               </button>
               <button type="button" className="link small warn-link" onClick={() => onMachines(machines.filter((x) => x.id !== m.id))}>
                 Remove

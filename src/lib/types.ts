@@ -1,3 +1,4 @@
+import type { SideView } from "./sideView";
 import type { FontId, ThemeId } from "./theme";
 import type { BotLook } from "./bots";
 import type { Team } from "./team";
@@ -258,6 +259,8 @@ export type Settings = {
   font: FontId;
   /** Chat text size in pixels. */
   chatSize: number;
+  /** How the sidebar groups and sorts projects. */
+  sideView: SideView;
 };
 
 /** Where notification cards sit: top or bottom, then left, middle or right. */

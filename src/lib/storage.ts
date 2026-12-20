@@ -1,6 +1,7 @@
 import { restoreProgress, type Progress } from "./achievements";
 import { readRoster, STARTER_BOTS, type Bot } from "./bots";
 import type { FloorState } from "./floor";
+import { DEFAULT_SIDE_VIEW } from "./sideView";
 import type { Keys, Settings } from "./types";
 
 /** v3: the floor redesign (shifts, helper sessions, per-project heat). Older saves are left alone. */
@@ -46,6 +47,7 @@ export const DEFAULT_SETTINGS: Settings = {
   uiScale: 1,
   font: "inter",
   chatSize: 15,
+  sideView: DEFAULT_SIDE_VIEW,
 };
 
 function read<T>(key: string): T | undefined {
@@ -90,7 +92,7 @@ export const saveFloor = (state: FloorState) => write(FLOOR_KEY, state);
 /** Saves from before a setting existed get its default. */
 export function loadSettings(): Settings {
   const saved = read<Partial<Settings>>(SETTINGS_KEY) ?? {};
-  return { ...DEFAULT_SETTINGS, ...saved, keys: { ...DEFAULT_KEYS, ...saved.keys }, notify: { ...DEFAULT_SETTINGS.notify, ...saved.notify, kinds: { ...DEFAULT_SETTINGS.notify.kinds, ...saved.notify?.kinds } }, voice: { ...DEFAULT_SETTINGS.voice, ...saved.voice }, machines: saved.machines ?? [] };
+  return { ...DEFAULT_SETTINGS, ...saved, keys: { ...DEFAULT_KEYS, ...saved.keys }, notify: { ...DEFAULT_SETTINGS.notify, ...saved.notify, kinds: { ...DEFAULT_SETTINGS.notify.kinds, ...saved.notify?.kinds } }, voice: { ...DEFAULT_SETTINGS.voice, ...saved.voice }, sideView: { ...DEFAULT_SIDE_VIEW, ...saved.sideView }, machines: saved.machines ?? [] };
 }
 export const saveSettings = (settings: Settings) => write(SETTINGS_KEY, settings);
 

@@ -137,10 +137,10 @@ export function Pickers({
                   </button>
                 ))}
               </div>
-              <label className="check">
-                <input type="checkbox" checked={plan.pull} onChange={() => onBranch({ ...plan, pull: !plan.pull })} />
-                Pull the latest first
-              </label>
+              <span className="opt-inline-switch">
+                <span className="grow">Pull the latest first</span>
+                <Switch on={plan.pull} label="Pull the latest first" onChange={() => onBranch({ ...plan, pull: !plan.pull })} />
+              </span>
             </OptRow>
           </div>
           <div className={`opt-switch${plan.mode === "stay" ? " off" : ""}`}>

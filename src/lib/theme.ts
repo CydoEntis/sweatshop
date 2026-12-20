@@ -1,18 +1,22 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 
-export type ThemeId = "soot" | "graphite" | "midnight" | "pitch";
+export type ThemeId = "soot" | "graphite" | "midnight" | "pitch" | "ironworks" | "rusty" | "dystopian";
 
 type Hsl = { h: number; s: number; l: number };
 
 /**
- * The themes only repaint the shades: backgrounds, borders and text. Rage colours (orange, red,
- * yellow) stay, because they show how angry the floor is.
+ * The themes repaint the shades: backgrounds, borders and text. Rage colours (orange, red, yellow)
+ * stay, because they show how angry the floor is. The hard-work themes also lay a texture under
+ * the sidebar, title bar and chat; styles.css draws it, by the page's data-theme.
  */
 export const THEMES: { id: ThemeId; name: string; desc: string; shade: (c: Hsl) => Hsl }[] = [
   { id: "soot", name: "Soot", desc: "Warm browns, like a factory floor.", shade: (c) => c },
   { id: "graphite", name: "Graphite", desc: "Plain greys.", shade: (c) => ({ ...c, s: 0 }) },
   { id: "midnight", name: "Midnight", desc: "Cold blue-black.", shade: (c) => ({ h: 222, s: c.l < 0.6 ? 0.24 : 0.14, l: c.l }) },
   { id: "pitch", name: "Pitch black", desc: "As dark as it gets, for OLED screens.", shade: (c) => ({ h: c.h, s: 0, l: c.l < 0.25 ? c.l * 0.45 : c.l }) },
+  { id: "ironworks", name: "Ironworks", desc: "Cold steel and tread plate.", shade: (c) => ({ h: 208, s: c.l < 0.5 ? 0.1 : 0.05, l: c.l < 0.3 ? c.l * 1.12 : c.l }) },
+  { id: "rusty", name: "Rusty", desc: "Corroded iron, left out in the rain.", shade: (c) => ({ h: 16, s: c.l < 0.5 ? 0.36 : 0.22, l: c.l < 0.3 ? c.l * 1.08 : c.l }) },
+  { id: "dystopian", name: "Dystopian", desc: "Concrete, scanlines and hazard tape.", shade: (c) => ({ h: 84, s: c.l < 0.6 ? 0.13 : 0.08, l: c.l }) },
 ];
 
 /** The shades styles.css paints through a variable, each named after its colour in Soot. */
@@ -87,6 +91,7 @@ export function themeShades(id: ThemeId): Record<string, string> {
 
 /** Paints the page in a theme. Soot is the stylesheet's own colours, so it sets nothing. */
 export function applyTheme(id: ThemeId, root: HTMLElement = document.documentElement) {
+  root.dataset.theme = id;
   const shades = themeShades(id);
   for (const hex of SHADES) {
     if (id === "soot") root.style.removeProperty(`--c-${hex}`);
