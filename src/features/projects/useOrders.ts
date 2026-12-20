@@ -10,6 +10,7 @@ import type { Project, Reply, Settings, WorkEvent } from "../../shared/types";
 import { PROVIDERS } from "../../shared/ui/Icons";
 import { bossName, card, findReply, SCRATCH_NAME, sys } from "./floor";
 import type { FloorApi } from "./useFloor";
+import { logLine, reportError } from "../../shared/problems";
 
 /** A foreman on a last warning who failed is fired this long after the shift ends. */
 const AUTO_FIRE_MS = 900;
@@ -81,8 +82,9 @@ export function useOrders({ floor, settingsRef, botsRef, recordJob, sfx, bannerW
       try {
         const changed = await gitChanged(folder, checkpoint, remoteOf(p.machine));
         if (changed.files.length) dispatch({ type: "changed", projectId, replyId, changed: { ...changed, before: checkpoint } });
-      } catch {
+      } catch (e) {
         // Only a convenience: the chat already shows what the crew did.
+        logLine(`couldn't list the changed files: ${errorText(e)}`);
       }
     },
     [dispatch, latest],
@@ -261,7 +263,7 @@ export function useOrders({ floor, settingsRef, botsRef, recordJob, sfx, bannerW
       try {
         place = await placeFor(p);
       } catch (e) {
-        showToast(errorText(e));
+        reportError("Couldn't get the project ready", e);
         return undefined;
       }
       if ("problem" in place) {

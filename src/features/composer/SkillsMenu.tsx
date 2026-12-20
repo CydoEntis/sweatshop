@@ -3,6 +3,7 @@ import type { Provider } from "../../shared/types";
 import { AgentLogo, PROVIDERS, Stroke } from "../../shared/ui/Icons";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import { optCmd, type Opt } from "./order";
+import { ErrorNote } from "../../shared/ui/ErrorNote";
 
 /** The skills a half-typed `/command` could mean: Sweatshop's own, then the agent's under their own heading. */
 export function SkillsMenu({
@@ -34,7 +35,7 @@ export function SkillsMenu({
           <Skeleton rows={3} icon label={`Asking ${agentLabel} for its skills`} />
         </>
       )}
-      {listing?.error && <span className="skills-note">Couldn't list {agentLabel}'s skills: {listing.error}</span>}
+      {listing?.error && <ErrorNote className="skills-note" lead={`Couldn't list ${agentLabel}'s skills`} text={listing.error} />}
       <span className="hint">↑↓ choose · Tab completes · Enter uses · Esc closes</span>
     </div>
   );

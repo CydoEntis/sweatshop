@@ -8,6 +8,7 @@ import { Skeleton } from "../../shared/ui/Skeleton";
 import { farJoin, farParent, farPath, farShown, isPathText, isRepoText, matching, recentMatching } from "./folders";
 import { GithubList } from "./GithubList";
 import { useLatest } from "../../shared/useLatest";
+import { ErrorNote } from "../../shared/ui/ErrorNote";
 
 const HERE = "here";
 
@@ -215,8 +216,8 @@ function RemoteFolders({ machine, project, onFolder, onClone }: { machine: Machi
           {loading && <span className="tiny dim">connecting…</span>}
         </span>
         {problem && (
-          <span className="err small pad">
-            {problem}{" "}
+          <span className="small pad col gap4">
+            <ErrorNote text={problem} />
             <button type="button" className="link-btn" onClick={() => go(dir?.path)}>
               Try again
             </button>

@@ -1,8 +1,9 @@
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { useCallback } from "react";
-import { downloadFile, errorText, remoteOf, sendFiles } from "../../shared/api";
+import { downloadFile, remoteOf, sendFiles } from "../../shared/api";
 import { folderName, plural } from "../../shared/format";
 import type { Project } from "../../shared/types";
+import { reportError } from "../../shared/problems";
 
 type Deps = { latest: (projectId: string) => Project | undefined; showToast: (text: string) => void };
 
@@ -22,7 +23,7 @@ export function useFiles({ latest, showToast }: Deps) {
         showToast(`Copied ${plural(sent.length, "file")} into ${where}.`);
         return `I put ${sent.length === 1 ? "this file" : "these files"} in the project folder: ${sent.map((f) => f.name).join(", ")}.`;
       } catch (e) {
-        showToast(errorText(e));
+        reportError("Couldn't copy the files in", e);
         return undefined;
       }
     },
@@ -40,7 +41,7 @@ export function useFiles({ latest, showToast }: Deps) {
         await downloadFile(top, path, to, remoteOf(p.machine));
         showToast(`Saved ${name} to ${to}`);
       } catch (e) {
-        showToast(`Couldn't download ${name}: ${errorText(e)}`);
+        reportError(`Couldn't download ${name}`, e);
       }
     },
     [latest, showToast],

@@ -1,0 +1,122 @@
+/* ——— Errors: in place, on a card that stays, and when the window itself breaks ——— */
+.error-note {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.error-say {
+  color: var(--bad);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.error-hint {
+  color: var(--dim);
+  font-size: 0.95em;
+}
+.error-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+.error-more {
+  color: var(--dim);
+  font-size: 11.5px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.error-more:hover {
+  color: var(--ink);
+}
+.error-copy {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--dim);
+  flex: none;
+}
+.error-copy:hover {
+  color: var(--ink);
+  background: #ffffff12;
+}
+.error-copy.done {
+  color: var(--good);
+}
+.error-raw {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  max-height: 180px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--c-160f0b, #160f0b);
+  color: var(--dim);
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.alert.problem {
+  --kind: var(--bad);
+}
+.alert.problem .alert-main {
+  gap: 3px;
+  font-size: 12.5px;
+}
+.problem-title {
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.problem-count {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: #ff6b5726;
+  color: var(--bad);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.crash-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--bg);
+  color: var(--ink);
+}
+.crash-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(560px, 100%);
+}
+.crash-title {
+  font-size: 34px;
+  color: var(--bad);
+}
+.crash-card p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.pane-crash {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 560px;
+  margin: 48px auto;
+  padding: 18px;
+  border-radius: 12px;
+  border: 1px solid #ff6b5744;
+  background: #ff6b570f;
+}

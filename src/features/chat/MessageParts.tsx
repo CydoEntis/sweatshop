@@ -6,8 +6,8 @@ import { BotPortrait } from "../bots/BotPortrait";
 import type { BotLook } from "../bots/bots";
 import { Dots } from "../../shared/ui/Dots";
 import { ForemanAvatar, Stroke } from "../../shared/ui/Icons";
+import { reportError } from "../../shared/problems";
 
-export const COPY_ICON = "M9 9h11v11H9zM5 15H4V4h11v1";
 export const QUOTE_ICON = "M7 7H4v5h3l-2 5M17 7h-3v5h3l-2 5";
 export const PENCIL_ICON = "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4";
 
@@ -48,7 +48,7 @@ export function MessageActions({ items }: { items: MessageAction[] }) {
 export const copyText = (text: string, onToast: (t: string) => void, what: string) =>
   void navigator.clipboard.writeText(text).then(
     () => onToast(`${what} copied`),
-    () => onToast(`Couldn't copy the ${what.toLowerCase()}`),
+    (e: unknown) => reportError(`Couldn't copy the ${what.toLowerCase()}`, e),
   );
 
 /** Who's talking, and how it looks: a bot chat's portrait, or the factory face reddening with the floor's heat (0 to 3). */

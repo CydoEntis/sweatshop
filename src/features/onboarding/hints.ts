@@ -1,4 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { errorText } from "../../shared/api";
+import { logLine } from "../../shared/problems";
 
 /** The one-time hints, in the order they win when several could show at once. */
 const HINT_IDS = ["rage", "shutUp", "crew", "skills", "menu", "bots"] as const;
@@ -90,7 +92,7 @@ function load(): Partial<Saved> | undefined {
     return raw ? (JSON.parse(raw) as Partial<Saved>) : undefined;
   } catch (error) {
     // A broken save only costs the hints seen so far; they show again.
-    console.warn("couldn't read the saved hints", error);
+    logLine(`couldn't read the saved hints: ${errorText(error)}`);
     return undefined;
   }
 }

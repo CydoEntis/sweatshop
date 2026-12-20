@@ -135,5 +135,19 @@ export const downloadFile = (top: string, path: string, to: string, machine?: Re
 
 export const imagePreview = (path: string) => invoke<string>("image_preview", { path });
 
+/** Writes a line in the window's log, which the boss can copy from Settings → Updates. */
+export const logProblem = (message: string) => invoke<void>("log_problem", { message });
+/** The end of the window's and the service's logs, with tokens hidden. */
+export const readLogs = () => invoke<string>("read_logs");
+
 /** Tauri rejects with the command's error string; anything else is shown as best it can be. */
-export const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+export function errorText(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (typeof error === "string") return error;
+  if (error && typeof error === "object" && "message" in error && typeof error.message === "string") return error.message;
+  try {
+    return JSON.stringify(error) ?? String(error);
+  } catch {
+    return String(error);
+  }
+}

@@ -3,6 +3,8 @@ import { shiftFeat } from "../features/achievements/shiftFeat";
 import { TrophiesDialog, Unlocked } from "../features/achievements/Trophies";
 import { useAchievements } from "../features/achievements/useAchievements";
 import { Alerts } from "../features/alerts/Alerts";
+import { CrashGuard, PaneCrash } from "../features/problems/CrashGuard";
+import { ProblemCards } from "../features/problems/ProblemCards";
 import { useAlerts } from "../features/alerts/useAlerts";
 import { BotDefs } from "../features/bots/BotPortrait";
 import { blankBot, type Bot } from "../features/bots/bots";
@@ -42,7 +44,6 @@ import { useStage } from "../features/rage/useStage";
 import { PERMISSIONS, SettingsDialog, type SettingsTab } from "../features/settings/Settings";
 import { useSettings } from "../features/settings/useSettings";
 import { useUpdates } from "../features/updates/useUpdates";
-import { errorText } from "../shared/api";
 import { play, type Sound } from "../shared/sound";
 import type { RageLevel, ToastKind } from "../shared/types";
 import { ContextMenu, type MenuAt } from "../shared/ui/ContextMenu";
@@ -54,6 +55,7 @@ import { ProjectPane, type Insert, type PaneActions } from "./ProjectPane";
 import { useClock } from "./useClock";
 import { useSendOrder } from "./useSendOrder";
 import { useShortcuts } from "./useShortcuts";
+import { reportError } from "../shared/problems";
 
 const TOAST_MS = 2600;
 
@@ -260,7 +262,7 @@ export default function App() {
   const menuActions: ProjectMenuActions = {
     askClose,
     startRename: projects.setRenaming,
-    copy: (text) => void navigator.clipboard.writeText(text).catch((e: unknown) => showToast(`Couldn't copy: ${errorText(e)}`)),
+    copy: (text) => void navigator.clipboard.writeText(text).catch((e: unknown) => reportError("Couldn't copy", e)),
     toggleFloor,
     openCrew: () => setModal("crew"),
     openFire: () => setModal("fire"),
@@ -355,6 +357,7 @@ export default function App() {
         <main className="main" style={{ background: MAIN_BG[glow] }} onContextMenu={onMainMenu}>
           {selected && <PaneHead project={selected} accent={accent} mood={mood} moodShort={moodShort} tokens={totals.total} wasted={totals.wasted} onTokens={() => setModal("tokens")} />}
           {selected ? (
+            <CrashGuard key={selected.id} where="A chat" fallback={(crash, retry) => <PaneCrash crash={crash} retry={retry} />}>
             <ProjectPane
               project={selected}
               bots={bots}
@@ -383,6 +386,7 @@ export default function App() {
               askAway={askAway[selected.id]}
               act={paneActions}
             />
+            </CrashGuard>
           ) : (
             <EmptyFloor onNew={newProject} onChat={projects.startChat} />
           )}
@@ -404,15 +408,18 @@ export default function App() {
       <ShiftConfirms ask={modal} project={selected} onClose={closeModal} onFire={(id) => void crew.fire(id)} onClean={(id) => void crew.cleanHouse(id)} onScrap={(id) => void crew.scrap(id)} />
       {menu && menuProject && <ContextMenu at={menu.at} label={`${projectLabel(menuProject)} actions`} onClose={closeMenu} items={projectMenu(menuProject, menu.where, floorOpen, menuActions, menu.copy)} />}
       {modal === "trophies" && <TrophiesDialog progress={progress} onClose={closeModal} />}
-      {settings.notify.inApp && (
-        <Alerts
-          spot={settings.notify.spot}
-          top={unlocks[0] && settings.notify.kinds.achievement ? <Unlocked key={unlocks[0].id} a={unlocks[0]} onOpen={openTrophies} /> : undefined}
-          alerts={alerts}
-          onDismiss={dismissAlert}
-          onOpen={openAlert}
-        />
-      )}
+      <Alerts
+        spot={settings.notify.spot}
+        top={
+          <>
+            <ProblemCards />
+            {settings.notify.inApp && unlocks[0] && settings.notify.kinds.achievement && <Unlocked key={unlocks[0].id} a={unlocks[0]} onOpen={openTrophies} />}
+          </>
+        }
+        alerts={settings.notify.inApp ? alerts : []}
+        onDismiss={dismissAlert}
+        onOpen={openAlert}
+      />
       {botMenuAt && menuBot && (
         <ContextMenu
           at={botMenuAt.at}

@@ -5,6 +5,7 @@ import { AgentLogo } from "../../shared/ui/Icons";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import { AccountPill, InstallLine } from "../models/AccountBits";
 import { accountState, canWork, HOW_TO } from "../models/accounts";
+import { ErrorNote } from "../../shared/ui/ErrorNote";
 
 export const AGENTS: Provider[] = ["claude", "codex"];
 const COPIED_MS = 1400;
@@ -21,7 +22,7 @@ export function AgentsStep({ found, problem, checking, onRecheck, picked, onPick
           Check again
         </button>
       </div>
-      {problem && <p className="err small">{problem}</p>}
+      {problem && <ErrorNote className="small" text={problem} />}
       <div className="welcome-agents" role="radiogroup" aria-label="New projects start with">
         {AGENTS.map((id) => (
           <AgentCard key={id} id={id} account={found?.[id]} picked={picked === id} onPick={() => onPick(id)} />

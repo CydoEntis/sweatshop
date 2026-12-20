@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { errorText, machineCheck, sshHosts, type MachineStatus, type SshHost } from "../../shared/api";
 import type { Machine } from "../../shared/types";
 import { newId } from "../projects/floor";
+import { ErrorNote } from "../../shared/ui/ErrorNote";
 
 const MAX_PORT = 65535;
 const CONNECTED = "#6FD6A8";
@@ -94,7 +95,7 @@ function MachineCard({ machine: m, check, onTest, onRemove }: { machine: Machine
           Remove
         </button>
       </div>
-      {typeof check === "string" && check !== "checking" && <span className="err small">{check}</span>}
+      {typeof check === "string" && check !== "checking" && <ErrorNote className="small" text={check} />}
       {check && typeof check === "object" && <CheckLine status={check} />}
     </div>
   );
@@ -124,7 +125,7 @@ function CheckLine({ status: st }: { status: MachineStatus }) {
           {noAgent(st) && <span className="dim"> Install Claude Code or Codex there and log in once, or the foreman can't start.</span>}
         </>
       ) : (
-        <span className="err">Couldn't connect: {st.detail || "no answer"}</span>
+        <ErrorNote lead="Couldn't connect" text={st.detail || "no answer"} />
       )}
     </span>
   );

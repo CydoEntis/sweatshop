@@ -4,6 +4,7 @@ import { AccountPill, InstallLine, useAccounts } from "../models/AccountBits";
 import { accountState, HOW_TO } from "../models/accounts";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import { Row, Seg } from "./controls";
+import { ErrorNote } from "../../shared/ui/ErrorNote";
 
 const AGENTS: { id: Provider; name: string }[] = [
   { id: "claude", name: "Claude Code" },
@@ -20,7 +21,7 @@ export function Accounts({ agent, onAgent }: { agent: Provider; onAgent: (agent:
           Check again
         </button>
       </div>
-      {problem && <p className="err small">{problem}</p>}
+      {problem && <ErrorNote className="small" text={problem} />}
       {(Object.keys(HOW_TO) as (keyof Found)[]).map((id) => (
         <AccountRow key={id} id={id} account={found?.[id]} />
       ))}

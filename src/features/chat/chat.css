@@ -189,13 +189,11 @@
   font-size: 0.9em;
 }
 .reply-error {
-  color: var(--bad);
   background: #ff6b5714;
   border: 1px solid #ff6b5744;
   border-radius: 8px;
   padding: 8px 10px;
   font-size: 12.5px;
-  white-space: pre-wrap;
 }
 .alone {
   color: var(--orange);

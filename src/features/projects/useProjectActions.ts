@@ -3,11 +3,11 @@ import type { Feat } from "../achievements/achievements";
 import { recapNote, restartWithRecap } from "../crew/handover";
 import { modelName } from "../models/models";
 import { useBlip } from "../../shared/useBlip";
-import { errorText } from "../../shared/api";
 import type { Provider, Settings } from "../../shared/types";
 import { PROVIDERS } from "../../shared/ui/Icons";
 import { bossName, freshProject, isBlankDraft, isBusy, recapOf, runningReply, SCRATCH_NAME, sys } from "./floor";
 import type { FloorApi } from "./useFloor";
+import { reportError } from "../../shared/problems";
 
 /** How long a new project glows in the sidebar. */
 const JUST_IN_MS = 1200;
@@ -70,7 +70,7 @@ export function useProjectActions({ floor, settingsRef, feat, stopReply, showToa
         try {
           await stopReply(running.id);
         } catch (e) {
-          return showToast(`Couldn't stop the foreman, so the project stays open: ${errorText(e)}`);
+          return reportError("Couldn't stop the foreman, so the project stays open", e);
         }
       }
       onClosed(projectId);

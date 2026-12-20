@@ -17,6 +17,7 @@ import type { Foreman, Project, Reply } from "../../shared/types";
 import { canSlip, currentShift } from "./crew";
 import { recapNote, restartWithRecap } from "./handover";
 import { foremanName, helperTag } from "./names";
+import { logLine, reportError } from "../../shared/problems";
 
 const SHUT_UP_HEAT = SKILLS.find((s) => s.id === "shutup")?.cost ?? 12;
 const REVIEW_SLIP_MS = 1400;
@@ -67,7 +68,8 @@ export function useCrewActions(deps: Deps) {
   const stopRunning = useCallback(
     async (p: Project) => {
       const running = runningReply(p);
-      if (running) await stopReply(running.id).catch(() => undefined);
+      // Firing goes ahead either way; a foreman that won't stop is told so in its own reply.
+      if (running) await stopReply(running.id).catch((e: unknown) => logLine(`couldn't stop the foreman: ${errorText(e)}`));
     },
     [stopReply],
   );
@@ -119,7 +121,7 @@ export function useCrewActions(deps: Deps) {
       try {
         await stopReply(running.id);
       } catch (e) {
-        showToast(`Couldn't stop the foreman: ${errorText(e)}`);
+        reportError("Couldn't stop the foreman", e);
       } finally {
         setStopping((s) => ({ ...s, [projectId]: false }));
       }
@@ -268,7 +270,7 @@ export function useCrewActions(deps: Deps) {
         quakeBox(2);
         award([{ label: "Scrapped it", points: POINTS.scrap }]);
       } catch (e) {
-        showToast(`Couldn't scrap: ${errorText(e)}`);
+        reportError("Couldn't scrap the changes", e);
       }
     },
     [award, closeModal, dispatch, latest, quakeBox, say, shoutWord, showToast],

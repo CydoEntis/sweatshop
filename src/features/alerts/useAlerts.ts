@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import { errorText } from "../../shared/api";
 import { notifyDesktop } from "../../shared/desktop";
 import { play } from "../../shared/sound";
 import type { Settings, ToastKind } from "../../shared/types";
@@ -7,6 +6,7 @@ import type { Bot } from "../bots/bots";
 import { findReply, newId } from "../projects/floor";
 import type { FloorApi } from "../projects/useFloor";
 import { alertFor, toastKind, type Alert, type AlertKind } from "./notify";
+import { reportError } from "../../shared/problems";
 
 /** Alert cards shown at once. */
 const MAX_ALERTS = 3;
@@ -107,7 +107,7 @@ export function useAlerts({ floor, settingsRef, botsRef, showToast }: Deps) {
       if (p.bot) alert.look = botsRef.current.find((b) => b.id === p.bot)?.look;
       if (how.sound) play("ding");
       if (how.inApp) pushAlert(alert);
-      if (how.desktop && !windowFocused.current) void notifyDesktop(alert.title, alert.body).catch((e: unknown) => showToast(`Couldn't show a notification: ${errorText(e)}`));
+      if (how.desktop && !windowFocused.current) void notifyDesktop(alert.title, alert.body).catch((e: unknown) => reportError("Couldn't show a desktop notification", e));
     },
     [botsRef, floorRef, latest, pushAlert, settingsRef, showToast],
   );

@@ -1,11 +1,12 @@
 import { useRef, useState, type ReactNode } from "react";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { TIER_POINTS, type Achievement } from "./achievements";
-import { errorText, openShare, saveCard } from "../../shared/api";
+import { openShare, saveCard } from "../../shared/api";
 import { drawCard, SHARE_SITES, shareText } from "./share";
 import { MARK } from "../../shared/ui/Brand";
 import { useClickAway } from "../../shared/ui/useClickAway";
 import { Medal, TIER_COLOR, TIER_NAME } from "./Medal";
+import { reportError } from "../../shared/problems";
 
 /** How long a "Copied" or "Saved" note stays before the menu closes. */
 const DONE_MS = 1400;
@@ -32,7 +33,7 @@ export function ShareButton({ a, at }: { a: Achievement; at: number }) {
   const attempt = (job: () => Promise<string | undefined>) => () =>
     void job().then(
       (words) => words && done(words),
-      (e: unknown) => setNote(`Couldn't: ${errorText(e)}`),
+      (e: unknown) => reportError("Couldn't share the card", e),
     );
 
   const copyPicture = attempt(async () => {

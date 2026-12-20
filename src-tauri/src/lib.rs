@@ -1,6 +1,7 @@
 mod accounts;
 mod agents;
 mod bots;
+mod problems;
 mod projects;
 mod remote;
 mod service;
@@ -55,7 +56,9 @@ pub fn run() {
             share::open_share,
             share::save_card,
             updates::update_check,
-            updates::update_install
+            updates::update_install,
+            problems::log_problem,
+            problems::read_logs
         ])
         .run(tauri::generate_context!())
         .expect("Sweatshop failed to start its window");

@@ -1,7 +1,11 @@
+import { useState } from "react";
+import { readLogs } from "../../shared/api";
+import { reportError } from "../../shared/problems";
 import type { UpdateChannel } from "../../shared/types";
 import { MARK } from "../../shared/ui/Brand";
 import type { Updates } from "../updates/useUpdates";
-import { Label } from "./controls";
+import { Label, Row } from "./controls";
+import { ErrorNote } from "../../shared/ui/ErrorNote";
 
 const CHANNELS: { id: UpdateChannel; name: string; desc: string }[] = [
   { id: "stable", name: "Stable", desc: "Releases, when they're ready." },
@@ -47,7 +51,7 @@ export function UpdatesPanel({ updates, working, channel, onChannel }: { updates
           {updates.checking ? "Checking…" : "Check now"}
         </button>
       </div>
-      {error && <p className="small err update-error">{error}</p>}
+      {error && <ErrorNote className="small update-error" text={error} />}
       {offer && <UpdateOffer updates={updates} working={working} />}
       <Label>Update channel</Label>
       <div className="channel-picks" role="radiogroup" aria-label="Update channel">
@@ -61,7 +65,32 @@ export function UpdatesPanel({ updates, working, channel, onChannel }: { updates
           </button>
         ))}
       </div>
+      <Label>Problems</Label>
+      <Row title="Copy the log" desc="What went wrong lately, from the window and the background service, ready to paste into a bug report. Tokens are hidden.">
+        <CopyLog />
+      </Row>
     </div>
+  );
+}
+
+const COPIED_MS = 1600;
+
+function CopyLog() {
+  const [copied, setCopied] = useState(false);
+  const copy = () =>
+    readLogs()
+      .then((text) => navigator.clipboard.writeText(text))
+      .then(
+        () => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), COPIED_MS);
+        },
+        (e: unknown) => reportError("Couldn't copy the log", e),
+      );
+  return (
+    <button type="button" className="btn-quiet small-btn" onClick={() => void copy()}>
+      {copied ? "Copied" : "Copy log"}
+    </button>
   );
 }
 

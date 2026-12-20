@@ -2,7 +2,9 @@ import { restoreProgress, type Progress } from "../features/achievements/achieve
 import { readRoster, STARTER_BOTS, type Bot } from "../features/bots/bots";
 import type { FloorState } from "../features/projects/floor";
 import { DEFAULT_SIDE_VIEW } from "../features/projects/sideView";
-import type { Keys, Settings } from "./types";
+import { errorText } from "./api";
+import { logLine, reportError } from "./problems";
+import type { Keys, Project, Settings } from "./types";
 
 /** v3: the floor redesign (shifts, helper sessions, per-project heat). Older saves are left alone. */
 const FLOOR_KEY = "sweatshop.floor.v3";
@@ -56,15 +58,34 @@ const DEFAULT_SETTINGS: Settings = {
   sideView: DEFAULT_SIDE_VIEW,
 };
 
+/** What each save holds, in the boss's words, for "Couldn't save your …". */
+const WHAT: Record<string, string> = {
+  [FLOOR_KEY]: "projects and chats",
+  [SETTINGS_KEY]: "settings",
+  [STATS_KEY]: "score",
+  [BOTS_KEY]: "bots",
+  [ACHIEVEMENTS_KEY]: "achievements",
+};
+const what = (key: string) => WHAT[key] ?? "recent picks";
+
 function read<T>(key: string): T | undefined {
   const raw = localStorage.getItem(key);
   if (!raw) return undefined;
   try {
     return JSON.parse(raw) as T;
   } catch (error) {
-    // A broken save is dropped rather than crashing the app on every start.
-    console.warn(`Sweatshop: ignoring unreadable ${key}`, error);
+    // The next save writes over it, so the broken text is kept aside for anyone recovering it.
+    keepBroken(key, raw);
+    reportError(`Your saved ${what(key)} couldn't be read, so Sweatshop started them fresh`, error);
     return undefined;
+  }
+}
+
+function keepBroken(key: string, raw: string) {
+  try {
+    localStorage.setItem(`${key}.broken`, raw);
+  } catch (error) {
+    logLine(`couldn't keep the broken ${key}: ${errorText(error)}`);
   }
 }
 
@@ -72,8 +93,8 @@ function write(key: string, value: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch (error) {
-    // A full store loses this save, not the session; the next save tries again.
-    console.warn(`Sweatshop: couldn't save ${key}`, error);
+    // The next save tries again; the card counts the repeats instead of stacking them.
+    reportError(`Couldn't save your ${what(key)}`, error);
   }
 }
 
@@ -87,9 +108,17 @@ export const saveStats = (stats: Stats) => write(STATS_KEY, stats);
 export const loadProgress = (): Progress => restoreProgress(read<Partial<Progress>>(ACHIEVEMENTS_KEY));
 export const saveProgress = (progress: Progress) => write(ACHIEVEMENTS_KEY, progress);
 
+const looksLikeProject = (p: unknown): p is Project =>
+  typeof p === "object" && p !== null && typeof (p as Project).id === "string" && Array.isArray((p as Project).messages);
+
+/** A damaged project is left out rather than taking the whole floor down with it. */
 export function loadFloor(): FloorState {
   const saved = read<FloorState>(FLOOR_KEY);
-  return saved && Array.isArray(saved.projects) ? saved : { projects: [] };
+  if (!saved || !Array.isArray(saved.projects)) return { projects: [] };
+  const projects = saved.projects.filter(looksLikeProject);
+  const lost = saved.projects.length - projects.length;
+  if (lost) reportError(`${lost === 1 ? "A saved project was" : `${lost} saved projects were`} damaged, so Sweatshop left ${lost === 1 ? "it" : "them"} out`);
+  return { ...saved, projects };
 }
 export const saveFloor = (state: FloorState) => write(FLOOR_KEY, state);
 

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
-import { errorText } from "../../shared/api";
 import { plural } from "../../shared/format";
+import { reportError } from "../../shared/problems";
 
 /** Where letting go of the mouse never copies: text being typed, buttons, menus, a code block's header. */
 const NOT_COPIED = "textarea, input, [contenteditable], button, [role=menu], .md-pre-head";
@@ -22,7 +22,7 @@ export function useCopyOnSelect(on: boolean, showToast: (text: string) => void) 
       last = text;
       navigator.clipboard.writeText(text).then(
         () => showToast(`Copied ${plural(text.length, "character")}`),
-        (err: unknown) => showToast(`Couldn't copy: ${errorText(err)}`),
+        (err: unknown) => reportError("Couldn't copy", err),
       );
     };
     const onDown = () => {

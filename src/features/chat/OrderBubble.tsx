@@ -1,9 +1,10 @@
+import { ICON } from "../../shared/ui/Icons";
 import { useState } from "react";
 import { plural, withCommas } from "../../shared/format";
 import { LEVELS } from "../rage/rage";
 import type { Order } from "../../shared/types";
 import { orderDetail } from "./chat";
-import { COPY_ICON, copyText, MessageActions, PENCIL_ICON, Thumb } from "./MessageParts";
+import { copyText, MessageActions, PENCIL_ICON, Thumb } from "./MessageParts";
 
 /** One of the boss's orders: the words, the heat and points it scored, and what Sweatshop added. */
 export function OrderBubble({ m, onEdit, onToast }: { m: Order; onEdit: (text: string) => void; onToast: (text: string) => void }) {
@@ -15,7 +16,7 @@ export function OrderBubble({ m, onEdit, onToast }: { m: Order; onEdit: (text: s
       <span className="order-line">
         <MessageActions
           items={[
-            { label: "Copy", icon: COPY_ICON, title: "Copy this order", run: () => copyText(m.words, onToast, "Order") },
+            { label: "Copy", icon: ICON.copy, title: "Copy this order", run: () => copyText(m.words, onToast, "Order") },
             { label: "Edit", icon: PENCIL_ICON, title: "Edit: put this order back in the box to change and send again", run: () => onEdit(m.words) },
           ]}
         />

@@ -11,9 +11,10 @@ import type { FloorApi } from "../features/projects/useFloor";
 import { scoreOrder, type OrderScore } from "../features/rage/orderScore";
 import { buildPrompt } from "../features/rage/rage";
 import type { Score } from "../features/rage/useScore";
-import { gitCheckpoint, remoteOf } from "../shared/api";
+import { errorText, gitCheckpoint, remoteOf } from "../shared/api";
 import type { Project, Reply } from "../shared/types";
 import { composePrompt, handsOver, newOrder, newReply, orderFeat } from "./order";
+import { logLine } from "../shared/problems";
 
 type Deps = {
   floor: FloorApi;
@@ -87,7 +88,11 @@ export function useSendOrder(deps: Deps) {
       const prompt = composePrompt({ sent, foreman, preambles, skill: out.skill?.name, provider: p.provider });
       const codexSkills = out.skill && p.provider === "codex" && out.skill.path ? [{ name: out.skill.name, path: out.skill.path }] : undefined;
       // A snapshot of the folder before the order, so /scrap can put it back.
-      const checkpoint = p.isRepo && !p.noProject ? await gitCheckpoint(folder, remoteOf(p.machine)).catch(() => null) : null;
+      const checkpoint = p.isRepo && !p.noProject ? await gitCheckpoint(folder, remoteOf(p.machine)).catch((e: unknown) => {
+        // Without a checkpoint the reply just shows no diffs; the order itself still goes.
+        logLine(`couldn't take a git checkpoint: ${errorText(e)}`);
+        return null;
+      }) : null;
 
       const reply = newReply(foreman.badge, scored.mods.swarm, p, words);
       dispatch({ type: "order", projectId: p.id, order: newOrder(words, sent, scored, p, out.images, checkpoint ?? undefined), reply });

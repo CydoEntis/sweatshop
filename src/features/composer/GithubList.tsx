@@ -3,6 +3,7 @@ import { errorText, githubRepos, type GhRepos } from "../../shared/api";
 import { ICON, Stroke } from "../../shared/ui/Icons";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import { pushedAgo } from "./folders";
+import { ErrorNote } from "../../shared/ui/ErrorNote";
 
 let ghCache: Promise<GhRepos> | undefined;
 
@@ -52,7 +53,7 @@ export function GithubList({ query, into, onClone, onChangeInto }: { query: stri
         </span>
       </span>
       {!gh && !problem && <Skeleton rows={3} icon label="Asking GitHub for your repos" />}
-      {problem && <span className="err small pad">{problem}</span>}
+      {problem && <ErrorNote className="small pad" text={problem} />}
       {gh?.state === "missing" && (
         <span className="dim small pad">
           Install the GitHub CLI (<span className="mono">gh</span>) and run <span className="mono">gh auth login</span> to see your repos here. Pasting a link above still works.{" "}

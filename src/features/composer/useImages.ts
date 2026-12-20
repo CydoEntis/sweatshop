@@ -1,8 +1,9 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState, type ClipboardEvent } from "react";
-import { errorText, imagePreview, savePaste } from "../../shared/api";
+import { imagePreview, savePaste } from "../../shared/api";
 import { useLatest } from "../../shared/useLatest";
+import { reportError } from "../../shared/problems";
 
 const MAX_IMAGES = 6;
 const PICTURE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp"];
@@ -25,7 +26,7 @@ export function useImages(onToast: (text: string) => void) {
       (url) => setImages((list) => list.map((i) => (i.path === path ? { ...i, url } : i))),
       (e: unknown) => {
         setImages((list) => list.filter((i) => i.path !== path));
-        toast.current(errorText(e));
+        reportError("Couldn't attach that picture", e);
       },
     );
 
@@ -44,7 +45,7 @@ export function useImages(onToast: (text: string) => void) {
       const picked = await openDialog({ multiple: true, title: "Pictures for the foreman", filters: [{ name: "Pictures", extensions: PICTURE_EXTENSIONS }] });
       attach(asPaths(picked));
     } catch (e) {
-      toast.current(errorText(e));
+      reportError("Couldn't open the picture picker", e);
     }
   };
 
@@ -60,7 +61,7 @@ export function useImages(onToast: (text: string) => void) {
         .then((buf) => savePaste(new Uint8Array(buf)))
         .then(
           (path) => attach([path]),
-          (err: unknown) => toast.current(`Couldn't paste that picture: ${errorText(err)}`),
+          (err: unknown) => reportError("Couldn't paste that picture", err),
         );
     }
   };

@@ -8,6 +8,7 @@ import { bossName } from "../projects/floor";
 import { EFFORTS, modelKey, type ModelChoice } from "./models";
 import { allChoices, choiceKey, folds, highlightKey, nextTab, SHOWN_COLLAPSED, stepEffort, tabChoices, type Tab } from "./picker";
 import { ASK, useAgentModels } from "./useAgentModels";
+import { ErrorNote } from "../../shared/ui/ErrorNote";
 
 const AGENTS: Provider[] = ["claude", "codex"];
 const SHORT: Record<Provider, string> = { claude: "Claude", codex: "Codex" };
@@ -148,7 +149,7 @@ export function ModelPicker({
             )}
             {!shown.length && <p className="mp-empty">{tab === "fav" && !q ? "No favourites yet. Star a model to pin it here." : "No models match."}</p>}
             {!q && tab === "codex" && !codex.models && !codex.problem && <Skeleton rows={4} icon label="Asking Codex for its models" />}
-            {codex.problem && (q || tab === "codex") && <p className="mp-empty err">{codex.problem}</p>}
+            {codex.problem && (q || tab === "codex") && <ErrorNote className="mp-empty" text={codex.problem} />}
           </div>
         </div>
         <EffortColumn effort={project.effort} takes={efforts} modelName={hiModel?.name} onEffort={onEffort} />

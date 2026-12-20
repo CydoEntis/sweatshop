@@ -39,7 +39,7 @@ export const SETTINGS_TABS: { id: SettingsTab; label: string; blurb: string }[] 
   { id: "effects", label: "Look & effects", blurb: "Theme, UI size, fire, shakes and stamped words." },
   { id: "keys", label: "Shortcuts", blurb: "Keys for the things you do all day." },
   { id: "machines", label: "Machines", blurb: "Other computers your projects can run on, over ssh." },
-  { id: "updates", label: "Updates", blurb: "Your version, and where updates come from." },
+  { id: "updates", label: "Updates", blurb: "Your version, where updates come from, and the log for reporting problems." },
 ];
 
 type Props = {

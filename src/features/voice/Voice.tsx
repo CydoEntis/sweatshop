@@ -3,6 +3,7 @@ import { errorText } from "../../shared/api";
 import { minSec } from "../../shared/format";
 import { loudness, SHOUT_RMS, shoutPoints, spoken } from "./shout";
 import { MAX_RECORDING_MS, modelReady, onModelProgress, record, transcribe, warmUp, type Recording } from "./voice";
+import { reportError } from "../../shared/problems";
 
 export type VoiceState =
   | { step: "idle" }
@@ -68,7 +69,7 @@ export function useVoice(opts: {
       if (text) latest.current.onText(text, shouted);
       else latest.current.onToast("Didn't catch any words. Try again a bit closer to the mic.");
     } catch (error) {
-      latest.current.onToast(`Couldn't write that down: ${errorText(error)}`);
+      reportError("Couldn't write that down", error);
     } finally {
       unlisten();
       setState({ step: "idle" });
@@ -95,7 +96,7 @@ export function useVoice(opts: {
       timer.current = window.setTimeout(() => void stop(), MAX_RECORDING_MS);
     } catch (error) {
       setState({ step: "idle" });
-      latest.current.onToast(micError(error));
+      reportError(micError(error), error);
     }
   }, [stop]);
 

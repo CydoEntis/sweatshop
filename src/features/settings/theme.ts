@@ -1,4 +1,6 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { errorText } from "../../shared/api";
+import { logLine } from "../../shared/problems";
 
 export type ThemeId = "soot" | "graphite" | "midnight" | "pitch" | "ironworks" | "rusty" | "dystopian";
 
@@ -103,5 +105,5 @@ export function applyTheme(id: ThemeId, root: HTMLElement = document.documentEle
 export function applyScale(scale: number) {
   getCurrentWebview()
     .setZoom(scale)
-    .catch((e: unknown) => console.warn("couldn't change the UI size", e));
+    .catch((e: unknown) => logLine(`couldn't change the UI size: ${errorText(e)}`));
 }

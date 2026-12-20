@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { highlightHtml } from "./highlight";
 import { parseMarkdown, type Block, type Inline } from "./markdown";
 import { readAssignBlock } from "../bots/team";
+import { reportError } from "../../shared/problems";
 
 /** How long a copy button says "Copied". */
 const COPIED_MS = 1200;
@@ -130,7 +131,7 @@ function Inlines({ parts, onCopied }: { parts: Inline[]; onCopied?: (what: strin
                 onClick={() =>
                   void navigator.clipboard.writeText(p.href).then(
                     () => onCopied?.("Link copied"),
-                    () => onCopied?.("Couldn't copy the link"),
+                    (e: unknown) => reportError("Couldn't copy the link", e),
                   )
                 }
               >

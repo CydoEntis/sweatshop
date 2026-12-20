@@ -85,6 +85,8 @@ export function Stroke({ d, size = 16, width = 2 }: { d: string; size?: number; 
 }
 
 export const ICON = {
+  copy: "M9 9h11v11H9zM5 15H4V4h11v1",
+  close: "M6 6l12 12M18 6L6 18",
   chevron: "M9 6l6 6-6 6",
   up: "M6 15l6-6 6 6",
   down: "M6 9l6 6 6-6",

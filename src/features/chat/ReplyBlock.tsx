@@ -1,3 +1,4 @@
+import { ICON } from "../../shared/ui/Icons";
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { splitAsk } from "./ask";
 import { STATUS_WORD } from "../crew/crew";
@@ -9,7 +10,8 @@ import { Markdown } from "./Markdown";
 import { HelperFace, TaskTags } from "../crew/HelperBits";
 import { Dots } from "../../shared/ui/Dots";
 import { crewWord, openSection, quoteOf, type Section } from "./chat";
-import { COPY_ICON, copyText, Face, MessageActions, QUOTE_ICON, Working, type Speaker } from "./MessageParts";
+import { copyText, Face, MessageActions, QUOTE_ICON, Working, type Speaker } from "./MessageParts";
+import { ErrorNote } from "../../shared/ui/ErrorNote";
 
 /** The part of `el` the boss has selected, if they selected inside it. */
 function selectedIn(el: HTMLElement | null): string {
@@ -57,7 +59,7 @@ export function ReplyBlock({
   const actions = m.done && said && (
     <MessageActions
       items={[
-        { label: "Copy", icon: COPY_ICON, title: "Copy this reply as Markdown", run: () => copyText(said, onToast, "Reply") },
+        { label: "Copy", icon: ICON.copy, title: "Copy this reply as Markdown", run: () => copyText(said, onToast, "Reply") },
         // A selection inside the reply quotes just that part.
         { label: "Quote", icon: QUOTE_ICON, title: "Quote this reply (or the part you selected) in the message box", run: () => onQuote(quoteOf(selectedIn(textBox.current) || words)) },
       ]}
@@ -85,8 +87,8 @@ export function ReplyBlock({
             <span>{ask.question}</span>
           </div>
         )}
-        {m.error && <div className="reply-error mono">{m.error}</div>}
-        {m.done && m.crew.length === 0 && m.asked && <div className="alone">Asked for {m.asked} helpers. Hired nobody and did it alone.</div>}
+        {m.error && <ErrorNote className="reply-error" text={m.error} />}
+        {m.done && !m.error && m.crew.length === 0 && m.asked && <div className="alone">Asked for {m.asked} helpers. Hired nobody and did it alone.</div>}
         <ReplyFoot m={m} live={live} files={files} open={open} actions={actions} onToggle={(s) => setPicked(open === s ? null : s)} />
         {open === "tools" && (
           <div className="reply-more mono tools-list">

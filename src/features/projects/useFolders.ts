@@ -1,12 +1,13 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { homeDir } from "@tauri-apps/api/path";
 import { useCallback, useEffect, useState } from "react";
-import { errorText, gitClone, gitInfo, remoteOf } from "../../shared/api";
+import { gitClone, gitInfo, remoteOf } from "../../shared/api";
 import { folderName, parentFolder } from "../../shared/format";
 import { loadCloneInto, loadRecent, rememberFolder, rememberFolderOn, saveCloneInto } from "../../shared/storage";
 import type { Machine } from "../../shared/types";
 import { SCRATCH_NAME } from "./floor";
 import type { FloorApi } from "./useFloor";
+import { reportError } from "../../shared/problems";
 
 /** Beside the boss's latest project, when there is one. */
 function besideLatest(): string {
@@ -24,7 +25,7 @@ export function useFolders({ floor: { latest, patch }, showToast }: { floor: Flo
 
   useEffect(() => {
     if (cloneInto) return;
-    homeDir().then(setCloneInto, (e: unknown) => showToast(`Couldn't find your home folder: ${errorText(e)}`));
+    homeDir().then(setCloneInto, (e: unknown) => reportError("Couldn't find your home folder", e));
   }, [cloneInto, showToast]);
 
   const pickFolder = useCallback(
@@ -48,7 +49,7 @@ export function useFolders({ floor: { latest, patch }, showToast }: { floor: Flo
           setRecent(loadRecent());
         }
       } catch (e) {
-        showToast(errorText(e));
+        reportError("Couldn't open that folder", e);
       }
     },
     [latest, patch, showToast],
@@ -60,7 +61,7 @@ export function useFolders({ floor: { latest, patch }, showToast }: { floor: Flo
         const folder = await openDialog({ directory: true, title: "Which project does the foreman run?" });
         if (typeof folder === "string") await pickFolder(projectId, folder);
       } catch (e) {
-        showToast(errorText(e));
+        reportError("Couldn't open the folder picker", e);
       }
     },
     [pickFolder, showToast],
@@ -73,7 +74,7 @@ export function useFolders({ floor: { latest, patch }, showToast }: { floor: Flo
       saveCloneInto(folder);
       setCloneInto(folder);
     } catch (e) {
-      showToast(errorText(e));
+      reportError("Couldn't open the folder picker", e);
     }
   }, [cloneInto, showToast]);
 
@@ -88,7 +89,7 @@ export function useFolders({ floor: { latest, patch }, showToast }: { floor: Flo
         if (cloned.already) showToast(`${cloned.path} was already cloned, so it opened as it is.`);
         if (latest(projectId)) await pickFolder(projectId, cloned.path, machine);
       } catch (e) {
-        showToast(errorText(e));
+        reportError("Couldn't clone", e);
       } finally {
         setCloning(({ [projectId]: _, ...rest }) => rest);
       }

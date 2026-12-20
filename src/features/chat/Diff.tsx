@@ -5,6 +5,7 @@ import { fileKind, splitPath } from "./fileKind";
 import { highlightHtml } from "./highlight";
 import type { ChangedFile, Project, Reply } from "../../shared/types";
 import { ICON, Stroke } from "../../shared/ui/Icons";
+import { ErrorNote } from "../../shared/ui/ErrorNote";
 
 type Changed = NonNullable<Reply["changed"]>;
 type OnDownload = (top: string, path: string) => void;
@@ -158,7 +159,7 @@ const LOADING_BARS = ["62%", "44%", "55%"];
 
 function LoadedDiff({ loaded, path }: { loaded?: Loaded; path: string }) {
   if (loaded?.state === "ok") return <DiffBody diff={loaded.diff} path={path} />;
-  if (loaded?.state === "error") return <p className="diff-note err">{loaded.text}</p>;
+  if (loaded?.state === "error") return <ErrorNote className="diff-note" lead="Couldn't show this diff" text={loaded.text} />;
   return (
     <div className="diff-loading" aria-label="Loading the changes">
       {LOADING_BARS.map((width) => (

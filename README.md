@@ -236,20 +236,35 @@ components, tests and styles) sits in one folder.
 
 - `src/features/<feature>/`: chat, composer, projects (sidebar, floor state), crew, bots, rage
   (heat, score, fire), achievements, models, settings, onboarding, palette, voice, alerts,
-  updates.
+  updates, problems (error cards and the crash screens).
 - `src/shared/`: what several features use: types, the calls into the Rust side (`api.ts`),
-  saving, formatting, keys, and small UI pieces in `shared/ui/`.
+  saving, formatting, keys, errors (`problems.ts`, `explain.ts`), and small UI pieces in
+  `shared/ui/`.
 - `src/app/`: the window that puts the features together. `src/styles.css` only lists the
   stylesheets in cascade order; each rule lives beside its feature.
 - `src-tauri/src/`: `agents/` (running Claude Code and Codex), `service/` (the background
   service and the window's connection to it), `projects/` (folders, git, clones, files),
   `remote/` (ssh and jobs on other machines), and one file each for accounts, bots, share,
-  updates, voice and input checks.
+  updates, voice, the window's log (`problems.rs`) and input checks.
 
 A feature imports from `shared/` and, when it must, from another feature's module. Shared UI
 never imports a feature. `shared/types.ts` and `shared/storage.ts` are the exception: they
 describe and load the saved state of every feature, so they read those features' types and
 defaults.
+
+## Errors
+
+- An error the boss must act on goes through `reportError(title, error)` from
+  `shared/problems.ts`: a card that stays until dismissed, with a copy button, and a line in the
+  log. A repeat counts up on the same card. Passing notes ("Copied") stay on `showToast`.
+- An error shown in place (a reply, a menu, a settings panel) uses `ErrorNote` from
+  `shared/ui/ErrorNote.tsx`.
+- Both put known failures in plain words with a next step (`shared/explain.ts`); the raw text
+  stays under Details. Add a rule there when a new failure keeps coming up.
+- A bug while drawing shows the crash screen, or for one chat a smaller panel, instead of a
+  blank window (`features/problems/CrashGuard.tsx`). Errors nobody caught become cards too.
+- The window logs to `window.log` beside the service's `service.log`, in Sweatshop's data
+  folder. Settings → Updates → Copy log copies the end of both, with tokens hidden.
 
 ## Checks
 
