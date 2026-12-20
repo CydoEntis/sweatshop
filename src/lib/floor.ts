@@ -10,7 +10,7 @@ export type FloorState = { projects: Project[]; selectedId?: string };
 
 export type FloorAction =
   | { type: "add"; project: Project }
-  | { type: "select"; projectId: string }
+  | { type: "select"; projectId?: string }
   | { type: "patch"; projectId: string; patch: Partial<Project> }
   | { type: "foreman"; projectId: string; foreman: Foreman | undefined }
   | { type: "say"; projectId: string; message: Message }

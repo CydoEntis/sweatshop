@@ -38,7 +38,7 @@ import { activeTeam, MAX_ROUNDS, parseAssignments, pmPreamble, reportsPrompt, ta
 import { play, type Sound } from "./lib/sound";
 import { loadBots, loadFloor, loadCloneInto, loadRecent, loadProgress, loadSettings, loadStats, rememberFolder, rememberFolderOn, saveBots, saveCloneInto, saveFloor, saveProgress, saveSettings, saveStats, type Stats } from "./lib/storage";
 import type { AgentSkill, BranchPlan, Machine, Order, Project, Provider, RageLevel, Reply, Settings, ToastKind, WorkEvent } from "./lib/types";
-import { Welcome, type WelcomeNext } from "./components/Welcome";
+import { Welcome, type Setup } from "./components/Welcome";
 import { hints } from "./lib/hints";
 import { applyScale, applyTheme } from "./lib/theme";
 
@@ -770,14 +770,15 @@ export default function App() {
   }, []);
   const startChat = useCallback(() => addChat(settingsRef.current.agent), [addChat]);
 
-  const finishWelcome = useCallback(
-    (agent: Provider, next: WelcomeNext) => {
-      setSettings((s) => ({ ...s, agent, onboarded: true }));
-      if (next === "project") addProject(agent);
-      else if (next === "chat") addChat(agent);
-    },
-    [addProject, addChat],
-  );
+  /** The setup is done: it ends on the empty floor, with nothing opened. */
+  const finishWelcome = useCallback(({ agent, bot }: Setup) => {
+    setSettings((s) => ({ ...s, agent, onboarded: true }));
+    if (bot) {
+      feat({ type: "bot", what: "built" });
+      setBots((all) => [...all, bot]);
+    }
+    dispatch({ type: "select", projectId: undefined });
+  }, [feat]);
   useEffect(() => {
     hints.setPaused(!settings.onboarded);
   }, [settings.onboarded]);
@@ -1849,7 +1850,7 @@ export default function App() {
             )}
           </main>
         </div>
-      {!settings.onboarded && <Welcome agent={settings.agent} onDone={finishWelcome} />}
+      {!settings.onboarded && <Welcome agent={settings.agent} look={settings} reducedBySystem={systemReduced} onLook={(patch) => setSettings((s) => ({ ...s, ...patch }))} onDone={finishWelcome} />}
       {sessionHelper && openSession && (
         <HelperSession
           helper={sessionHelper.helper}

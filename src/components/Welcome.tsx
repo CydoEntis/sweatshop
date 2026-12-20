@@ -1,25 +1,46 @@
 import { useEffect, useState } from "react";
 import { accountState, canWork, HOW_TO } from "../lib/accounts";
 import { accounts as checkAccounts, errorText, type Account, type Accounts } from "../lib/api";
-import type { Provider } from "../lib/types";
+import { blankBot, finishBot, shuffleLook, TAG_COLOR, TAGS, type Bot } from "../lib/bots";
+import { newId } from "../lib/floor";
+import type { Provider, Settings } from "../lib/types";
+import { BotPortrait } from "./BotPortrait";
 import { MASCOT } from "./Brand";
 import { AgentLogo } from "./Icons";
+import { LookControls } from "./LookControls";
 
 const AGENTS: Provider[] = ["claude", "codex"];
 const COPIED_MS = 1400;
 
-/** How the boss leaves the first-run screen: into a new project, a chat, or just looking around. */
-export type WelcomeNext = "project" | "chat" | "look";
+const STEPS = ["Agents", "Look", "First bot"] as const;
+
+export type Setup = { agent: Provider; bot?: Bot };
 
 /**
- * The first-run screen: checks that Claude Code or Codex is installed and signed in, says how to
- * fix it when neither is, and lets the boss pick which one new foremen start as.
+ * The first-run setup: checks that Claude Code or Codex is installed and signed in (and says how
+ * to fix it when neither is), lets the boss pick a theme, UI size and effects, and builds their
+ * first bot. It ends on the empty floor, with nothing opened.
  */
-export function Welcome({ agent, onDone }: { agent: Provider; onDone: (agent: Provider, next: WelcomeNext) => void }) {
+export function Welcome({
+  agent,
+  look,
+  reducedBySystem,
+  onLook,
+  onDone,
+}: {
+  agent: Provider;
+  look: Pick<Settings, "theme" | "uiScale" | "effects">;
+  reducedBySystem: boolean;
+  /** Changes the look right away, so the boss sees what they pick. */
+  onLook: (patch: Partial<Pick<Settings, "theme" | "uiScale" | "effects">>) => void;
+  onDone: (setup: Setup) => void;
+}) {
+  const [step, setStep] = useState(0);
   const [found, setFound] = useState<Accounts>();
   const [problem, setProblem] = useState<string>();
   const [tries, setTries] = useState(0);
   const [picked, setPicked] = useState<Provider>(agent);
+  const [bot, setBot] = useState<Bot>(() => ({ ...blankBot(newId("bot")), status: "bench" }));
 
   useEffect(() => {
     let live = true;
@@ -40,42 +61,117 @@ export function Welcome({ agent, onDone }: { agent: Provider; onDone: (agent: Pr
   }, [tries]);
 
   const ready = AGENTS.some((id) => canWork(found?.[id]));
+  const built = finishBot({ ...bot, provider: picked, personality: bot.line });
+  const last = step === STEPS.length - 1;
   return (
     <div className="welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
       <div className="welcome-in">
-        <img className="empty-mark" src={MASCOT} alt="" draggable={false} />
+        {step === 0 && <img className="empty-mark" src={MASCOT} alt="" draggable={false} />}
         <h1 id="welcome-title" className="disp it">
-          Welcome to the <span className="rage-word">Sweatshop</span>
+          {step === 0 && (
+            <>
+              Welcome to the <span className="rage-word">Sweatshop</span>
+            </>
+          )}
+          {step === 1 && "Make it yours"}
+          {step === 2 && (
+            <>
+              Hire your <span className="rage-word">first bot</span>
+            </>
+          )}
         </h1>
-        <p className="welcome-lead">
-          You yell orders at a foreman. The foreman hires a crew to do the work. It runs Claude Code or Codex on this computer, with your own logins.
-        </p>
-
-        <div className="row-between welcome-head">
-          <h2 className="welcome-h">Who's on the clock?</h2>
-          <button type="button" className="btn-quiet small-btn" disabled={!found && !problem} onClick={() => setTries(tries + 1)}>
-            Check again
-          </button>
-        </div>
-        {problem && <p className="err small">{problem}</p>}
-        <div className="welcome-agents" role="radiogroup" aria-label="New projects start with">
-          {AGENTS.map((id) => (
-            <AgentCard key={id} id={id} account={found?.[id]} picked={picked === id} onPick={() => setPicked(id)} />
+        <ol className="welcome-steps" aria-label="Setup steps">
+          {STEPS.map((name, i) => (
+            <li key={name} className={i === step ? "on" : i < step ? "done" : ""} aria-current={i === step ? "step" : undefined}>
+              {name}
+            </li>
           ))}
-        </div>
-        <GithubLine account={found?.github} />
+        </ol>
 
-        {found && !ready && <p className="welcome-warn">Neither one is ready yet. Set one up above and check again, or look around first: orders fail until one is signed in.</p>}
+        {step === 0 && (
+          <>
+            <p className="welcome-lead">
+              You yell orders at a foreman. The foreman hires a crew to do the work. It runs Claude Code or Codex on this computer, with your own logins.
+            </p>
+            <div className="row-between welcome-head">
+              <h2 className="welcome-h">Who's on the clock?</h2>
+              <button type="button" className="btn-quiet small-btn" disabled={!found && !problem} onClick={() => setTries(tries + 1)}>
+                Check again
+              </button>
+            </div>
+            {problem && <p className="err small">{problem}</p>}
+            <div className="welcome-agents" role="radiogroup" aria-label="New projects start with">
+              {AGENTS.map((id) => (
+                <AgentCard key={id} id={id} account={found?.[id]} picked={picked === id} onPick={() => setPicked(id)} />
+              ))}
+            </div>
+            <GithubLine account={found?.github} />
+            {found && !ready && <p className="welcome-warn">Neither one is ready yet. Set one up above and check again, or carry on: orders fail until one is signed in.</p>}
+          </>
+        )}
+
+        {step === 1 && (
+          <>
+            <p className="welcome-lead">Pick how the shop looks. You can change all of it later in Settings → Look &amp; effects.</p>
+            <LookControls look={look} reducedBySystem={reducedBySystem} onChange={onLook} />
+          </>
+        )}
+
+        {step === 2 && (
+          <>
+            <p className="welcome-lead">Bots are characters who remember you. Chat with them, or put them on a project's crew. Give your first one a name and a personality.</p>
+            <div className="welcome-bot">
+              <div className="col gap8 welcome-bot-face">
+                <BotPortrait look={bot.look} size={150} />
+                <button type="button" className="btn-quiet small-btn" onClick={() => setBot({ ...bot, look: shuffleLook() })}>
+                  Shuffle the look
+                </button>
+              </div>
+              <div className="col gap10 grow">
+                <label className="col gap4">
+                  <span className="small strong">Name</span>
+                  <input className="field" value={bot.name} maxLength={40} placeholder="Gary from Accounts" onChange={(e) => setBot({ ...bot, name: e.target.value })} />
+                </label>
+                <label className="col gap4">
+                  <span className="small strong">What they're like</span>
+                  <input className="field" value={bot.line} maxLength={120} placeholder="Says 'per my last email' a lot." onChange={(e) => setBot({ ...bot, line: e.target.value })} />
+                </label>
+                <div className="col gap4">
+                  <span className="small strong">How they work</span>
+                  <div className="seg seg-wide" role="radiogroup" aria-label="How they work">
+                    {TAGS.map((t) => (
+                      <button key={t} type="button" role="radio" aria-checked={bot.tag === t} className={bot.tag === t ? "on" : ""} style={bot.tag === t ? { color: TAG_COLOR[t] } : undefined} onClick={() => setBot({ ...bot, tag: t })}>
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <span className="tiny dim">They go on the bench, where a foreman can hire them. The starter bots are there too.</span>
+              </div>
+            </div>
+          </>
+        )}
+
         <div className="welcome-actions">
-          <button type="button" className="btn-hot" onClick={() => onDone(picked, "project")}>
-            Open a project
-          </button>
-          <button type="button" className="btn-line" onClick={() => onDone(picked, "chat")}>
-            Just chat
-          </button>
+          {step > 0 && (
+            <button type="button" className="btn-line" onClick={() => setStep(step - 1)}>
+              Back
+            </button>
+          )}
           <span className="grow" />
-          <button type="button" className="link-act" onClick={() => onDone(picked, "look")}>
-            Look around first
+          {last && (
+            <button type="button" className="link-act" onClick={() => onDone({ agent: picked })}>
+              Skip, build one later
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn-hot"
+            disabled={last && !built}
+            title={last && !built ? "Give your bot a name first" : undefined}
+            onClick={() => (last ? onDone({ agent: picked, bot: built }) : setStep(step + 1))}
+          >
+            {last ? "Open the shop" : "Next"}
           </button>
         </div>
       </div>

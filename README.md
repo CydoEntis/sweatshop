@@ -177,9 +177,10 @@ pnpm desktop:dev      # run from source
 pnpm desktop:build    # installers in src-tauri/target/release/bundle/
 ```
 
-The first launch checks that Claude Code or Codex is installed and signed in, shows the commands
-to fix it when neither is, and asks which one new foremen start as. After that, short hints show
-once each, beside the thing they're about. Settings → General brings both back.
+The first launch is a short setup: it checks that Claude Code or Codex is installed and signed in
+(and shows the commands to fix it when neither is), lets you pick a theme, UI size and effects, and
+builds your first bot. It ends on the empty floor. After that, short hints show once each, beside
+the thing they're about. Settings → General brings both back.
 
 ## Releases and updates
 
