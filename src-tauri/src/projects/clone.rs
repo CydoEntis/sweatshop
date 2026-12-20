@@ -4,15 +4,18 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 use crate::agents::programs;
+use crate::projects::git::git_program;
 use crate::projects::place::check_folder;
-use crate::remote::{self, Machine, quote};
+use crate::remote::{self, Machine, Ran, quote};
+use crate::validate;
 
 /// A clone on another machine can take a while on a slow link.
-const REMOTE_CLONE_LIMIT: std::time::Duration = std::time::Duration::from_secs(900);
+const REMOTE_CLONE_LIMIT: Duration = Duration::from_secs(900);
 
 /// GitHub's largest page. The list is sorted by last push, so these are the repos in use.
 const REPOS_LISTED: &str = "100";
@@ -53,11 +56,9 @@ struct ApiRepo {
     pushed_at: Option<String>,
 }
 
-async fn run(program: &Path, args: &[&str], folder: Option<&Path>) -> Result<String, String> {
+/// Runs `gh` or git here with nothing able to stop for a password, returning what it printed.
+async fn run(program: &Path, args: &[&str]) -> Result<String, String> {
     let mut cmd = programs::command(program);
-    if let Some(folder) = folder {
-        cmd.current_dir(folder);
-    }
     cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -72,14 +73,7 @@ async fn run(program: &Path, args: &[&str], folder: Option<&Path>) -> Result<Str
         .output()
         .await
         .map_err(|e| format!("couldn't run {}: {e}", program.display()))?;
-    if out.status.success() {
-        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-    } else {
-        Err(programs::tail(
-            String::from_utf8_lossy(&out.stderr).trim(),
-            400,
-        ))
-    }
+    Ran::from(out).into_stdout()
 }
 
 /// The repositories the signed-in GitHub user owns, collaborates on or reaches through an
@@ -101,23 +95,25 @@ pub async fn github_repos() -> Result<GhRepos, String> {
         "-f",
         "affiliation=owner,collaborator,organization_member",
     ];
-    match run(&gh, &args, None).await {
-        Ok(json) => {
-            let repos: Vec<ApiRepo> = serde_json::from_str(&json)
-                .map_err(|e| format!("GitHub sent a repository list Sweatshop can't read: {e}"))?;
-            Ok(GhRepos::Ok {
-                repos: repos
-                    .into_iter()
-                    .map(|r| GhRepo {
-                        full_name: r.full_name,
-                        description: r.description,
-                        private: r.private,
-                        pushed_at: r.pushed_at,
-                    })
-                    .collect(),
-            })
+    let json = match run(&gh, &args).await {
+        Ok(json) => json,
+        Err(detail) => return Ok(GhRepos::SignedOut { detail }),
+    };
+    let repos: Vec<ApiRepo> = serde_json::from_str(&json)
+        .map_err(|e| format!("GitHub sent a repository list Sweatshop can't read: {e}"))?;
+    Ok(GhRepos::Ok {
+        repos: repos.into_iter().map(GhRepo::from).collect(),
+    })
+}
+
+impl From<ApiRepo> for GhRepo {
+    fn from(r: ApiRepo) -> GhRepo {
+        GhRepo {
+            full_name: r.full_name,
+            description: r.description,
+            private: r.private,
+            pushed_at: r.pushed_at,
         }
-        Err(detail) => Ok(GhRepos::SignedOut { detail }),
     }
 }
 
@@ -130,16 +126,29 @@ enum Source {
     Url(String),
 }
 
-fn name_char(c: char) -> bool {
-    c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')
+impl Source {
+    /// The text the boss gave: `owner/name` or the address.
+    fn text(&self) -> &str {
+        match self {
+            Source::GitHub(s) | Source::Url(s) => s,
+        }
+    }
+
+    /// The address git clones from.
+    fn url(&self) -> String {
+        match self {
+            Source::GitHub(repo) => format!("https://github.com/{repo}.git"),
+            Source::Url(url) => url.clone(),
+        }
+    }
 }
 
 fn plain_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= MAX_REPO_NAME
-        && name != "."
+    name != "."
         && name != ".."
-        && name.chars().all(name_char)
+        && validate::plain(name, MAX_REPO_NAME, |c| {
+            c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')
+        })
 }
 
 /// Accepts only addresses git reaches over the network, so nothing here can name a local
@@ -174,9 +183,7 @@ fn parse_source(text: &str) -> Result<Source, String> {
 
 /// The folder name a clone gets: the last part of the address, without `.git`.
 fn folder_name(source: &Source) -> Result<String, String> {
-    let text = match source {
-        Source::GitHub(s) | Source::Url(s) => s,
-    };
+    let text = source.text();
     let last = text
         .trim_end_matches('/')
         .rsplit(['/', ':'])
@@ -207,12 +214,16 @@ pub async fn git_clone(
 ) -> Result<Cloned, String> {
     let source = parse_source(&source)?;
     let name = folder_name(&source)?;
-    if let Some(machine) = machine {
-        return clone_there(&machine, &source, &name, &parent).await;
+    match machine {
+        Some(machine) => clone_there(&machine, &source, &name, &parent).await,
+        None => clone_here(&source, &name, &parent).await,
     }
-    check_folder(&parent)?;
+}
+
+async fn clone_here(source: &Source, name: &str, parent: &str) -> Result<Cloned, String> {
+    check_folder(parent)?;
     // Built from what the user picked rather than the canonical path, which on Windows reads \\?\C:\…
-    let dest: PathBuf = Path::new(&parent).join(&name);
+    let dest: PathBuf = Path::new(parent).join(name);
     let shown = dest.display().to_string();
     if dest.exists() {
         if dest.join(".git").exists() {
@@ -223,21 +234,11 @@ pub async fn git_clone(
         }
         return Err(format!("{shown} already exists and isn't a git repository"));
     }
-    let dest_arg = dest.to_string_lossy().into_owned();
-    let result = match (&source, programs::find("gh")) {
+    let dest_arg = dest.to_string_lossy();
+    let result = match (source, programs::find("gh")) {
         // gh clones private repositories with its own sign-in, even when git has none.
-        (Source::GitHub(repo), Some(gh)) => {
-            run(&gh, &["repo", "clone", repo, &dest_arg], None).await
-        }
-        (Source::GitHub(repo), None) => {
-            let git = programs::find("git").ok_or("git isn't installed or isn't on PATH")?;
-            let url = format!("https://github.com/{repo}.git");
-            run(&git, &["clone", "--", &url, &dest_arg], None).await
-        }
-        (Source::Url(url), _) => {
-            let git = programs::find("git").ok_or("git isn't installed or isn't on PATH")?;
-            run(&git, &["clone", "--", url, &dest_arg], None).await
-        }
+        (Source::GitHub(repo), Some(gh)) => run(&gh, &["repo", "clone", repo, &dest_arg]).await,
+        _ => run(&git_program()?, &["clone", "--", &source.url(), &dest_arg]).await,
     };
     result.map_err(|e| format!("couldn't clone: {e}"))?;
     Ok(Cloned {
@@ -254,28 +255,35 @@ async fn clone_there(
     parent: &str,
 ) -> Result<Cloned, String> {
     remote::check_path(parent)?;
-    let dest = remote::join(parent, name);
-    // `./name` keeps a folder name from ever being read as an option.
-    let into = quote(&format!("./{name}"));
-    let clone = match source {
-        Source::GitHub(repo) => format!(
-            "if command -v gh >/dev/null 2>&1; then gh repo clone {r} {into}; else git clone -- {url} {into}; fi",
-            r = quote(repo),
-            url = quote(&format!("https://github.com/{repo}.git")),
-        ),
-        Source::Url(url) => format!("git clone -- {} {into}", quote(url)),
-    };
-    let script = format!(
-        "mkdir -p {p} && cd {p} || exit 3; if [ -e {into} ]; then [ -d {into}/.git ] && {{ echo already; exit 0; }}; echo \"That folder already exists there and isn't a git repository\" >&2; exit 4; fi; export GIT_TERMINAL_PROMPT=0 GH_PROMPT_DISABLED=1; [ -n \"$GIT_SSH_COMMAND\" ] || export GIT_SSH_COMMAND='ssh -o BatchMode=yes'; {clone} >&2 && echo cloned",
-        p = quote(parent),
-    );
-    let ran = remote::run_ok(machine, &script, None, REMOTE_CLONE_LIMIT)
-        .await
-        .map_err(|e| format!("couldn't clone on {}: {e}", machine.host))?;
+    let ran = remote::run_ok(
+        machine,
+        &clone_script(source, name, parent),
+        None,
+        REMOTE_CLONE_LIMIT,
+    )
+    .await
+    .map_err(|e| format!("couldn't clone on {}: {e}", machine.host))?;
     Ok(Cloned {
-        path: dest,
+        path: remote::join(parent, name),
         already: ran.text().trim() == "already",
     })
+}
+
+fn clone_script(source: &Source, name: &str, parent: &str) -> String {
+    // `./name` keeps a folder name from ever being read as an option.
+    let into = quote(&format!("./{name}"));
+    let git_clone = format!("git clone -- {} {into}", quote(&source.url()));
+    let clone = match source {
+        Source::GitHub(repo) => format!(
+            "if command -v gh >/dev/null 2>&1; then gh repo clone {} {into}; else {git_clone}; fi",
+            quote(repo),
+        ),
+        Source::Url(_) => git_clone,
+    };
+    format!(
+        "mkdir -p {p} && cd {p} || exit 3; if [ -e {into} ]; then [ -d {into}/.git ] && {{ echo already; exit 0; }}; echo \"That folder already exists there and isn't a git repository\" >&2; exit 4; fi; export GIT_TERMINAL_PROMPT=0 GH_PROMPT_DISABLED=1; [ -n \"$GIT_SSH_COMMAND\" ] || export GIT_SSH_COMMAND='ssh -o BatchMode=yes'; {clone} >&2 && echo cloned",
+        p = quote(parent),
+    )
 }
 
 #[cfg(test)]
@@ -317,6 +325,15 @@ mod tests {
         ] {
             assert!(parse_source(bad).is_err(), "{bad} should be refused");
         }
+    }
+
+    #[test]
+    fn a_far_github_clone_falls_back_to_git_into_a_dot_slash_folder() {
+        let script = clone_script(&Source::GitHub("a/b".into()), "b", "/srv");
+        assert!(script.starts_with("mkdir -p '/srv' && cd '/srv' || exit 3;"));
+        assert!(script.contains(
+            "then gh repo clone 'a/b' './b'; else git clone -- 'https://github.com/a/b.git' './b'; fi"
+        ));
     }
 
     #[test]

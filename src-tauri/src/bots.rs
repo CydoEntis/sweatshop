@@ -2,7 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use tauri::Manager;
+use crate::projects::place::{data_folder, make_folder};
+use crate::validate;
 
 const MAX_BOT_ID: usize = 64;
 const NOTES_FILE: &str = "NOTES.md";
@@ -11,23 +12,19 @@ const NOTES_START: &str =
 
 /// Bot ids become folder names, so only plain characters are allowed and nothing can climb out.
 fn check_id(id: &str) -> Result<(), String> {
-    let ok = !id.is_empty()
-        && id.len() <= MAX_BOT_ID
-        && id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'));
-    if ok {
-        Ok(())
-    } else {
-        Err(format!("invalid bot id: {id:?}"))
-    }
+    validate::check(
+        validate::plain(id, MAX_BOT_ID, |c| {
+            c.is_ascii_alphanumeric() || matches!(c, '-' | '_')
+        }),
+        || format!("invalid bot id: {id:?}"),
+    )
 }
 
 /// Makes the folder and an empty notes file the first time; later calls leave both alone.
 fn prepare(root: &Path, id: &str) -> Result<PathBuf, String> {
     check_id(id)?;
     let dir = root.join("bots").join(id);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("couldn't make {}: {e}", dir.display()))?;
+    make_folder(&dir)?;
     let notes = dir.join(NOTES_FILE);
     if !notes.exists() {
         std::fs::write(&notes, NOTES_START)
@@ -39,11 +36,7 @@ fn prepare(root: &Path, id: &str) -> Result<PathBuf, String> {
 /// The bot's folder on this computer, made on first use.
 #[tauri::command]
 pub async fn bot_home(app: tauri::AppHandle, id: String) -> Result<String, String> {
-    let root = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("no data folder for Sweatshop: {e}"))?;
-    let dir = prepare(&root, &id)?;
+    let dir = prepare(&data_folder(&app)?, &id)?;
     Ok(dir.to_string_lossy().into_owned())
 }
 

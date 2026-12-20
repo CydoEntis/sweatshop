@@ -9,28 +9,40 @@
 pub mod far;
 
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
+use std::process::{Output, Stdio};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::process::Command;
+use tokio::process::{Child, Command};
 
 use crate::agents::programs;
+use crate::validate;
 
 const CONNECT_TIMEOUT_SECS: u32 = 15;
 const ALIVE_INTERVAL_SECS: u32 = 15;
 const ALIVE_COUNT_MAX: u32 = 3;
 const MAX_HOST: usize = 255;
 const MAX_PATH: usize = 4096;
+/// How much of a failed program's stderr makes it into the error.
+const ERR_TAIL_CHARS: usize = 400;
+const EXPLAIN_TAIL_CHARS: usize = 300;
 /// Quick questions (a folder list, git status) give up after this.
 pub const QUICK: Duration = Duration::from_secs(40);
+/// ssh's own exit code when it couldn't connect or log in.
+pub const SSH_FAILED: i32 = 255;
 
 /// Where installers put the agents. ssh runs a non-login shell, which often misses them.
 const EXTRA_PATH: &str = "$HOME/.local/bin:$HOME/.npm-global/bin:$HOME/.claude/local:$HOME/.bun/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin";
 /// nvm keeps node, and so npm's global programs, in a folder per version.
 const NVM_PATH: &str =
     r#"for d in "$HOME"/.nvm/versions/node/*/bin; do [ -d "$d" ] && PATH="$d:$PATH"; done"#;
+
+/// Sweatshop's folders on the far side, as shell text.
+const JOBS_DIR: &str = "\"$HOME/.sweatshop/jobs\"";
+const UPLOADS_DIR: &str = "\"$HOME/.sweatshop/uploads\"";
+const SCRATCH_DIR: &str = "\"$HOME/.sweatshop/scratch\"";
+const UPLOAD_LIMIT: Duration = Duration::from_secs(600);
 
 /// Another computer, as the boss named it for ssh.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
@@ -43,20 +55,14 @@ pub struct Machine {
 /// An ssh destination: a name from the ssh config, a host, or user@host. A leading `-` is how a
 /// host turns into an ssh option, so the characters allowed are the ones host names use.
 pub fn check_host(host: &str) -> Result<(), String> {
-    let ok = !host.is_empty()
-        && host.len() <= MAX_HOST
-        && !host.starts_with('-')
+    let ok = !host.starts_with('-')
         && host.matches('@').count() <= 1
-        && host
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '@'));
-    if ok {
-        Ok(())
-    } else {
-        Err(format!(
-            "{host:?} isn't an ssh host: use a name from your ssh config, a host, or user@host"
-        ))
-    }
+        && validate::plain(host, MAX_HOST, |c| {
+            c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '@')
+        });
+    validate::check(ok, || {
+        format!("{host:?} isn't an ssh host: use a name from your ssh config, a host, or user@host")
+    })
 }
 
 /// A folder on the far side: absolute, so it never depends on where ssh starts.
@@ -65,16 +71,28 @@ pub fn check_path(path: &str) -> Result<(), String> {
         && path.len() <= MAX_PATH
         && !path.chars().any(char::is_control)
         && !path.split('/').any(|part| part == "..");
-    if ok {
-        Ok(())
-    } else {
-        Err(format!("{path:?} isn't a full folder path on that machine"))
-    }
+    validate::check(ok, || {
+        format!("{path:?} isn't a full folder path on that machine")
+    })
 }
 
 /// A word for `sh`: single-quoted, with any single quote closed, escaped and reopened.
 pub fn quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))
+}
+
+/// Each word quoted for `sh`, separated by spaces.
+pub fn quote_all<S: AsRef<str>>(words: impl IntoIterator<Item = S>) -> String {
+    words
+        .into_iter()
+        .map(|w| quote(w.as_ref()))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// `script`, run inside `dir`; exit code 97 when the folder can't be opened.
+pub fn in_dir(dir: &str, script: &str) -> String {
+    format!("cd {} || exit 97; {script}", quote(dir))
 }
 
 /// `dir/rest`, for paths on the far side, which always use `/`.
@@ -87,21 +105,18 @@ pub fn join(dir: &str, rest: &str) -> String {
 }
 
 fn ssh_args(machine: &Machine) -> Vec<String> {
-    let mut args: Vec<String> = [
-        "BatchMode=yes",
-        "StrictHostKeyChecking=accept-new",
-        "ForwardAgent=no",
-    ]
-    .iter()
-    .flat_map(|o| ["-o".to_owned(), (*o).to_owned()])
-    .collect();
-    for setting in [
+    let options = [
+        "BatchMode=yes".to_owned(),
+        "StrictHostKeyChecking=accept-new".to_owned(),
+        "ForwardAgent=no".to_owned(),
         format!("ConnectTimeout={CONNECT_TIMEOUT_SECS}"),
         format!("ServerAliveInterval={ALIVE_INTERVAL_SECS}"),
         format!("ServerAliveCountMax={ALIVE_COUNT_MAX}"),
-    ] {
-        args.extend(["-o".to_owned(), setting]);
-    }
+    ];
+    let mut args: Vec<String> = options
+        .into_iter()
+        .flat_map(|o| ["-o".to_owned(), o])
+        .collect();
     args.push("-T".to_owned());
     if let Some(port) = machine.port {
         args.extend(["-p".to_owned(), port.to_string()]);
@@ -118,7 +133,7 @@ fn remote_line(script: &str) -> String {
 }
 
 /// ssh, ready to run `script` on the machine; the caller wires stdin, stdout and stderr.
-pub fn command(machine: &Machine, script: &str) -> Result<Command, String> {
+fn command(machine: &Machine, script: &str) -> Result<Command, String> {
     check_host(&machine.host)?;
     let ssh = programs::find("ssh").ok_or(
         "ssh isn't installed or isn't on PATH. On Windows, add the OpenSSH Client feature in Settings → Optional features.",
@@ -128,9 +143,34 @@ pub fn command(machine: &Machine, script: &str) -> Result<Command, String> {
     Ok(cmd)
 }
 
-/// ssh's own exit code when it couldn't connect or log in.
-pub const SSH_FAILED: i32 = 255;
+/// ssh running `script`, with its streams wired as given and killed when dropped.
+fn spawn(
+    machine: &Machine,
+    script: &str,
+    stdin: Stdio,
+    stdout: Stdio,
+    stderr: Stdio,
+) -> Result<Child, String> {
+    command(machine, script)?
+        .stdin(stdin)
+        .stdout(stdout)
+        .stderr(stderr)
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| format!("couldn't run ssh: {e}"))
+}
 
+/// What a child said on stderr, trimmed. It's only ever used for a message, so a stream that
+/// can't be read counts as silence.
+async fn read_err(child: &mut Child) -> String {
+    let mut err = String::new();
+    if let Some(mut stderr) = child.stderr.take() {
+        let _ = stderr.read_to_string(&mut err).await;
+    }
+    err.trim().to_owned()
+}
+
+/// How a program, here or on the machine, ended and what it printed.
 pub struct Ran {
     pub ok: bool,
     pub code: Option<i32>,
@@ -138,9 +178,39 @@ pub struct Ran {
     pub err: String,
 }
 
+impl From<Output> for Ran {
+    fn from(out: Output) -> Ran {
+        Ran {
+            ok: out.status.success(),
+            code: out.status.code(),
+            out: out.stdout,
+            err: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+        }
+    }
+}
+
 impl Ran {
     pub fn text(&self) -> String {
         String::from_utf8_lossy(&self.out).into_owned()
+    }
+
+    /// The end of stderr, where the reason for a failure usually is.
+    pub fn failure(&self) -> String {
+        programs::tail(&self.err, ERR_TAIL_CHARS)
+    }
+
+    /// What it printed, if it succeeded; otherwise why it failed.
+    pub fn into_stdout(self) -> Result<String, String> {
+        if self.ok {
+            Ok(self.text())
+        } else {
+            Err(self.failure())
+        }
+    }
+
+    /// The path a script printed, without its newline.
+    fn printed_path(&self) -> String {
+        self.text().trim_end_matches('\n').to_owned()
     }
 }
 
@@ -151,16 +221,12 @@ pub async fn run(
     input: Option<Vec<u8>>,
     limit: Duration,
 ) -> Result<Ran, String> {
-    let mut cmd = command(machine, script)?;
-    cmd.stdin(if input.is_some() {
+    let stdin = if input.is_some() {
         Stdio::piped()
     } else {
         Stdio::null()
-    })
-    .stdout(Stdio::piped())
-    .stderr(Stdio::piped())
-    .kill_on_drop(true);
-    let mut child = cmd.spawn().map_err(|e| format!("couldn't run ssh: {e}"))?;
+    };
+    let mut child = spawn(machine, script, stdin, Stdio::piped(), Stdio::piped())?;
     let feed = child.stdin.take().zip(input).map(|(mut stdin, bytes)| {
         tokio::spawn(async move {
             // The script may stop reading early (a refusal); its error says why.
@@ -174,12 +240,7 @@ pub async fn run(
     if let Some(feed) = feed {
         let _ = feed.await;
     }
-    Ok(Ran {
-        ok: out.status.success(),
-        code: out.status.code(),
-        out: out.stdout,
-        err: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
-    })
+    Ok(Ran::from(out))
 }
 
 /// Like `run`, but a failure becomes one sentence about what went wrong: ssh's own trouble
@@ -196,46 +257,70 @@ pub async fn run_ok(
     } else if ran.code == Some(SSH_FAILED) || ran.err.is_empty() {
         Err(explain(&ran.err, &machine.host))
     } else {
-        Err(programs::tail(&ran.err, 400))
+        Err(ran.failure())
     }
 }
 
 /// What ssh's error means, in one sentence with the fix.
 pub fn explain(err: &str, host: &str) -> String {
     let lower = err.to_ascii_lowercase();
-    if lower.contains("host key verification failed")
-        || lower.contains("identification has changed")
-    {
+    let says = |words: &[&str]| words.iter().any(|w| lower.contains(w));
+    if says(&["host key verification failed", "identification has changed"]) {
         format!(
             "{host}'s host key changed since you last connected, so ssh refused it. If you expected that, run `ssh-keygen -R {host}` and try again."
         )
-    } else if lower.contains("permission denied") {
+    } else if says(&["permission denied"]) {
         format!(
             "{host} refused the login. Run `ssh {host}` in a terminal; once it logs in without a password, it works here."
         )
-    } else if lower.contains("could not resolve hostname")
-        || lower.contains("name or service not known")
-    {
+    } else if says(&["could not resolve hostname", "name or service not known"]) {
         format!("Couldn't find {host}. Check the name, or add it to your ssh config.")
-    } else if lower.contains("timed out") {
+    } else if says(&["timed out"]) {
         format!("{host} didn't answer. Is it on and on the network?")
-    } else if lower.contains("connection refused") {
+    } else if says(&["connection refused"]) {
         format!("{host} refused the connection. Is ssh running there?")
     } else if err.is_empty() {
         format!("Something went wrong on {host}.")
     } else {
-        programs::tail(err, 300)
+        programs::tail(err, EXPLAIN_TAIL_CHARS)
+    }
+}
+
+/// Whether anything is at `path` on the machine.
+pub async fn exists(machine: &Machine, path: &str) -> Result<bool, String> {
+    let ran = run(machine, &format!("[ -e {} ]", quote(path)), None, QUICK).await?;
+    match ran.code {
+        Some(0) => Ok(true),
+        Some(1) => Ok(false),
+        _ => Err(explain(&ran.err, &machine.host)),
     }
 }
 
 // ——— The agents on the far side ———
 
+/// A job's files on the far side, as shell text without the extension (`.pid`, `.out` …).
+fn job_path(job_id: &str) -> String {
+    format!("{JOBS_DIR}/{}", quote(job_id))
+}
+
 /// Where a job's process id is kept on the far side, so Shut up can stop it there.
 fn pid_file(job_id: &str) -> String {
+    format!("{}.pid", job_path(job_id))
+}
+
+/// Script that moves into `dir` and checks `program` is there, saying plainly what's missing.
+fn enter(dir: &str, program: &str) -> String {
     format!(
-        "\"$HOME/.sweatshop/jobs/\"{}",
-        quote(&format!("{job_id}.pid"))
+        "cd {d} || {{ echo \"Can't open {shown} on this machine\" >&2; exit 97; }}; \
+         command -v {program} >/dev/null 2>&1 || {{ echo \"{program} isn't installed on this machine, or isn't on PATH for ssh\" >&2; exit 127; }}",
+        d = quote(dir),
+        shown = dir.replace(['"', '\\', '$', '`'], ""),
     )
+}
+
+/// `program` and its arguments, each quoted for `sh`.
+fn command_line(program: &str, args: &[String]) -> String {
+    quote_all(std::iter::once(program).chain(args.iter().map(String::as_str)))
 }
 
 /// ssh starting `program` in `dir` on the machine. Its process id is written down first, then
@@ -248,15 +333,11 @@ pub fn agent(
     args: &[String],
 ) -> Result<Command, String> {
     check_path(dir)?;
-    let words = std::iter::once(program.to_owned())
-        .chain(args.iter().map(|a| quote(a)))
-        .collect::<Vec<_>>()
-        .join(" ");
     let script = format!(
-        "cd {d} || {{ echo \"Can't open {shown} on this machine\" >&2; exit 97; }}; command -v {program} >/dev/null 2>&1 || {{ echo \"{program} isn't installed on this machine, or isn't on PATH for ssh\" >&2; exit 127; }}; mkdir -p \"$HOME/.sweatshop/jobs\" && echo $$ > {pid}; find \"$HOME/.sweatshop/jobs\" -name '*.pid' -mtime +1 -exec rm -f {{}} + 2>/dev/null; exec {words}",
-        d = quote(dir),
-        shown = dir.replace(['"', '\\', '$', '`'], ""),
+        "{enter}; mkdir -p {JOBS_DIR} && echo $$ > {pid}; find {JOBS_DIR} -name '*.pid' -mtime +1 -exec rm -f {{}} + 2>/dev/null; exec {words}",
+        enter = enter(dir, program),
         pid = pid_file(job_id),
+        words = command_line(program, args),
     );
     command(machine, &script)
 }
@@ -272,9 +353,7 @@ pub async fn stop_agent(machine: &Machine, job_id: &str) {
     let _ = run(machine, &script, None, QUICK).await;
 }
 
-/// The folder on the far side that holds pictures sent with an order.
-const UPLOADS: &str = "\"$HOME/.sweatshop/uploads\"";
-const UPLOAD_LIMIT: Duration = Duration::from_secs(600);
+// ——— Files to and from the far side ———
 
 /// Copies a local file into a folder on the machine and returns its full path there. The
 /// name gets " (2)", " (3)" … when the folder already has one, so nothing is overwritten.
@@ -294,7 +373,7 @@ pub async fn upload_picture(machine: &Machine, local: &Path) -> Result<String, S
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "picture.png".into());
-    upload_into(machine, local, UPLOADS, &name).await
+    upload_into(machine, local, UPLOADS_DIR, &name).await
 }
 
 /// `dir` is shell text already quoted by the caller.
@@ -313,8 +392,9 @@ async fn upload_into(
         stem = quote(stem),
         ext = quote(ext),
     );
-    let ran = run_ok(machine, &script, Some(bytes), UPLOAD_LIMIT).await?;
-    let stored = ran.text().trim_end_matches('\n').to_owned();
+    let stored = run_ok(machine, &script, Some(bytes), UPLOAD_LIMIT)
+        .await?
+        .printed_path();
     if check_path(&stored).is_err() {
         return Err(format!("{} didn't say where it put the file", machine.host));
     }
@@ -332,12 +412,14 @@ pub fn split_name(name: &str) -> (&str, &str) {
 /// Reads a file on the machine into a local file.
 pub async fn download(machine: &Machine, path: &str, to: &Path) -> Result<(), String> {
     check_path(path)?;
-    let mut cmd = command(machine, &format!("cat {}", quote(path)))?;
-    cmd.stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    let mut child = cmd.spawn().map_err(|e| format!("couldn't run ssh: {e}"))?;
+    let script = format!("cat {}", quote(path));
+    let mut child = spawn(
+        machine,
+        &script,
+        Stdio::null(),
+        Stdio::piped(),
+        Stdio::piped(),
+    )?;
     let mut stdout = child.stdout.take().ok_or("ssh has no output")?;
     let mut file = tokio::fs::File::create(to)
         .await
@@ -345,17 +427,13 @@ pub async fn download(machine: &Machine, path: &str, to: &Path) -> Result<(), St
     tokio::io::copy(&mut stdout, &mut file)
         .await
         .map_err(|e| format!("the download stopped: {e}"))?;
-    let mut err = String::new();
-    if let Some(mut stderr) = child.stderr.take() {
-        let _ = stderr.read_to_string(&mut err).await;
-    }
+    let err = read_err(&mut child).await;
     let status = child.wait().await.map_err(|e| format!("ssh failed: {e}"))?;
     if status.success() {
-        Ok(())
-    } else {
-        let _ = tokio::fs::remove_file(to).await;
-        Err(explain(err.trim(), &machine.host))
+        return Ok(());
     }
+    let _ = tokio::fs::remove_file(to).await;
+    Err(explain(&err, &machine.host))
 }
 
 // ——— Folders on the far side ———
@@ -417,14 +495,8 @@ fn parse_dirs(text: &str) -> Option<RemoteDir> {
 
 /// A folder for "No project" chats on the machine.
 pub async fn scratch(machine: &Machine) -> Result<String, String> {
-    let ran = run_ok(
-        machine,
-        "mkdir -p \"$HOME/.sweatshop/scratch\" && cd \"$HOME/.sweatshop/scratch\" && pwd -P",
-        None,
-        QUICK,
-    )
-    .await?;
-    let path = ran.text().trim_end_matches('\n').to_owned();
+    let script = format!("mkdir -p {SCRATCH_DIR} && cd {SCRATCH_DIR} && pwd -P");
+    let path = run_ok(machine, &script, None, QUICK).await?.printed_path();
     check_path(&path)?;
     Ok(path)
 }
@@ -442,59 +514,46 @@ pub struct SshHost {
 const MAX_INCLUDE_DEPTH: usize = 8;
 const MAX_HOSTS: usize = 500;
 
-fn home() -> Option<PathBuf> {
-    std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from)
+/// The `key value` (or `key=value`) lines of an ssh config, keys in lower case.
+fn config_lines(text: &str) -> impl Iterator<Item = (String, &str)> {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .filter_map(|line| {
+            let (key, value) = line.split_once(|c: char| c.is_whitespace() || c == '=')?;
+            Some((
+                key.to_ascii_lowercase(),
+                value.trim().trim_start_matches('=').trim(),
+            ))
+        })
 }
 
 /// The named hosts in `~/.ssh/config` and the files it includes. Patterns (`Host *`) and
 /// negations are left out; nothing here interprets a value.
 fn parse_config(text: &str, ssh_dir: &Path, depth: usize, hosts: &mut Vec<SshHost>) {
     let mut current: Vec<usize> = Vec::new();
-    for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let (key, value) = match line.split_once(|c: char| c.is_whitespace() || c == '=') {
-            Some((k, v)) => (
-                k.to_ascii_lowercase(),
-                v.trim().trim_start_matches('=').trim(),
-            ),
-            None => continue,
-        };
+    for (key, value) in config_lines(text) {
         match key.as_str() {
-            "host" => {
-                current.clear();
-                for alias in value.split_whitespace() {
-                    let pattern = alias.contains(['*', '?', '!']);
-                    if pattern || hosts.len() >= MAX_HOSTS || hosts.iter().any(|h| h.alias == alias)
-                    {
-                        continue;
-                    }
-                    hosts.push(SshHost {
-                        alias: alias.to_owned(),
-                        host_name: None,
-                        user: None,
-                    });
-                    current.push(hosts.len() - 1);
-                }
-            }
+            "host" => current = add_hosts(value, hosts),
             "match" => current.clear(),
             // ssh keeps the first value it reads for a host, so later blocks don't override it.
-            "hostname" => current.iter().for_each(|&i| {
-                hosts[i].host_name.get_or_insert_with(|| value.to_owned());
-            }),
-            "user" => current.iter().for_each(|&i| {
-                hosts[i].user.get_or_insert_with(|| value.to_owned());
-            }),
+            "hostname" => {
+                for &i in &current {
+                    hosts[i].host_name.get_or_insert_with(|| value.to_owned());
+                }
+            }
+            "user" => {
+                for &i in &current {
+                    hosts[i].user.get_or_insert_with(|| value.to_owned());
+                }
+            }
             "include" if depth < MAX_INCLUDE_DEPTH => {
-                for word in value.split_whitespace() {
-                    for file in include_files(word, ssh_dir) {
-                        if let Ok(text) = std::fs::read_to_string(&file) {
-                            parse_config(&text, ssh_dir, depth + 1, hosts);
-                        }
+                for file in value
+                    .split_whitespace()
+                    .flat_map(|word| include_files(word, ssh_dir))
+                {
+                    if let Ok(text) = std::fs::read_to_string(&file) {
+                        parse_config(&text, ssh_dir, depth + 1, hosts);
                     }
                 }
             }
@@ -503,11 +562,29 @@ fn parse_config(text: &str, ssh_dir: &Path, depth: usize, hosts: &mut Vec<SshHos
     }
 }
 
+/// Adds the named aliases on a `Host` line and returns where they sit in `hosts`.
+fn add_hosts(aliases: &str, hosts: &mut Vec<SshHost>) -> Vec<usize> {
+    let mut added = Vec::new();
+    for alias in aliases.split_whitespace() {
+        let pattern = alias.contains(['*', '?', '!']);
+        if pattern || hosts.len() >= MAX_HOSTS || hosts.iter().any(|h| h.alias == alias) {
+            continue;
+        }
+        hosts.push(SshHost {
+            alias: alias.to_owned(),
+            host_name: None,
+            user: None,
+        });
+        added.push(hosts.len() - 1);
+    }
+    added
+}
+
 /// An `Include` word: relative paths start in `~/.ssh`, `~` is home, and a `*` in the file name
 /// matches any file in that folder.
 fn include_files(word: &str, ssh_dir: &Path) -> Vec<PathBuf> {
     let path = match word.strip_prefix("~/") {
-        Some(rest) => match home() {
+        Some(rest) => match programs::home() {
             Some(h) => h.join(rest),
             None => return Vec::new(),
         },
@@ -517,13 +594,16 @@ fn include_files(word: &str, ssh_dir: &Path) -> Vec<PathBuf> {
     let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
         return Vec::new();
     };
-    if !name.contains('*') {
+    let Some((before, after)) = name.split_once('*') else {
         return vec![path];
-    }
-    let (before, after) = name.split_once('*').unwrap_or((name, ""));
-    let Some(dir) = path.parent() else {
-        return Vec::new();
     };
+    path.parent()
+        .map(|dir| files_like(dir, before, after))
+        .unwrap_or_default()
+}
+
+/// The files in `dir` whose names start with `before` and end with `after`, sorted.
+fn files_like(dir: &Path, before: &str, after: &str) -> Vec<PathBuf> {
     let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
@@ -541,7 +621,7 @@ fn include_files(word: &str, ssh_dir: &Path) -> Vec<PathBuf> {
 
 #[tauri::command]
 pub fn ssh_hosts() -> Vec<SshHost> {
-    let Some(home) = home() else {
+    let Some(home) = programs::home() else {
         return Vec::new();
     };
     let ssh_dir = home.join(".ssh");

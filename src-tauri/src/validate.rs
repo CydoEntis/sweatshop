@@ -6,43 +6,39 @@ const MAX_SESSION_ID: usize = 64;
 const MAX_SKILL_NAME: usize = 96;
 pub const MAX_PROMPT_CHARS: usize = 200_000;
 
+/// Not empty, at most `max` bytes, and only characters `allowed` lets through.
+pub fn plain(text: &str, max: usize, allowed: impl Fn(char) -> bool) -> bool {
+    !text.is_empty() && text.len() <= max && text.chars().all(allowed)
+}
+
+/// `Ok` when the check passed, otherwise the error `err` words.
+pub fn check(ok: bool, err: impl FnOnce() -> String) -> Result<(), String> {
+    if ok { Ok(()) } else { Err(err()) }
+}
+
 pub fn job_id(id: &str) -> Result<(), String> {
-    let ok = !id.is_empty()
-        && id.len() <= MAX_JOB_ID
-        && id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ':'));
-    if ok {
-        Ok(())
-    } else {
-        Err("invalid job id".into())
-    }
+    check(
+        plain(id, MAX_JOB_ID, |c| {
+            c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ':')
+        }),
+        || "invalid job id".into(),
+    )
 }
 
 /// Model names go on a command line, so only the characters real names use are allowed.
 pub fn model(name: &str) -> Result<(), String> {
-    let ok = !name.is_empty()
-        && name.len() <= MAX_MODEL
-        && !name.starts_with('-')
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':' | '[' | ']'));
-    if ok {
-        Ok(())
-    } else {
-        Err(format!("invalid model name: {name:?}"))
-    }
+    let ok = !name.starts_with('-')
+        && plain(name, MAX_MODEL, |c| {
+            c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':' | '[' | ']')
+        });
+    check(ok, || format!("invalid model name: {name:?}"))
 }
 
 pub fn session_id(id: &str) -> Result<(), String> {
-    let ok = !id.is_empty()
-        && id.len() <= MAX_SESSION_ID
-        && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-');
-    if ok {
-        Ok(())
-    } else {
-        Err("invalid session id".into())
-    }
+    check(
+        plain(id, MAX_SESSION_ID, |c| c.is_ascii_hexdigit() || c == '-'),
+        || "invalid session id".into(),
+    )
 }
 
 pub fn prompt(text: &str) -> Result<(), String> {
@@ -57,16 +53,12 @@ pub fn prompt(text: &str) -> Result<(), String> {
 
 /// A skill or command name as the agent reports it: `code-review`, `plugin:skill`, `v1.2`.
 pub fn skill_name(name: &str) -> Result<(), String> {
-    let ok = !name.is_empty()
-        && name.len() <= MAX_SKILL_NAME
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ':' | '.'));
-    if ok {
-        Ok(())
-    } else {
-        Err("invalid skill name".into())
-    }
+    check(
+        plain(name, MAX_SKILL_NAME, |c| {
+            c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ':' | '.')
+        }),
+        || "invalid skill name".into(),
+    )
 }
 
 #[cfg(test)]
@@ -99,5 +91,14 @@ mod tests {
     fn blank_prompts_are_refused() {
         assert!(prompt("  \n").is_err());
         assert!(prompt("do it").is_ok());
+    }
+
+    #[test]
+    fn plain_words_are_short_and_from_the_allowed_set() {
+        let digits = |c: char| c.is_ascii_digit();
+        assert!(plain("123", 3, digits));
+        assert!(!plain("1234", 3, digits));
+        assert!(!plain("", 3, digits));
+        assert!(!plain("1a", 3, digits));
     }
 }

@@ -10,16 +10,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::agents::programs;
-use crate::remote::{self, Machine};
+use crate::remote::{self, Machine, Ran};
 
 /// A program that never answers must not leave Settings spinning.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(15);
-
-struct Ran {
-    ok: bool,
-    out: String,
-    err: String,
-}
+const MACHINE_CHECK_LIMIT: Duration = Duration::from_secs(30);
+/// Separates each program's answer in the machine check's output.
+const MARKER: &str = "--sweatshop--";
 
 /// Runs a program to completion and keeps both streams, whatever its exit code.
 async fn capture(program: &Path, args: &[&str]) -> Result<Ran, String> {
@@ -34,11 +31,7 @@ async fn capture(program: &Path, args: &[&str]) -> Result<Ran, String> {
         .await
         .map_err(|_| format!("{} didn't answer in time", program.display()))?
         .map_err(|e| format!("couldn't run {}: {e}", program.display()))?;
-    Ok(Ran {
-        ok: out.status.success(),
-        out: String::from_utf8_lossy(&out.stdout).trim().to_owned(),
-        err: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
-    })
+    Ok(Ran::from(out))
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -73,7 +66,24 @@ async fn version(program: &Path) -> Option<String> {
     capture(program, &["--version"])
         .await
         .ok()
-        .and_then(|r| first_line(&r.out))
+        .and_then(|r| first_line(&r.text()))
+}
+
+/// Looks for a program, asks its version, and lets `read` make sense of its sign-in status.
+async fn check(name: &str, status_args: &[&str], read: fn(&Ran, &mut Account)) -> Account {
+    let Some(program) = programs::find(name) else {
+        return Account::default();
+    };
+    let mut account = Account {
+        installed: true,
+        version: version(&program).await,
+        ..Account::default()
+    };
+    match capture(&program, status_args).await {
+        Ok(ran) => read(&ran, &mut account),
+        Err(e) => account.detail = Some(e),
+    }
+    account
 }
 
 /// Reads `claude auth status --json`.
@@ -93,48 +103,23 @@ fn claude_who(json: &Value) -> (Option<bool>, Option<String>) {
     (signed_in, who)
 }
 
-async fn claude() -> Account {
-    let Some(program) = programs::find("claude") else {
-        return Account::default();
-    };
-    let mut account = Account {
-        installed: true,
-        version: version(&program).await,
-        ..Account::default()
-    };
-    match capture(&program, &["auth", "status", "--json"]).await {
-        Ok(ran) => match serde_json::from_str::<Value>(&ran.out) {
-            Ok(json) => (account.signed_in, account.who) = claude_who(&json),
-            Err(_) => account.detail = first_line(&ran.err).or_else(|| first_line(&ran.out)),
-        },
-        Err(e) => account.detail = Some(e),
+fn read_claude(ran: &Ran, account: &mut Account) {
+    let out = ran.text();
+    match serde_json::from_str::<Value>(&out) {
+        Ok(json) => (account.signed_in, account.who) = claude_who(&json),
+        Err(_) => account.detail = first_line(&ran.err).or_else(|| first_line(&out)),
     }
-    account
 }
 
-async fn codex() -> Account {
-    let Some(program) = programs::find("codex") else {
-        return Account::default();
-    };
-    let mut account = Account {
-        installed: true,
-        version: version(&program).await,
-        ..Account::default()
-    };
-    match capture(&program, &["login", "status"]).await {
-        // Codex prints the status on stderr in some versions and stdout in others.
-        Ok(ran) => {
-            let said = first_line(&ran.out).or_else(|| first_line(&ran.err));
-            account.signed_in = Some(ran.ok);
-            if ran.ok {
-                account.who = said;
-            } else {
-                account.detail = said;
-            }
-        }
-        Err(e) => account.detail = Some(e),
+fn read_codex(ran: &Ran, account: &mut Account) {
+    // Codex prints the status on stderr in some versions and stdout in others.
+    let said = first_line(&ran.text()).or_else(|| first_line(&ran.err));
+    account.signed_in = Some(ran.ok);
+    if ran.ok {
+        account.who = said;
+    } else {
+        account.detail = said;
     }
-    account
 }
 
 /// The account name in `gh auth status`: "Logged in to github.com account NAME (…)".
@@ -145,33 +130,23 @@ fn gh_account(status: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-async fn github() -> Account {
-    let Some(program) = programs::find("gh") else {
-        return Account::default();
-    };
-    let mut account = Account {
-        installed: true,
-        version: version(&program).await,
-        ..Account::default()
-    };
-    match capture(&program, &["auth", "status"]).await {
-        Ok(ran) => {
-            let text = format!("{}\n{}", ran.out, ran.err);
-            account.signed_in = Some(ran.ok);
-            if ran.ok {
-                account.who = gh_account(&text);
-            } else {
-                account.detail = first_line(&text);
-            }
-        }
-        Err(e) => account.detail = Some(e),
+fn read_github(ran: &Ran, account: &mut Account) {
+    let text = format!("{}\n{}", ran.text(), ran.err);
+    account.signed_in = Some(ran.ok);
+    if ran.ok {
+        account.who = gh_account(&text);
+    } else {
+        account.detail = first_line(&text);
     }
-    account
 }
 
 #[tauri::command]
 pub async fn accounts() -> Accounts {
-    let (claude, codex, github) = tokio::join!(claude(), codex(), github());
+    let (claude, codex, github) = tokio::join!(
+        check("claude", &["auth", "status", "--json"], read_claude),
+        check("codex", &["login", "status"], read_codex),
+        check("gh", &["auth", "status"], read_github),
+    );
     Accounts {
         claude,
         codex,
@@ -196,19 +171,15 @@ pub struct MachineStatus {
     git: Option<String>,
 }
 
-const CHECK_LIMIT: Duration = Duration::from_secs(30);
-
-/// Splits the remote output at the marker and keeps a part only when it reads like a version.
+/// One program's part of the remote output, kept only when it reads like a version.
 fn remote_version(part: &str) -> Option<String> {
     let line = first_line(part)?;
     let lower = line.to_ascii_lowercase();
-    let missing = lower.contains("not found")
-        || lower.contains("not recognized")
-        || lower.contains("no such");
+    let missing = ["not found", "not recognized", "no such"]
+        .iter()
+        .any(|m| lower.contains(m));
     (!missing && line.chars().any(|c| c.is_ascii_digit())).then_some(line)
 }
-
-const MARKER: &str = "--sweatshop--";
 
 /// Connects with the user's own keys (never a password prompt) and asks the machine which
 /// agents it has.
@@ -222,21 +193,17 @@ pub async fn machine_check(check: MachineCheck) -> Result<MachineStatus, String>
     let script = format!(
         "claude --version 2>&1; echo {MARKER}; codex --version 2>&1; echo {MARKER}; git --version 2>&1"
     );
-    let ran = remote::run(&machine, &script, None, CHECK_LIMIT).await?;
+    let ran = remote::run(&machine, &script, None, MACHINE_CHECK_LIMIT).await?;
     let out = ran.text();
-    let mut parts = out.split(MARKER);
-    let (claude_part, codex_part, git_part) = (
-        parts.next().unwrap_or(""),
-        parts.next().unwrap_or(""),
-        parts.next().unwrap_or(""),
-    );
     let reached = out.contains(MARKER);
+    let mut parts = out.split(MARKER).map(remote_version);
+    let mut next = || parts.next().flatten();
     Ok(MachineStatus {
         reachable: reached,
         detail: (!reached).then(|| remote::explain(&ran.err, &machine.host)),
-        claude: remote_version(claude_part),
-        codex: remote_version(codex_part),
-        git: remote_version(git_part),
+        claude: next(),
+        codex: next(),
+        git: next(),
     })
 }
 

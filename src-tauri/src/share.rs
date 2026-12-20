@@ -8,6 +8,7 @@ use tauri::ipc::{InvokeBody, Request};
 /// A share card is a few hundred kilobytes; anything far bigger isn't one.
 const MAX_CARD_BYTES: usize = 10 * 1024 * 1024;
 const PNG_MAGIC: &[u8] = b"\x89PNG\r\n\x1a\n";
+const MAX_SHARE_URL: usize = 4096;
 
 /// Where a post may be started: each site's own "write a post" page, and nothing else.
 const SHARE_PAGES: &[&str] = &[
@@ -18,7 +19,7 @@ const SHARE_PAGES: &[&str] = &[
 
 /// A post link is the site's page and a query of escaped text: no spaces, quotes or controls.
 fn share_url_ok(url: &str) -> bool {
-    url.len() <= 4096
+    url.len() <= MAX_SHARE_URL
         && SHARE_PAGES.iter().any(|page| url.starts_with(page))
         && url.bytes().all(|b| {
             b.is_ascii_graphic() && !matches!(b, b'"' | b'\'' | b'<' | b'>' | b'`' | b'\\')

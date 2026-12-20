@@ -13,6 +13,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::net::TcpStream;
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 
+use crate::projects::place::make_folder;
 use crate::service::{self, Info, Provider};
 use crate::validate;
 
@@ -31,7 +32,7 @@ pub struct Service {
 }
 
 impl Service {
-    pub fn new(dir: PathBuf) -> Self {
+    fn new(dir: PathBuf) -> Self {
         Self {
             dir,
             starting: tokio::sync::Mutex::new(()),
@@ -66,6 +67,22 @@ impl Conn {
         serde_json::from_str(&line)
             .map_err(|e| format!("the Sweatshop service said something odd: {e}"))
     }
+
+    async fn request(&mut self, request: &Value) -> Result<Value, String> {
+        self.send(request).await?;
+        self.answer().await
+    }
+
+    fn is_current(&self) -> bool {
+        self.build == service::build_id()
+    }
+}
+
+/// The service answering in time, or why it didn't.
+async fn in_time<T>(work: impl Future<Output = T>) -> Result<T, String> {
+    tokio::time::timeout(CONNECT_TIMEOUT, work)
+        .await
+        .map_err(|_| "the Sweatshop service didn't answer".to_owned())
 }
 
 fn read_info(dir: &Path) -> Result<Info, String> {
@@ -77,13 +94,9 @@ fn read_info(dir: &Path) -> Result<Info, String> {
 /// Connects to a running service and says hello; fails when none is running.
 pub async fn reach(dir: &Path) -> Result<Conn, String> {
     let info = read_info(dir)?;
-    let stream = tokio::time::timeout(
-        CONNECT_TIMEOUT,
-        TcpStream::connect(("127.0.0.1", info.port)),
-    )
-    .await
-    .map_err(|_| "the Sweatshop service didn't answer".to_owned())?
-    .map_err(|e| format!("couldn't reach the Sweatshop service: {e}"))?;
+    let stream = in_time(TcpStream::connect(("127.0.0.1", info.port)))
+        .await?
+        .map_err(|e| format!("couldn't reach the Sweatshop service: {e}"))?;
     let (read, write) = stream.into_split();
     let mut conn = Conn {
         lines: BufReader::new(read).lines(),
@@ -92,9 +105,7 @@ pub async fn reach(dir: &Path) -> Result<Conn, String> {
     };
     conn.send(&json!({ "op": "hello", "token": info.token }))
         .await?;
-    let hello = tokio::time::timeout(CONNECT_TIMEOUT, conn.answer())
-        .await
-        .map_err(|_| "the Sweatshop service didn't answer".to_owned())??;
+    let hello = in_time(conn.answer()).await??;
     if hello["ok"] != true {
         return Err(format!("the Sweatshop service refused: {}", hello["error"]));
     }
@@ -140,27 +151,37 @@ fn spawn(dir: &Path) -> Result<(), String> {
 fn program(exe: &Path, dir: &Path) -> Result<PathBuf, String> {
     use std::hash::{Hash, Hasher};
     let bin = dir.join("bin");
-    std::fs::create_dir_all(&bin).map_err(|e| format!("couldn't make {}: {e}", bin.display()))?;
+    make_folder(&bin)?;
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     service::build_id().hash(&mut hasher);
     let copy = bin.join(format!("sweatshop-service-{:016x}.exe", hasher.finish()));
     if !copy.exists() {
-        // Copied under another name first, so a half-written copy never runs.
-        let part = copy.with_extension("part");
-        std::fs::copy(exe, &part)
-            .map_err(|e| format!("couldn't copy Sweatshop for its service: {e}"))?;
-        std::fs::rename(&part, &copy)
+        copy_program(exe, &copy)
             .map_err(|e| format!("couldn't copy Sweatshop for its service: {e}"))?;
     }
-    // Copies from older builds go; one an old service still runs is locked and goes next time.
-    if let Ok(entries) = std::fs::read_dir(&bin) {
-        for entry in entries.flatten() {
-            if entry.path() != copy {
-                let _ = std::fs::remove_file(entry.path());
-            }
+    remove_other_copies(&bin, &copy);
+    Ok(copy)
+}
+
+/// Copied under another name first, so a half-written copy never runs.
+#[cfg(windows)]
+fn copy_program(exe: &Path, copy: &Path) -> std::io::Result<()> {
+    let part = copy.with_extension("part");
+    std::fs::copy(exe, &part)?;
+    std::fs::rename(&part, copy)
+}
+
+/// Copies from older builds go; one an old service still runs is locked and goes next time.
+#[cfg(windows)]
+fn remove_other_copies(bin: &Path, keep: &Path) {
+    let Ok(entries) = std::fs::read_dir(bin) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry.path() != keep {
+            let _ = std::fs::remove_file(entry.path());
         }
     }
-    Ok(copy)
 }
 
 #[cfg(not(windows))]
@@ -170,41 +191,26 @@ fn program(exe: &Path, _dir: &Path) -> Result<PathBuf, String> {
 
 /// Asks an out-of-date service to quit; it only does when nothing is running.
 async fn retire(mut conn: Conn) -> bool {
-    conn.send(&json!({ "op": "quit" })).await.is_ok()
-        && conn.answer().await.is_ok_and(|a| a["ok"] == true)
+    conn.request(&json!({ "op": "quit" }))
+        .await
+        .is_ok_and(|a| a["ok"] == true)
 }
 
-/// A connection to the service, starting it first when it isn't running. A service from an
-/// older build is replaced as soon as it has nothing running; until then it keeps serving.
-pub async fn connect(service: &Service) -> Result<Conn, String> {
-    if let Ok(conn) = reach(&service.dir).await
-        && conn.build == service::build_id()
-    {
-        return Ok(conn);
+/// Polls until `done` holds or the time is up, whichever comes first.
+async fn wait_until(limit: Duration, mut done: impl FnMut() -> bool) {
+    let deadline = tokio::time::Instant::now() + limit;
+    while !done() && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(START_POLL).await;
     }
-    let _one = service.starting.lock().await;
-    match reach(&service.dir).await {
-        Ok(conn) if conn.build == service::build_id() => return Ok(conn),
-        Ok(old) => {
-            if !retire(old).await {
-                return reach(&service.dir).await;
-            }
-            // The old service removes its file as it goes; wait for that before starting anew.
-            let deadline = tokio::time::Instant::now() + START_TIMEOUT;
-            while service::info_path(&service.dir).exists()
-                && tokio::time::Instant::now() < deadline
-            {
-                tokio::time::sleep(START_POLL).await;
-            }
-        }
-        Err(_) => {}
-    }
-    std::fs::create_dir_all(&service.dir)
-        .map_err(|e| format!("couldn't make {}: {e}", service.dir.display()))?;
-    spawn(&service.dir)?;
+}
+
+/// Starts a new service and connects once it answers.
+async fn start_fresh(dir: &Path) -> Result<Conn, String> {
+    make_folder(dir)?;
+    spawn(dir)?;
     let deadline = tokio::time::Instant::now() + START_TIMEOUT;
     loop {
-        match reach(&service.dir).await {
+        match reach(dir).await {
             Ok(conn) => return Ok(conn),
             Err(e) if tokio::time::Instant::now() >= deadline => {
                 return Err(format!("the Sweatshop service didn't start: {e}"));
@@ -212,6 +218,30 @@ pub async fn connect(service: &Service) -> Result<Conn, String> {
             Err(_) => tokio::time::sleep(START_POLL).await,
         }
     }
+}
+
+/// A connection to the service, starting it first when it isn't running. A service from an
+/// older build is replaced as soon as it has nothing running; until then it keeps serving.
+async fn connect(service: &Service) -> Result<Conn, String> {
+    if let Ok(conn) = reach(&service.dir).await
+        && conn.is_current()
+    {
+        return Ok(conn);
+    }
+    let _one = service.starting.lock().await;
+    match reach(&service.dir).await {
+        Ok(conn) if conn.is_current() => return Ok(conn),
+        Ok(old) => {
+            if !retire(old).await {
+                return reach(&service.dir).await;
+            }
+            // The old service removes its file as it goes; wait for that before starting anew.
+            let info = service::info_path(&service.dir);
+            wait_until(START_TIMEOUT, || !info.exists()).await;
+        }
+        Err(_) => {}
+    }
+    start_fresh(&service.dir).await
 }
 
 /// How following a job ended.
@@ -230,24 +260,30 @@ pub enum Followed {
 async fn pass_on(conn: &mut Conn, on_event: &Channel<Value>) -> Result<Followed, String> {
     loop {
         let message = conn.answer().await?;
-        if message.get("event").is_some() {
-            on_event
-                .send(message)
-                .map_err(|e| format!("the window stopped listening: {e}"))?;
-        } else if message["end"] == true {
-            return Ok(if message["lost"] == true {
-                Followed::Lost
-            } else {
-                Followed::Ended
-            });
-        } else if message["unknown"] == true {
-            return Ok(Followed::Unknown);
-        } else {
-            return Err(message["error"]
-                .as_str()
-                .unwrap_or("the Sweatshop service refused the order")
-                .to_owned());
+        if message.get("event").is_none() {
+            return followed(&message);
         }
+        on_event
+            .send(message)
+            .map_err(|e| format!("the window stopped listening: {e}"))?;
+    }
+}
+
+/// How the service's last message about a job says following it ended.
+fn followed(message: &Value) -> Result<Followed, String> {
+    if message["end"] == true {
+        Ok(if message["lost"] == true {
+            Followed::Lost
+        } else {
+            Followed::Ended
+        })
+    } else if message["unknown"] == true {
+        Ok(Followed::Unknown)
+    } else {
+        Err(message["error"]
+            .as_str()
+            .unwrap_or("the Sweatshop service refused the order")
+            .to_owned())
     }
 }
 
@@ -291,8 +327,10 @@ pub async fn stop_job(service: State<'_, Service>, job_id: String) -> Result<boo
     let Ok(mut conn) = reach(&service.dir).await else {
         return Ok(false);
     };
-    conn.send(&json!({ "op": "stop", "jobId": job_id })).await?;
-    Ok(conn.answer().await?["ok"] == true)
+    let answer = conn
+        .request(&json!({ "op": "stop", "jobId": job_id }))
+        .await?;
+    Ok(answer["ok"] == true)
 }
 
 /// Asks the service to quit before an update replaces its program; refused while orders run.
@@ -301,8 +339,7 @@ pub async fn quit_for_update(app: &AppHandle) -> Result<(), String> {
     let Ok(mut conn) = reach(&service.dir).await else {
         return Ok(());
     };
-    conn.send(&json!({ "op": "quit" })).await?;
-    let answer = conn.answer().await?;
+    let answer = conn.request(&json!({ "op": "quit" })).await?;
     if answer["ok"] == true {
         Ok(())
     } else {
@@ -334,4 +371,26 @@ pub fn attach(app: &tauri::App) -> Result<(), String> {
         }
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_last_message_says_how_following_ended() {
+        assert_eq!(
+            followed(&json!({ "end": true, "lost": false })),
+            Ok(Followed::Ended)
+        );
+        assert_eq!(
+            followed(&json!({ "end": true, "lost": true })),
+            Ok(Followed::Lost)
+        );
+        assert_eq!(followed(&json!({ "unknown": true })), Ok(Followed::Unknown));
+        assert_eq!(
+            followed(&json!({ "error": "job r1 is already running" })),
+            Err("job r1 is already running".to_owned())
+        );
+    }
 }

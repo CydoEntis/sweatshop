@@ -119,10 +119,6 @@ pub trait Sink: Sync {
     fn emit(&self, event: WorkEvent) -> Result<(), String>;
 }
 
-pub fn send(sink: &dyn Sink, event: WorkEvent) -> Result<(), String> {
-    sink.emit(event)
-}
-
 /// How a job ended, before the last event goes to the window.
 pub enum Finish {
     Done,
@@ -135,11 +131,11 @@ pub fn finish(sink: &dyn Sink, outcome: Result<Finish, String>) -> Result<(), St
         Ok(Finish::Done) => WorkEvent::Done,
         Ok(Finish::Cancelled) => WorkEvent::Cancelled,
         Err(message) => {
-            send(sink, WorkEvent::Error { message })?;
+            sink.emit(WorkEvent::Error { message })?;
             WorkEvent::Done
         }
     };
-    send(sink, last)
+    sink.emit(last)
 }
 
 const DETAIL_MAX_CHARS: usize = 90;
@@ -163,11 +159,20 @@ pub fn output_tail(text: &str) -> Option<String> {
     )
 }
 
+/// A helper's tool call as its session shows it: the verb, what it touches, and for an edit
+/// the changed lines.
+pub type Step = (&'static str, String, Vec<String>);
+
+/// One changed line, `sign` being "+" or "-", cut to a sensible width.
+pub fn change_line(sign: &str, line: &str) -> String {
+    let cut: String = line.chars().take(MAX_LINE_CHARS).collect();
+    format!("{sign} {cut}")
+}
+
 /// An edit as changed lines: what went out, then what came in.
 pub fn diff_lines(removed: &str, added: &str) -> Vec<String> {
-    let cut = |l: &str| l.chars().take(MAX_LINE_CHARS).collect::<String>();
-    let mut lines: Vec<String> = removed.lines().map(|l| format!("- {}", cut(l))).collect();
-    lines.extend(added.lines().map(|l| format!("+ {}", cut(l))));
+    let mut lines: Vec<String> = removed.lines().map(|l| change_line("-", l)).collect();
+    lines.extend(added.lines().map(|l| change_line("+", l)));
     lines.truncate(MAX_BLOCK_LINES);
     lines
 }

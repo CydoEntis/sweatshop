@@ -2,30 +2,33 @@
 //! which (unlike `codex exec`) reports every helper agent the foreman hires and what each does.
 
 use std::collections::{HashMap, HashSet};
-use std::process::Stdio;
 use std::time::Duration;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, Lines};
-use tokio::process::{ChildStdin, ChildStdout};
 
 use crate::agents::events::{
-    CrewOutcome, Effort, Finish, MAX_BLOCK_LINES, PermissionMode, Sink, WorkEvent, output_tail,
-    send, shorten,
+    CrewOutcome, Finish, MAX_BLOCK_LINES, PermissionMode, Sink, Step, WorkEvent, change_line,
+    output_tail, shorten,
 };
 use crate::agents::images;
-use crate::agents::programs;
+use crate::agents::run::{Order, Probe, Program, Running, items, stderr_tail};
 use crate::projects::place::Place;
-use crate::remote::far::{self, FarJob};
+use crate::remote::far::Input;
 use crate::remote::{self, Machine};
 use crate::validate;
 
-const STDERR_TAIL_CHARS: usize = 600;
-const INSTALL_HINT: &str =
-    "Install Codex (npm install -g @openai/codex) and run `codex login` once in a terminal.";
+const CODEX: Program = Program {
+    name: "codex",
+    title: "Codex",
+    install: "Install Codex (npm install -g @openai/codex) and run `codex login` once in a terminal.",
+};
 /// How long a stopped foreman gets to wind down before its process is killed.
 const STOP_GRACE: Duration = Duration::from_secs(4);
+const ASK_TIMEOUT: Duration = Duration::from_secs(20);
+const SKILLS_PROBE: &str = "codex-skills";
+/// Longest skill path accepted from the window.
+const MAX_SKILL_PATH: usize = 1024;
 
 fn sandbox(mode: PermissionMode) -> &'static str {
     match mode {
@@ -35,29 +38,20 @@ fn sandbox(mode: PermissionMode) -> &'static str {
     }
 }
 
+fn app_server() -> Vec<String> {
+    vec!["app-server".to_owned()]
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CodexRun {
-    job_id: String,
-    folder: String,
-    prompt: String,
+    #[serde(flatten)]
+    order: Order,
     /// The foreman's Codex thread, after its first order.
     thread_id: Option<String>,
-    model: Option<String>,
-    effort: Option<Effort>,
-    permission_mode: PermissionMode,
-    /// Pictures to send with the order.
-    #[serde(default)]
-    images: Vec<String>,
-    /// Another computer to run on, over ssh; None runs here.
-    #[serde(default)]
-    machine: Option<Machine>,
     /// Skills the order calls by name, as `skills/list` reported them.
     #[serde(default)]
     skills: Vec<SkillRef>,
-    /// A side question (/btw): a throwaway, read-only fork of the thread.
-    #[serde(default)]
-    side: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -65,9 +59,6 @@ pub struct SkillRef {
     name: String,
     path: String,
 }
-
-/// Longest skill path accepted from the window.
-const MAX_SKILL_PATH: usize = 1024;
 
 fn check_skills(skills: &[SkillRef]) -> Result<(), String> {
     for skill in skills {
@@ -84,7 +75,7 @@ fn check_skills(skills: &[SkillRef]) -> Result<(), String> {
 
 impl CodexRun {
     pub fn job_id(&self) -> &str {
-        &self.job_id
+        &self.order.job_id
     }
 }
 
@@ -94,73 +85,47 @@ pub async fn execute(
     sink: &dyn Sink,
     cancel: &mut tokio::sync::oneshot::Receiver<()>,
 ) -> Result<Finish, String> {
-    validate::job_id(&run.job_id)?;
-    validate::prompt(&run.prompt)?;
-    if let Some(id) = &run.thread_id {
-        validate::session_id(id)?;
-    }
-    if let Some(model) = &run.model {
-        validate::model(model)?;
-    }
+    let place = run.order.check(run.thread_id.as_deref())?;
     check_skills(&run.skills)?;
-    let folder = Place::open(&run.folder, run.machine.clone())?;
-    images::check(&run.images)?;
-    drive(&folder, run, sink, cancel).await
+    let pictures = picture_paths(&place, &run.order.images).await?;
+    let mut agent = CODEX
+        .start(&place, &run.order.job_id, &app_server(), Input::Lines)
+        .await?;
+    let outcome = shift(&mut agent, &place, run, &pictures, sink, cancel).await;
+    // The app server keeps running after a turn; this run is over, so it goes.
+    let errors = agent.close(outcome.is_err()).await;
+    outcome.map_err(|e| with_tail(e, &errors))
 }
 
-/// The app server's input and output: its own pipes here, or files on another machine that
-/// outlive the connection there.
-enum Pipe {
-    Here {
-        stdin: ChildStdin,
-        lines: Lines<BufReader<ChildStdout>>,
-    },
-    There(Box<FarJob>),
+fn with_tail(error: String, errors: &str) -> String {
+    let tail = stderr_tail(errors);
+    if tail.is_empty() {
+        error
+    } else {
+        format!("{error}\n{tail}")
+    }
 }
 
 /// JSON-RPC over the app server's input and output, one message per line.
-struct Rpc {
-    pipe: Pipe,
+struct Rpc<'a> {
+    pipe: &'a mut Running,
     next_id: u64,
 }
 
-impl Rpc {
-    fn here(child: &mut tokio::process::Child) -> Result<Self, String> {
-        Ok(Rpc {
-            pipe: Pipe::Here {
-                stdin: child.stdin.take().ok_or("codex has no stdin")?,
-                lines: BufReader::new(child.stdout.take().ok_or("codex has no stdout")?).lines(),
-            },
-            next_id: 1,
-        })
+impl<'a> Rpc<'a> {
+    fn new(pipe: &'a mut Running) -> Self {
+        Rpc { pipe, next_id: 1 }
     }
 
     async fn write(&mut self, message: Value) -> Result<(), String> {
-        let line = message.to_string();
-        match &mut self.pipe {
-            Pipe::Here { stdin, .. } => stdin
-                .write_all(format!("{line}\n").as_bytes())
-                .await
-                .map_err(|e| format!("couldn't talk to codex: {e}")),
-            Pipe::There(job) => job.write_line(&line).await,
-        }
+        self.pipe.write_line(&message.to_string()).await
     }
 
     async fn read(&mut self) -> Result<Value, String> {
-        loop {
-            let line = match &mut self.pipe {
-                Pipe::Here { lines, .. } => lines
-                    .next_line()
-                    .await
-                    .map_err(|e| format!("couldn't read codex's output: {e}"))?,
-                Pipe::There(job) => job.next_line().await?,
-            }
-            .ok_or("codex stopped unexpectedly")?;
-            // The app server speaks one JSON message per line; a blank line carries nothing.
-            if let Ok(message) = serde_json::from_str::<Value>(&line) {
-                return Ok(message);
-            }
-        }
+        self.pipe
+            .next_json()
+            .await?
+            .ok_or_else(|| "codex stopped unexpectedly".to_owned())
     }
 
     fn request_message(&mut self, method: &str, params: Value) -> (u64, Value) {
@@ -177,21 +142,25 @@ impl Rpc {
 struct Listener<'a> {
     crew: Translator,
     /// None while only asking the server something, such as which models it has.
-    on_event: Option<&'a dyn Sink>,
+    sink: Option<&'a dyn Sink>,
 }
 
-impl Listener<'_> {
+impl<'a> Listener<'a> {
+    fn new(sink: Option<&'a dyn Sink>) -> Self {
+        Listener {
+            crew: Translator::default(),
+            sink,
+        }
+    }
+
     /// Forwards a notification to the window, or returns the reply a server request needs.
     fn hear(&mut self, message: Value) -> Result<Option<Value>, String> {
         if message.get("id").is_some() && message.get("method").is_some() {
             return Ok(Some(decline(&message)));
         }
-        if let Some(method) = message.get("method").and_then(Value::as_str) {
-            let Some(on_event) = self.on_event else {
-                return Ok(None);
-            };
+        if let (Some(method), Some(sink)) = (message["method"].as_str(), self.sink) {
             for event in self.crew.handle(method, &message["params"]) {
-                send(on_event, event)?;
+                sink.emit(event)?;
             }
         }
         Ok(None)
@@ -201,7 +170,7 @@ impl Listener<'_> {
 /// Sends a request and waits for its answer; everything else that arrives meanwhile goes
 /// to the listener.
 async fn call(
-    rpc: &mut Rpc,
+    rpc: &mut Rpc<'_>,
     method: &str,
     params: Value,
     other: &mut Listener<'_>,
@@ -234,6 +203,32 @@ fn decline(request: &Value) -> Value {
     })
 }
 
+/// The app server's opening exchange, which comes before any other request.
+async fn handshake(rpc: &mut Rpc<'_>, listener: &mut Listener<'_>) -> Result<(), String> {
+    let client =
+        json!({ "name": "sweatshop", "title": "Sweatshop", "version": env!("CARGO_PKG_VERSION") });
+    let params = json!({ "clientInfo": client, "capabilities": null });
+    call(rpc, "initialize", params, listener).await?;
+    rpc.write(json!({ "jsonrpc": "2.0", "method": "initialized" }))
+        .await
+}
+
+/// Asks a fresh app server one question, then stops it.
+async fn ask(mut probe: Probe, method: &str, params: Value, late: &str) -> Result<Value, String> {
+    let asked = {
+        let mut rpc = Rpc::new(&mut probe.agent);
+        let mut quiet = Listener::new(None);
+        tokio::time::timeout(ASK_TIMEOUT, async {
+            handshake(&mut rpc, &mut quiet).await?;
+            call(&mut rpc, method, params, &mut quiet).await
+        })
+        .await
+        .map_err(|_| late.to_owned())
+    };
+    probe.end().await;
+    asked?
+}
+
 /// A model the user's Codex can run, with the reasoning efforts it takes.
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -244,36 +239,18 @@ pub struct CodexModel {
     efforts: Vec<String>,
 }
 
-const MODELS_TIMEOUT: Duration = Duration::from_secs(20);
-
 /// Asks the user's Codex which models their login can use.
 #[tauri::command]
 pub async fn codex_models() -> Result<Vec<CodexModel>, String> {
-    let program =
-        programs::find("codex").ok_or_else(|| programs::not_found("codex", INSTALL_HINT))?;
-    let mut child = programs::command(&program)
-        .arg("app-server")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|e| format!("couldn't start Codex ({}): {e}", program.display()))?;
-    let mut rpc = Rpc::here(&mut child)?;
-    let mut quiet = Listener {
-        crew: Translator::default(),
-        on_event: None,
-    };
-    let asked = tokio::time::timeout(MODELS_TIMEOUT, async {
-        let client = json!({ "name": "sweatshop", "title": "Sweatshop", "version": env!("CARGO_PKG_VERSION") });
-        call(&mut rpc, "initialize", json!({ "clientInfo": client, "capabilities": null }), &mut quiet).await?;
-        rpc.write(json!({ "jsonrpc": "2.0", "method": "initialized" })).await?;
-        call(&mut rpc, "model/list", json!({}), &mut quiet).await
-    })
-    .await
-    .map_err(|_| "Codex took too long to list its models".to_owned())?;
-    let _ = child.kill().await;
-    Ok(parse_models(&asked?))
+    let probe = CODEX.probe_here(&app_server(), Input::Lines).await?;
+    let list = ask(
+        probe,
+        "model/list",
+        json!({}),
+        "Codex took too long to list its models",
+    )
+    .await?;
+    Ok(parse_models(&list))
 }
 
 /// A skill the user's Codex offers in a folder.
@@ -291,57 +268,22 @@ pub async fn codex_skills(
     machine: Option<Machine>,
 ) -> Result<Vec<CodexSkill>, String> {
     let place = Place::open(&folder, machine)?;
-    let mut cmd = match &place {
-        Place::Here(dir) => {
-            let program = programs::find("codex")
-                .ok_or_else(|| programs::not_found("codex", INSTALL_HINT))?;
-            let mut cmd = programs::command(&program);
-            cmd.current_dir(dir).arg("app-server");
-            cmd
-        }
-        Place::There(machine, dir) => remote::agent(
-            machine,
-            dir,
-            "codex-skills",
-            "codex",
-            &["app-server".to_owned()],
-        )?,
-    };
-    let mut child = cmd
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|e| format!("couldn't start Codex: {e}"))?;
-    let mut rpc = Rpc::here(&mut child)?;
-    let mut quiet = Listener {
-        crew: Translator::default(),
-        on_event: None,
-    };
-    let asked = tokio::time::timeout(MODELS_TIMEOUT, async {
-        let client = json!({ "name": "sweatshop", "title": "Sweatshop", "version": env!("CARGO_PKG_VERSION") });
-        call(&mut rpc, "initialize", json!({ "clientInfo": client, "capabilities": null }), &mut quiet).await?;
-        rpc.write(json!({ "jsonrpc": "2.0", "method": "initialized" })).await?;
-        call(&mut rpc, "skills/list", json!({ "cwds": [place.shown()] }), &mut quiet).await
-    })
-    .await
-    .map_err(|_| "Codex took too long to list its skills".to_owned());
-    let _ = child.kill().await;
-    if let Some(machine) = place.machine() {
-        remote::stop_agent(machine, "codex-skills").await;
-    }
-    Ok(parse_skills(&asked??))
+    let probe = CODEX
+        .probe_in(&place, SKILLS_PROBE, &app_server(), Input::Lines)
+        .await?;
+    let list = ask(
+        probe,
+        "skills/list",
+        json!({ "cwds": [place.shown()] }),
+        "Codex took too long to list its skills",
+    )
+    .await?;
+    Ok(parse_skills(&list))
 }
 
 fn parse_skills(list: &Value) -> Vec<CodexSkill> {
     let mut out: Vec<CodexSkill> = Vec::new();
-    let skills = list["data"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .flat_map(|entry| entry["skills"].as_array().into_iter().flatten());
-    for s in skills {
+    for s in items(&list["data"]).flat_map(|entry| items(&entry["skills"])) {
         let (Some(name), Some(path)) = (s["name"].as_str(), s["path"].as_str()) else {
             continue;
         };
@@ -366,10 +308,7 @@ fn parse_skills(list: &Value) -> Vec<CodexSkill> {
 }
 
 fn parse_models(list: &Value) -> Vec<CodexModel> {
-    list["data"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    items(&list["data"])
         .filter_map(|m| {
             let id = m["model"].as_str().or_else(|| m["id"].as_str())?;
             validate::model(id).ok()?;
@@ -377,10 +316,7 @@ fn parse_models(list: &Value) -> Vec<CodexModel> {
                 id: id.to_owned(),
                 name: m["displayName"].as_str().unwrap_or(id).to_owned(),
                 is_default: m["isDefault"].as_bool() == Some(true),
-                efforts: m["supportedReasoningEfforts"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
+                efforts: items(&m["supportedReasoningEfforts"])
                     .filter_map(|e| e["reasoningEffort"].as_str().map(str::to_owned))
                     .collect(),
             })
@@ -389,10 +325,10 @@ fn parse_models(list: &Value) -> Vec<CodexModel> {
 }
 
 /// Where Codex reads each picture: the file here, or a copy sent to the other machine.
-async fn picture_paths(folder: &Place, paths: &[String]) -> Result<Vec<String>, String> {
+async fn picture_paths(place: &Place, paths: &[String]) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     for picture in images::check(paths)? {
-        out.push(match folder.machine() {
+        out.push(match place.machine() {
             None => picture.path.to_string_lossy().into_owned(),
             Some(machine) => remote::upload_picture(machine, &picture.path).await?,
         });
@@ -400,173 +336,133 @@ async fn picture_paths(folder: &Place, paths: &[String]) -> Result<Vec<String>, 
     Ok(out)
 }
 
-async fn drive(
-    folder: &Place,
+/// The request that opens the foreman's thread: a new one, the one it had, or for a side
+/// question a copy of it.
+fn thread_request(place: &Place, run: &CodexRun) -> (&'static str, Value) {
+    let order = &run.order;
+    let mut settings = json!({
+        "cwd": place.shown(),
+        "approvalPolicy": "never",
+        "sandbox": if order.side { "read-only" } else { sandbox(order.permission_mode) },
+    });
+    if order.side {
+        settings["ephemeral"] = json!(true);
+    }
+    if let Some(model) = &order.model {
+        settings["model"] = json!(model);
+    }
+    let Some(id) = &run.thread_id else {
+        return ("thread/start", settings);
+    };
+    settings["threadId"] = json!(id);
+    // A side question works on a copy, so the foreman's thread never sees it.
+    if order.side {
+        // Codex refuses an ephemeral fork that would send back the whole history.
+        settings["excludeTurns"] = json!(true);
+        ("thread/fork", settings)
+    } else {
+        ("thread/resume", settings)
+    }
+}
+
+/// The order for a turn: the skills it calls, its text, then its pictures.
+fn turn_request(run: &CodexRun, thread: &str, pictures: &[String]) -> Value {
+    let mut input: Vec<Value> = run
+        .skills
+        .iter()
+        .map(|s| json!({ "type": "skill", "name": s.name, "path": s.path }))
+        .collect();
+    input.push(json!({ "type": "text", "text": run.order.prompt, "text_elements": [] }));
+    input.extend(
+        pictures
+            .iter()
+            .map(|path| json!({ "type": "localImage", "path": path })),
+    );
+    let mut order = json!({ "threadId": thread, "input": input });
+    if let Some(effort) = run.order.effort {
+        order["effort"] = json!(effort.flag());
+    }
+    order
+}
+
+/// One order from start to end: open the thread, start the turn and follow it.
+async fn shift(
+    agent: &mut Running,
+    place: &Place,
     run: &CodexRun,
-    on_event: &dyn Sink,
+    pictures: &[String],
+    sink: &dyn Sink,
     cancel: &mut tokio::sync::oneshot::Receiver<()>,
 ) -> Result<Finish, String> {
-    let pictures = picture_paths(folder, &run.images).await?;
-    let (mut rpc, mut local) = match folder {
-        Place::Here(dir) => {
-            let program = programs::find("codex")
-                .ok_or_else(|| programs::not_found("codex", INSTALL_HINT))?;
-            let mut child = programs::command(&program)
-                .current_dir(dir)
-                .arg("app-server")
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .kill_on_drop(true)
-                .spawn()
-                .map_err(|e| format!("couldn't start Codex ({}): {e}", program.display()))?;
-            let mut stderr = child.stderr.take().ok_or("codex has no stderr")?;
-            let stderr_task = tokio::spawn(async move {
-                let mut buf = String::new();
-                // Only the tail is shown; a read error leaves whatever was read so far.
-                let _ = stderr.read_to_string(&mut buf).await;
-                buf
-            });
-            (Rpc::here(&mut child)?, Some((child, stderr_task)))
-        }
-        Place::There(machine, dir) => {
-            let job = far::start(
-                machine,
-                dir,
-                &run.job_id,
-                "codex",
-                &["app-server".to_owned()],
-                far::Input::Lines,
-            )
-            .await?;
-            (
-                Rpc {
-                    pipe: Pipe::There(Box::new(job)),
-                    next_id: 1,
-                },
-                None,
-            )
-        }
-    };
+    let mut rpc = Rpc::new(agent);
+    let mut listener = Listener::new(Some(sink));
+    handshake(&mut rpc, &mut listener).await?;
+    let (method, settings) = thread_request(place, run);
+    let started = call(&mut rpc, method, settings, &mut listener).await?;
+    let thread = started["thread"]["id"]
+        .as_str()
+        .ok_or("codex didn't say which thread it opened")?
+        .to_owned();
+    sink.emit(WorkEvent::Session { id: thread.clone() })?;
+    listener.crew.main = Some(thread.clone());
+    let order = turn_request(run, &thread, pictures);
+    let turn = call(&mut rpc, "turn/start", order, &mut listener).await?;
+    let turn_id = turn["turn"]["id"].as_str().unwrap_or_default();
+    follow_turn(&mut rpc, &mut listener, &thread, turn_id, cancel).await
+}
 
-    let mut listener = Listener {
-        crew: Translator::default(),
-        on_event: Some(on_event),
-    };
-
-    let outcome = async {
-        let client = json!({ "name": "sweatshop", "title": "Sweatshop", "version": env!("CARGO_PKG_VERSION") });
-        call(&mut rpc, "initialize", json!({ "clientInfo": client, "capabilities": null }), &mut listener).await?;
-        rpc.write(json!({ "jsonrpc": "2.0", "method": "initialized" })).await?;
-
-        let mut settings = json!({
-            "cwd": folder.shown(),
-            "approvalPolicy": "never",
-            "sandbox": if run.side { "read-only" } else { sandbox(run.permission_mode) },
-        });
-        if run.side {
-            settings["ephemeral"] = json!(true);
+async fn follow_turn(
+    rpc: &mut Rpc<'_>,
+    listener: &mut Listener<'_>,
+    thread: &str,
+    turn_id: &str,
+    cancel: &mut tokio::sync::oneshot::Receiver<()>,
+) -> Result<Finish, String> {
+    loop {
+        if let Some(ended) = listener.crew.ended.take() {
+            return ended.map(|()| Finish::Done);
         }
-        if let Some(model) = &run.model {
-            settings["model"] = json!(model);
-        }
-        let started = match &run.thread_id {
-            Some(id) => {
-                settings["threadId"] = json!(id);
-                // A side question works on a copy, so the foreman's thread never sees it.
-                let method = if run.side {
-                    // Codex refuses an ephemeral fork that would send back the whole history.
-                    settings["excludeTurns"] = json!(true);
-                    "thread/fork"
-                } else {
-                    "thread/resume"
-                };
-                call(&mut rpc, method, settings, &mut listener).await?
+        tokio::select! {
+            _ = &mut *cancel => {
+                interrupt(rpc, listener, thread, turn_id).await?;
+                return Ok(Finish::Cancelled);
             }
-            None => call(&mut rpc, "thread/start", settings, &mut listener).await?,
-        };
-        let thread = started["thread"]["id"].as_str().ok_or("codex didn't say which thread it opened")?.to_owned();
-        send(on_event, WorkEvent::Session { id: thread.clone() })?;
-        listener.crew.main = Some(thread.clone());
-
-        let mut input: Vec<Value> = run
-            .skills
-            .iter()
-            .map(|s| json!({ "type": "skill", "name": s.name, "path": s.path }))
-            .collect();
-        input.push(json!({ "type": "text", "text": run.prompt, "text_elements": [] }));
-        for path in &pictures {
-            input.push(json!({ "type": "localImage", "path": path }));
-        }
-        let mut order = json!({ "threadId": thread, "input": input });
-        if let Some(effort) = run.effort {
-            order["effort"] = json!(effort.flag());
-        }
-        let turn = call(&mut rpc, "turn/start", order, &mut listener).await?;
-        let turn_id = turn["turn"]["id"].as_str().unwrap_or_default().to_owned();
-
-        loop {
-            if let Some(ended) = listener.crew.ended.take() {
-                return ended.map(|()| Finish::Done);
-            }
-            tokio::select! {
-                _ = &mut *cancel => {
-                    let (_, stop) = rpc.request_message("turn/interrupt", json!({ "threadId": thread, "turnId": turn_id }));
-                    rpc.write(stop).await?;
-                    // Give the crew a moment to put their tools down, then stop the server either way.
-                    let _ = tokio::time::timeout(STOP_GRACE, async {
-                        while let Ok(message) = rpc.read().await {
-                            if listener.hear(message).is_err() || listener.crew.ended.is_some() {
-                                break;
-                            }
-                        }
-                    })
-                    .await;
-                    return Ok(Finish::Cancelled);
-                }
-                message = rpc.read() => {
-                    if let Some(reply) = listener.hear(message?)? {
-                        rpc.write(reply).await?;
-                    }
+            message = rpc.read() => {
+                if let Some(reply) = listener.hear(message?)? {
+                    rpc.write(reply).await?;
                 }
             }
         }
     }
-    .await;
+}
 
-    // The app server keeps running after a turn; this run is over, so it goes.
-    let stderr_text = match (&mut local, &mut rpc.pipe) {
-        (Some((child, _)), _) => {
-            let _ = child.kill().await;
-            match local.take() {
-                Some((_, task)) => task.await.unwrap_or_default(),
-                None => String::new(),
+/// Asks the foreman to stop and gives the crew a moment to put their tools down; the server
+/// is stopped after either way.
+async fn interrupt(
+    rpc: &mut Rpc<'_>,
+    listener: &mut Listener<'_>,
+    thread: &str,
+    turn_id: &str,
+) -> Result<(), String> {
+    let params = json!({ "threadId": thread, "turnId": turn_id });
+    let (_, stop) = rpc.request_message("turn/interrupt", params);
+    rpc.write(stop).await?;
+    // Running out of grace is the normal way this ends.
+    let _ = tokio::time::timeout(STOP_GRACE, async {
+        while let Ok(message) = rpc.read().await {
+            if listener.hear(message).is_err() || listener.crew.ended.is_some() {
+                break;
             }
         }
-        (None, Pipe::There(job)) => {
-            let tail = match &outcome {
-                Err(_) => job.ended().await.map(|e| e.stderr).unwrap_or_default(),
-                Ok(_) => String::new(),
-            };
-            job.stop().await;
-            tail
-        }
-        (None, Pipe::Here { .. }) => String::new(),
-    };
-    outcome.map_err(|e| {
-        let tail = programs::tail(stderr_text.trim(), STDERR_TAIL_CHARS);
-        if tail.is_empty() {
-            e
-        } else {
-            format!("{e}\n{tail}")
-        }
     })
+    .await;
+    Ok(())
 }
 
 /// Turns the app server's notifications into window events: the foreman's words and work,
 /// and each helper it hires, what they do and how they finish.
 #[derive(Default)]
-pub struct Translator {
+struct Translator {
     main: Option<String>,
     crew: HashSet<String>,
     finished: HashSet<String>,
@@ -606,92 +502,217 @@ fn unwrap_shell(command: &str) -> &str {
         .unwrap_or(inner)
 }
 
+fn text_of<'v>(item: &'v Value, key: &str) -> &'v str {
+    item[key].as_str().unwrap_or_default()
+}
+
+fn command_line(item: &Value) -> String {
+    shorten(unwrap_shell(text_of(item, "command")))
+}
+
+fn changed_paths(changes: &[Value]) -> String {
+    let paths: Vec<&str> = changes.iter().filter_map(|c| c["path"].as_str()).collect();
+    shorten(&paths.join(", "))
+}
+
+fn mcp_label(item: &Value) -> String {
+    format!(
+        "{} · {}",
+        item["tool"].as_str().unwrap_or("tool"),
+        text_of(item, "server")
+    )
+}
+
+fn search_query(item: &Value) -> String {
+    shorten(text_of(item, "query"))
+}
+
 /// What a command, an edit or a tool call amounts to, as a work log line.
 fn describe(item: &Value) -> Option<String> {
     match item["type"].as_str()? {
-        "commandExecution" => Some(format!(
-            "Command · {}",
-            shorten(unwrap_shell(item["command"].as_str().unwrap_or_default()))
+        "commandExecution" => Some(format!("Command · {}", command_line(item))),
+        "fileChange" => Some(format!(
+            "Edit · {}",
+            changed_paths(item["changes"].as_array()?)
         )),
-        "fileChange" => {
-            let paths: Vec<&str> = item["changes"]
-                .as_array()?
-                .iter()
-                .filter_map(|c| c["path"].as_str())
-                .collect();
-            Some(format!("Edit · {}", shorten(&paths.join(", "))))
-        }
-        "mcpToolCall" => Some(format!(
-            "{} · {}",
-            item["tool"].as_str().unwrap_or("tool"),
-            item["server"].as_str().unwrap_or("")
-        )),
-        "webSearch" => Some(format!(
-            "Search · {}",
-            shorten(item["query"].as_str().unwrap_or_default())
-        )),
+        "mcpToolCall" => Some(mcp_label(item)),
+        "webSearch" => Some(format!("Search · {}", search_query(item))),
         _ => None,
     }
 }
 
-/// A helper's tool call as a step in its session: what it is, what it touches, and an edit's change.
-fn crew_step(item: &Value) -> Option<(&'static str, String, Vec<String>)> {
+/// A command as a step. Codex reads its own commands, so a lone `cat` or `rg` shows as what
+/// it is.
+fn command_step(item: &Value) -> Step {
+    let command = command_line(item);
+    let Some([only]) = item["commandActions"].as_array().map(Vec::as_slice) else {
+        return ("Run", command, Vec::new());
+    };
+    match only["type"].as_str() {
+        Some("read") => ("Read", text_of(only, "path").to_owned(), Vec::new()),
+        Some("search") => (
+            "Search",
+            only["query"].as_str().map(shorten).unwrap_or(command),
+            Vec::new(),
+        ),
+        _ => ("Run", command, Vec::new()),
+    }
+}
+
+/// The changed lines of a file change's unified diffs, without the file headers.
+fn changed_lines(changes: &[Value]) -> Vec<String> {
+    changes
+        .iter()
+        .filter_map(|c| c["diff"].as_str())
+        .flat_map(str::lines)
+        .filter(|l| !l.starts_with("+++") && !l.starts_with("---"))
+        .filter_map(|l| {
+            let (sign, rest) = l.split_at_checked(1)?;
+            matches!(sign, "+" | "-").then(|| change_line(sign, rest))
+        })
+        .take(MAX_BLOCK_LINES)
+        .collect()
+}
+
+/// A helper's tool call as a step in its session.
+fn crew_step(item: &Value) -> Option<Step> {
     match item["type"].as_str()? {
-        "commandExecution" => {
-            let command = shorten(unwrap_shell(item["command"].as_str().unwrap_or_default()));
-            // Codex reads its own commands; a lone `cat` or `rg` shows as what it is.
-            let actions = item["commandActions"].as_array();
-            let only = actions.filter(|a| a.len() == 1).and_then(|a| a.first());
-            Some(match only.and_then(|a| a["type"].as_str()) {
-                Some("read") => (
-                    "Read",
-                    only?["path"].as_str().unwrap_or_default().to_owned(),
-                    Vec::new(),
-                ),
-                Some("search") => (
-                    "Search",
-                    only?["query"].as_str().map(shorten).unwrap_or(command),
-                    Vec::new(),
-                ),
-                _ => ("Run", command, Vec::new()),
-            })
-        }
+        "commandExecution" => Some(command_step(item)),
         "fileChange" => {
             let changes = item["changes"].as_array()?;
-            let paths: Vec<&str> = changes.iter().filter_map(|c| c["path"].as_str()).collect();
-            let diff = changes
-                .iter()
-                .filter_map(|c| c["diff"].as_str())
-                .flat_map(str::lines)
-                .filter(|l| !l.starts_with("+++") && !l.starts_with("---"))
-                .filter_map(|l| {
-                    let (sign, rest) = l.split_at_checked(1)?;
-                    matches!(sign, "+" | "-")
-                        .then(|| format!("{sign} {}", rest.chars().take(200).collect::<String>()))
-                })
-                .take(MAX_BLOCK_LINES)
-                .collect();
-            Some(("Edit", shorten(&paths.join(", ")), diff))
+            Some(("Edit", changed_paths(changes), changed_lines(changes)))
         }
-        "mcpToolCall" => Some((
-            "Tool",
-            format!(
-                "{} · {}",
-                item["tool"].as_str().unwrap_or("tool"),
-                item["server"].as_str().unwrap_or("")
-            ),
-            Vec::new(),
-        )),
-        "webSearch" => Some((
-            "Search",
-            shorten(item["query"].as_str().unwrap_or_default()),
-            Vec::new(),
-        )),
+        "mcpToolCall" => Some(("Tool", mcp_label(item), Vec::new())),
+        "webSearch" => Some(("Search", search_query(item), Vec::new())),
         _ => None,
     }
+}
+
+fn crew_turn_outcome(turn: &Value) -> CrewOutcome {
+    match turn["status"].as_str() {
+        Some("failed") => CrewOutcome::Failed,
+        Some("interrupted") => CrewOutcome::Stopped,
+        _ => CrewOutcome::Done,
+    }
+}
+
+fn step_done(thread: &str, item: &Value) -> WorkEvent {
+    let failed = matches!(item["status"].as_str(), Some("failed" | "declined"))
+        || item["exitCode"].as_i64().is_some_and(|code| code != 0);
+    WorkEvent::CrewStepDone {
+        id: thread.to_owned(),
+        call_id: text_of(item, "id").to_owned(),
+        output: item["aggregatedOutput"].as_str().and_then(output_tail),
+        failed,
+    }
+}
+
+/// The foreman starting a message or a piece of work.
+fn foreman_item(item: &Value) -> Option<WorkEvent> {
+    if item["type"] == "agentMessage" {
+        return Some(WorkEvent::Paragraph);
+    }
+    let detail = describe(item)?;
+    let name = detail.split(" · ").next().unwrap_or("Tool").to_owned();
+    Some(WorkEvent::Tool { name, detail })
 }
 
 impl Translator {
+    fn handle(&mut self, method: &str, params: &Value) -> Vec<WorkEvent> {
+        let thread = params["threadId"].as_str().unwrap_or_default();
+        if self.main.as_deref() == Some(thread) {
+            self.foreman_event(method, params)
+        } else if self.crew.contains(thread) {
+            self.crew_event(thread, method, params)
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn foreman_event(&mut self, method: &str, params: &Value) -> Vec<WorkEvent> {
+        let item = &params["item"];
+        match method {
+            "item/agentMessage/delta" => params["delta"]
+                .as_str()
+                .map(|delta| WorkEvent::Text {
+                    text: delta.to_owned(),
+                })
+                .into_iter()
+                .collect(),
+            "item/started" | "item/completed" if item["type"] == "subAgentActivity" => {
+                self.crew_activity(item).into_iter().collect()
+            }
+            "item/started" => foreman_item(item).into_iter().collect(),
+            "turn/completed" => self.foreman_done(&params["turn"]),
+            "thread/tokenUsage/updated" => params["tokenUsage"]["last"]["totalTokens"]
+                .as_u64()
+                .map(|tokens| WorkEvent::Usage {
+                    tokens,
+                    cost_usd: None,
+                })
+                .into_iter()
+                .collect(),
+            "error" if params["willRetry"] != true => {
+                let message = params["error"]["message"]
+                    .as_str()
+                    .unwrap_or("Codex reported an error");
+                vec![WorkEvent::Error {
+                    message: message.to_owned(),
+                }]
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn crew_event(&mut self, thread: &str, method: &str, params: &Value) -> Vec<WorkEvent> {
+        let item = &params["item"];
+        let event = match method {
+            "item/started" => crew_step(item).map(|(verb, target, diff)| WorkEvent::CrewStep {
+                id: thread.to_owned(),
+                call_id: text_of(item, "id").to_owned(),
+                verb: verb.to_owned(),
+                target,
+                diff,
+            }),
+            "item/completed" if item["type"] == "agentMessage" => self.crew_thought(thread, item),
+            "item/completed" if crew_step(item).is_some() => Some(step_done(thread, item)),
+            "turn/completed" => self.crew_done(thread, crew_turn_outcome(&params["turn"])),
+            "thread/tokenUsage/updated" => params["tokenUsage"]["total"]["totalTokens"]
+                .as_u64()
+                .map(|tokens| WorkEvent::CrewTokens {
+                    id: thread.to_owned(),
+                    tokens,
+                }),
+            _ => None,
+        };
+        event.into_iter().collect()
+    }
+
+    /// A helper the foreman hired starting, finishing or being stopped.
+    fn crew_activity(&mut self, item: &Value) -> Option<WorkEvent> {
+        let id = text_of(item, "agentThreadId");
+        match item["kind"].as_str()? {
+            "started" if !id.is_empty() && self.crew.insert(id.to_owned()) => {
+                Some(WorkEvent::Hire {
+                    id: id.to_owned(),
+                    task: task_name(text_of(item, "agentPath")),
+                })
+            }
+            "completed" => self.crew_done(id, CrewOutcome::Done),
+            "interrupted" => self.crew_done(id, CrewOutcome::Stopped),
+            _ => None,
+        }
+    }
+
+    fn crew_thought(&mut self, thread: &str, item: &Value) -> Option<WorkEvent> {
+        let text = item["text"].as_str().filter(|t| !t.trim().is_empty())?;
+        self.last_words.insert(thread.to_owned(), text.to_owned());
+        Some(WorkEvent::CrewThought {
+            id: thread.to_owned(),
+            text: text.trim().to_owned(),
+        })
+    }
+
     fn crew_done(&mut self, id: &str, outcome: CrewOutcome) -> Option<WorkEvent> {
         if !self.crew.contains(id) || !self.finished.insert(id.to_owned()) {
             return None;
@@ -703,122 +724,19 @@ impl Translator {
         })
     }
 
-    pub fn handle(&mut self, method: &str, params: &Value) -> Vec<WorkEvent> {
-        let thread = params["threadId"].as_str().unwrap_or_default();
-        let is_main = self.main.as_deref() == Some(thread);
-        let is_crew = self.crew.contains(thread);
-        let item = &params["item"];
-        let mut events = Vec::new();
-        match method {
-            "item/agentMessage/delta" if is_main => {
-                if let Some(delta) = params["delta"].as_str() {
-                    events.push(WorkEvent::Text {
-                        text: delta.to_owned(),
-                    });
-                }
-            }
-            "item/started" | "item/completed" if is_main && item["type"] == "subAgentActivity" => {
-                let id = item["agentThreadId"].as_str().unwrap_or_default();
-                match item["kind"].as_str() {
-                    Some("started") if !id.is_empty() && self.crew.insert(id.to_owned()) => {
-                        events.push(WorkEvent::Hire {
-                            id: id.to_owned(),
-                            task: task_name(item["agentPath"].as_str().unwrap_or_default()),
-                        });
-                    }
-                    Some("completed") => events.extend(self.crew_done(id, CrewOutcome::Done)),
-                    Some("interrupted") => events.extend(self.crew_done(id, CrewOutcome::Stopped)),
-                    _ => {}
-                }
-            }
-            "item/started" if is_main => {
-                if item["type"] == "agentMessage" {
-                    events.push(WorkEvent::Paragraph);
-                } else if let Some(detail) = describe(item) {
-                    let name = detail.split(" · ").next().unwrap_or("Tool").to_owned();
-                    events.push(WorkEvent::Tool { name, detail });
-                }
-            }
-            "item/started" if is_crew => {
-                if let Some((verb, target, diff)) = crew_step(item) {
-                    events.push(WorkEvent::CrewStep {
-                        id: thread.to_owned(),
-                        call_id: item["id"].as_str().unwrap_or_default().to_owned(),
-                        verb: verb.to_owned(),
-                        target,
-                        diff,
-                    });
-                }
-            }
-            "item/completed" if is_crew && item["type"] == "agentMessage" => {
-                if let Some(text) = item["text"].as_str().filter(|t| !t.trim().is_empty()) {
-                    events.push(WorkEvent::CrewThought {
-                        id: thread.to_owned(),
-                        text: text.trim().to_owned(),
-                    });
-                    self.last_words.insert(thread.to_owned(), text.to_owned());
-                }
-            }
-            "item/completed" if is_crew && crew_step(item).is_some() => {
-                let failed = matches!(item["status"].as_str(), Some("failed" | "declined"))
-                    || item["exitCode"].as_i64().is_some_and(|code| code != 0);
-                events.push(WorkEvent::CrewStepDone {
-                    id: thread.to_owned(),
-                    call_id: item["id"].as_str().unwrap_or_default().to_owned(),
-                    output: item["aggregatedOutput"].as_str().and_then(output_tail),
-                    failed,
-                });
-            }
-            "turn/completed" if is_crew => {
-                let outcome = match params["turn"]["status"].as_str() {
-                    Some("failed") => CrewOutcome::Failed,
-                    Some("interrupted") => CrewOutcome::Stopped,
-                    _ => CrewOutcome::Done,
-                };
-                events.extend(self.crew_done(thread, outcome));
-            }
-            "turn/completed" if is_main => {
-                let turn = &params["turn"];
-                self.ended = Some(match turn["status"].as_str() {
-                    Some("failed") => Err(turn["error"]["message"]
-                        .as_str()
-                        .unwrap_or("Codex couldn't finish the order")
-                        .to_owned()),
-                    _ => Ok(()),
-                });
-                // Anyone still on the clock when the foreman finishes has been sent home.
-                let open: Vec<String> = self.crew.difference(&self.finished).cloned().collect();
-                for id in open {
-                    events.extend(self.crew_done(&id, CrewOutcome::Stopped));
-                }
-            }
-            "thread/tokenUsage/updated" if is_crew => {
-                if let Some(tokens) = params["tokenUsage"]["total"]["totalTokens"].as_u64() {
-                    events.push(WorkEvent::CrewTokens {
-                        id: thread.to_owned(),
-                        tokens,
-                    });
-                }
-            }
-            "thread/tokenUsage/updated" if is_main => {
-                if let Some(tokens) = params["tokenUsage"]["last"]["totalTokens"].as_u64() {
-                    events.push(WorkEvent::Usage {
-                        tokens,
-                        cost_usd: None,
-                    });
-                }
-            }
-            "error" if is_main && params["willRetry"] != true => {
-                let message = params["error"]["message"]
-                    .as_str()
-                    .unwrap_or("Codex reported an error");
-                events.push(WorkEvent::Error {
-                    message: message.to_owned(),
-                });
-            }
-            _ => {}
-        }
-        events
+    /// The foreman's turn ended; anyone still on the clock has been sent home.
+    fn foreman_done(&mut self, turn: &Value) -> Vec<WorkEvent> {
+        self.ended = Some(match turn["status"].as_str() {
+            Some("failed") => Err(turn["error"]["message"]
+                .as_str()
+                .unwrap_or("Codex couldn't finish the order")
+                .to_owned()),
+            _ => Ok(()),
+        });
+        let open: Vec<String> = self.crew.difference(&self.finished).cloned().collect();
+        open.iter()
+            .filter_map(|id| self.crew_done(id, CrewOutcome::Stopped))
+            .collect()
     }
 }
 
@@ -1031,6 +949,29 @@ mod tests {
         );
         assert_eq!(unwrap_shell("git status -c x"), "git status -c x");
         assert_eq!(unwrap_shell("ls"), "ls");
+    }
+
+    #[test]
+    fn a_side_question_forks_a_read_only_copy_of_the_thread() {
+        let run: CodexRun = serde_json::from_value(json!({
+            "jobId": "btw-1", "folder": ".", "prompt": "q", "threadId": "t1",
+            "permissionMode": "bypassPermissions", "side": true,
+        }))
+        .unwrap();
+        let place = Place::Here(".".into());
+        let (method, settings) = thread_request(&place, &run);
+        assert_eq!(method, "thread/fork");
+        assert_eq!(settings["sandbox"], "read-only");
+        assert_eq!(settings["ephemeral"], true);
+        assert_eq!(settings["excludeTurns"], true);
+        let fresh: CodexRun = serde_json::from_value(json!({
+            "jobId": "r1", "folder": ".", "prompt": "q", "permissionMode": "plan",
+        }))
+        .unwrap();
+        let (method, settings) = thread_request(&place, &fresh);
+        assert_eq!(method, "thread/start");
+        assert_eq!(settings["sandbox"], "read-only");
+        assert!(settings.get("threadId").is_none());
     }
 
     #[test]

@@ -9,9 +9,11 @@
 use std::process::Stdio;
 use std::time::Duration;
 
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout};
+use tokio::time::Instant;
 
+use super::{JOBS_DIR, command_line, enter, job_path};
 use crate::remote::{self, Machine, quote};
 
 /// How long to keep trying to reach the machine again before giving up on the job.
@@ -31,6 +33,28 @@ pub enum Input {
     Lines,
 }
 
+impl Input {
+    /// The inner shell's script. The agent's command line reaches it as arguments ("$@"), so
+    /// nothing in it is ever parsed as shell code twice.
+    fn feed(&self) -> &'static str {
+        match self {
+            Input::Whole(_) => {
+                r#"j=$1; shift; "$@" < "$j.in" > "$j.out" 2> "$j.err"; echo $? > "$j.exit""#
+            }
+            Input::Lines => {
+                r#"j=$1; shift; tail -n +1 -f "$j.in" | "$@" > "$j.out" 2> "$j.err"; echo $? > "$j.exit""#
+            }
+        }
+    }
+
+    fn into_bytes(self) -> Vec<u8> {
+        match self {
+            Input::Whole(bytes) => bytes,
+            Input::Lines => Vec::new(),
+        }
+    }
+}
+
 /// How the agent ended, once the output has been read to the end.
 pub struct Ended {
     pub code: Option<i32>,
@@ -48,8 +72,41 @@ pub struct FarJob {
     writer: Option<(Child, ChildStdin)>,
 }
 
-fn job_path(job_id: &str) -> String {
-    format!("\"$HOME/.sweatshop/jobs/\"{}", quote(job_id))
+/// Waits longer after each failed try to reach the machine, up to a limit.
+struct Backoff {
+    delay: Duration,
+    since: Instant,
+}
+
+impl Backoff {
+    fn new() -> Backoff {
+        Backoff {
+            delay: FIRST_RETRY,
+            since: Instant::now(),
+        }
+    }
+
+    fn expired(&self) -> bool {
+        self.since.elapsed() >= RECONNECT_FOR
+    }
+
+    async fn wait(&mut self) {
+        tokio::time::sleep(self.delay).await;
+        self.delay = (self.delay * 2).min(LONGEST_RETRY);
+    }
+}
+
+fn start_script(dir: &str, job_id: &str, program: &str, args: &[String], input: &Input) -> String {
+    format!(
+        "d={JOBS_DIR}; mkdir -p \"$d\" || exit 98; j={j}; {enter}; \
+         find \"$d\" -type f -mtime +3 -exec rm -f {{}} + 2>/dev/null; \
+         rm -f \"$j.out\" \"$j.err\" \"$j.exit\"; cat > \"$j.in\" || exit 98; : > \"$j.out\"; \
+         nohup sh -c {feed} sh \"$j\" {words} > /dev/null 2>&1 < /dev/null & echo $! > \"$j.pid\"",
+        j = job_path(job_id),
+        enter = enter(dir, program),
+        feed = quote(input.feed()),
+        words = command_line(program, args),
+    )
 }
 
 /// Starts `program` in `dir` in the background on the machine and returns once it's running.
@@ -62,41 +119,12 @@ pub async fn start(
     input: Input,
 ) -> Result<FarJob, String> {
     remote::check_path(dir)?;
-    let words = std::iter::once(quote(program))
-        .chain(args.iter().map(|a| quote(a)))
-        .collect::<Vec<_>>()
-        .join(" ");
-    // The agent's command line reaches the inner shell as arguments ("$@"), so nothing in it is
-    // ever parsed as shell code twice.
-    let feed = match input {
-        Input::Whole(_) => {
-            r#"j=$1; shift; "$@" < "$j.in" > "$j.out" 2> "$j.err"; echo $? > "$j.exit""#
-        }
-        Input::Lines => {
-            r#"j=$1; shift; tail -n +1 -f "$j.in" | "$@" > "$j.out" 2> "$j.err"; echo $? > "$j.exit""#
-        }
-    };
-    let script = format!(
-        "d=\"$HOME/.sweatshop/jobs\"; mkdir -p \"$d\" || exit 98; j={j}; \
-         cd {dir} || {{ echo \"Can't open {shown} on this machine\" >&2; exit 97; }}; \
-         command -v {program} >/dev/null 2>&1 || {{ echo \"{program} isn't installed on this machine, or isn't on PATH for ssh\" >&2; exit 127; }}; \
-         find \"$d\" -type f -mtime +3 -exec rm -f {{}} + 2>/dev/null; \
-         rm -f \"$j.out\" \"$j.err\" \"$j.exit\"; cat > \"$j.in\" || exit 98; : > \"$j.out\"; \
-         nohup sh -c {feed} sh \"$j\" {words} > /dev/null 2>&1 < /dev/null & echo $! > \"$j.pid\"",
-        j = job_path(job_id),
-        dir = quote(dir),
-        shown = dir.replace(['"', '\\', '$', '`'], ""),
-        feed = quote(feed),
-    );
-    let bytes = match input {
-        Input::Whole(bytes) => bytes,
-        Input::Lines => Vec::new(),
-    };
-    let ran = remote::run(machine, &script, Some(bytes), remote::QUICK).await?;
+    let script = start_script(dir, job_id, program, args, &input);
+    let ran = remote::run(machine, &script, Some(input.into_bytes()), remote::QUICK).await?;
     if !ran.ok {
         return Err(match ran.code {
-            Some(remote::SSH_FAILED) => remote::explain(ran.err.trim(), &machine.host),
-            _ => ran.err.trim().to_owned(),
+            Some(remote::SSH_FAILED) => remote::explain(&ran.err, &machine.host),
+            _ => ran.err,
         });
     }
     Ok(FarJob {
@@ -125,118 +153,122 @@ impl FarJob {
             j = job_path(&self.job_id),
             off = self.offset,
         );
-        let mut child = remote::command(&self.machine, &script)?
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()
-            .map_err(|e| format!("couldn't run ssh: {e}"))?;
+        let mut child = remote::spawn(
+            &self.machine,
+            &script,
+            Stdio::null(),
+            Stdio::piped(),
+            Stdio::piped(),
+        )?;
         let out = child.stdout.take().ok_or("ssh has no output")?;
         Ok((child, BufReader::new(out)))
+    }
+
+    /// ssh adding to the agent's input file.
+    fn append(&self) -> Result<(Child, ChildStdin), String> {
+        let script = format!("cat >> {}.in", job_path(&self.job_id));
+        let mut child = remote::spawn(
+            &self.machine,
+            &script,
+            Stdio::piped(),
+            Stdio::null(),
+            Stdio::null(),
+        )?;
+        let stdin = child.stdin.take().ok_or("ssh has no input")?;
+        Ok((child, stdin))
     }
 
     /// The next whole line of output, or None once the agent has ended and all of it is read.
     /// A dropped connection is retried for a long while before it counts as a failure. Safe to
     /// cancel: a half-read line is kept for the next call.
     pub async fn next_line(&mut self) -> Result<Option<String>, String> {
-        let mut retry = FIRST_RETRY;
-        let mut gave_up_at = None;
+        let mut backoff: Option<Backoff> = None;
         loop {
             if self.reader.is_none() {
-                match self.follow() {
-                    Ok(reader) => self.reader = Some(reader),
-                    Err(e) => return Err(e),
-                }
+                self.reader = Some(self.follow()?);
             }
-            let Some((child, out)) = self.reader.as_mut() else {
-                continue;
-            };
-            let read = out
-                .read_until(b'\n', &mut self.partial)
-                .await
-                .map_err(|e| format!("couldn't read from {}: {e}", self.machine.host));
-            match read {
+            if let Some(line) = self.read_line().await {
+                return Ok(Some(line));
+            }
+            // The output ended: the agent finished, or the connection dropped.
+            let (code, err) = self.close_reader().await;
+            let host = &self.machine.host;
+            match code {
+                Some(0) => return Ok(None),
+                Some(NO_JOB) => return Err(format!("the job's files on {host} are gone")),
+                Some(DIED) => {
+                    return Err(format!(
+                        "the agent on {host} stopped without finishing (the machine may have restarted)"
+                    ));
+                }
+                _ => {}
+            }
+            let backoff = backoff.get_or_insert_with(Backoff::new);
+            if backoff.expired() {
+                return Err(format!(
+                    "lost {host} for too long: {}",
+                    remote::explain(&err, host)
+                ));
+            }
+            backoff.wait().await;
+        }
+    }
+
+    /// The next whole line from the open connection, or None once its output ends or breaks.
+    async fn read_line(&mut self) -> Option<String> {
+        let (_, out) = self.reader.as_mut()?;
+        loop {
+            match out.read_until(b'\n', &mut self.partial).await {
                 Ok(n) if n > 0 && self.partial.ends_with(b"\n") => {
                     self.offset += self.partial.len() as u64;
                     let line = String::from_utf8_lossy(&self.partial).trim_end().to_owned();
                     self.partial.clear();
-                    return Ok(Some(line));
+                    return Some(line);
                 }
-                // More of a line on its way, or an error reading the pipe: look at how ssh ended.
                 Ok(n) if n > 0 => continue,
-                _ => {}
-            }
-            // The output ended: the agent finished, or the connection dropped.
-            let status = child.wait().await.ok().and_then(|s| s.code());
-            let mut err = String::new();
-            if let Some(mut stderr) = child.stderr.take() {
-                // Only for the message below; an unreadable stderr leaves it empty.
-                let _ = stderr.read_to_string(&mut err).await;
-            }
-            self.reader = None;
-            // A line cut off by the drop is read again whole from the offset.
-            self.partial.clear();
-            match status {
-                Some(0) => return Ok(None),
-                Some(NO_JOB) => {
-                    return Err(format!("the job's files on {} are gone", self.machine.host));
-                }
-                Some(DIED) => {
-                    return Err(format!(
-                        "the agent on {} stopped without finishing (the machine may have restarted)",
-                        self.machine.host
-                    ));
-                }
-                _ => {
-                    let since = *gave_up_at.get_or_insert_with(tokio::time::Instant::now);
-                    if since.elapsed() >= RECONNECT_FOR {
-                        return Err(format!(
-                            "lost {} for too long: {}",
-                            self.machine.host,
-                            remote::explain(err.trim(), &self.machine.host)
-                        ));
-                    }
-                    tokio::time::sleep(retry).await;
-                    retry = (retry * 2).min(LONGEST_RETRY);
-                }
+                _ => return None,
             }
         }
+    }
+
+    /// Lets go of a connection whose output ended: how ssh exited and what it said.
+    async fn close_reader(&mut self) -> (Option<i32>, String) {
+        let mut ended = (None, String::new());
+        if let Some((child, _)) = self.reader.as_mut() {
+            let code = child.wait().await.ok().and_then(|s| s.code());
+            ended = (code, remote::read_err(child).await);
+        }
+        self.reader = None;
+        // A line cut off by the drop is read again whole from the offset.
+        self.partial.clear();
+        ended
     }
 
     /// Adds a line to the agent's input, connecting again if the connection dropped.
     pub async fn write_line(&mut self, line: &str) -> Result<(), String> {
         let mut bytes = line.as_bytes().to_vec();
         bytes.push(b'\n');
-        let mut retry = FIRST_RETRY;
-        let started = tokio::time::Instant::now();
+        let mut backoff = Backoff::new();
         loop {
             if self.writer.is_none() {
-                let script = format!("cat >> {}.in", job_path(&self.job_id));
-                let mut child = remote::command(&self.machine, &script)?
-                    .stdin(Stdio::piped())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .kill_on_drop(true)
-                    .spawn()
-                    .map_err(|e| format!("couldn't run ssh: {e}"))?;
-                let stdin = child.stdin.take().ok_or("ssh has no input")?;
-                self.writer = Some((child, stdin));
+                self.writer = Some(self.append()?);
             }
-            let Some((_, stdin)) = self.writer.as_mut() else {
-                continue;
-            };
-            let sent = stdin.write_all(&bytes).await.is_ok() && stdin.flush().await.is_ok();
-            if sent {
+            if self.send(&bytes).await {
                 return Ok(());
             }
             self.writer = None;
-            if started.elapsed() >= RECONNECT_FOR {
+            if backoff.expired() {
                 return Err(format!("lost {} for too long", self.machine.host));
             }
-            tokio::time::sleep(retry).await;
-            retry = (retry * 2).min(LONGEST_RETRY);
+            backoff.wait().await;
         }
+    }
+
+    async fn send(&mut self, bytes: &[u8]) -> bool {
+        let Some((_, stdin)) = self.writer.as_mut() else {
+            return false;
+        };
+        stdin.write_all(bytes).await.is_ok() && stdin.flush().await.is_ok()
     }
 
     /// The agent's exit code and the end of what it wrote to stderr, once it has ended.
@@ -245,8 +277,9 @@ impl FarJob {
             "j={j}; cat \"$j.exit\" 2>/dev/null; echo; tail -c {STDERR_TAIL_BYTES} \"$j.err\" 2>/dev/null",
             j = job_path(&self.job_id)
         );
-        let ran = remote::run(&self.machine, &script, None, remote::QUICK).await?;
-        let text = ran.text();
+        let text = remote::run(&self.machine, &script, None, remote::QUICK)
+            .await?
+            .text();
         let (code, stderr) = text.split_once('\n').unwrap_or((&text, ""));
         Ok(Ended {
             code: code.trim().parse().ok(),

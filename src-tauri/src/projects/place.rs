@@ -2,6 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use tauri::Manager;
+
 use crate::remote::{self, Machine};
 
 #[derive(Debug, Clone)]
@@ -42,7 +44,7 @@ impl Place {
     pub fn at(&self, path: &str) -> Place {
         match self {
             Place::Here(dir) => Place::Here(dir.join(path)),
-            Place::There(machine, dir) if path.starts_with('/') => {
+            Place::There(machine, _) if path.starts_with('/') => {
                 Place::There(machine.clone(), path.to_owned())
             }
             Place::There(machine, dir) => Place::There(machine.clone(), remote::join(dir, path)),
@@ -54,6 +56,14 @@ impl Place {
         match self {
             Place::Here(_) => Place::Here(PathBuf::from(path)),
             Place::There(machine, _) => Place::There(machine.clone(), path.to_owned()),
+        }
+    }
+
+    /// Whether anything is at the place already.
+    pub async fn exists(&self) -> Result<bool, String> {
+        match self {
+            Place::Here(path) => Ok(path.exists()),
+            Place::There(machine, path) => remote::exists(machine, path).await,
         }
     }
 
@@ -92,6 +102,18 @@ pub fn safe_relative(path: &str) -> bool {
         && path
             .split(['/', '\\'])
             .all(|part| part != ".." && !part.contains(':'))
+}
+
+/// Makes a folder on this computer and any it sits in.
+pub fn make_folder(dir: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("couldn't make {}: {e}", dir.display()))
+}
+
+/// Sweatshop's own data folder on this computer.
+pub fn data_folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map_err(|e| format!("no data folder for Sweatshop: {e}"))
 }
 
 pub fn check_folder(folder: &str) -> Result<PathBuf, String> {

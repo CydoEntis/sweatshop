@@ -18,18 +18,19 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, BufReader as StdBufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
 
-use crate::agents::claude;
-use crate::agents::codex;
-use crate::agents::events::{Sink, WorkEvent, finish};
+use crate::agents::claude::{self, ClaudeRun};
+use crate::agents::codex::{self, CodexRun};
+use crate::agents::events::{Finish, Sink, WorkEvent, finish};
+use crate::projects::place::make_folder;
 use crate::service::jobs::Jobs;
 use crate::validate;
 
@@ -44,6 +45,10 @@ const KEEP_RECORDS: Duration = Duration::from_secs(3 * 24 * 60 * 60);
 const TOKEN_BYTES: usize = 32;
 /// A request line longer than this is refused: orders are capped well below it.
 const MAX_REQUEST: usize = 8 * 1024 * 1024;
+/// How long to wait before taking connections again after one failed to arrive.
+const ACCEPT_RETRY: Duration = Duration::from_millis(200);
+/// The line that closes a finished job's record on disk.
+const END_MARK: &str = "{\"end\"";
 
 /// What a window needs to reach the service, in a file only this user can read.
 #[derive(Debug, Serialize, Deserialize)]
@@ -64,14 +69,31 @@ fn records_dir(dir: &Path) -> PathBuf {
     dir.join("jobs")
 }
 
+fn record_path(dir: &Path, job_id: &str) -> PathBuf {
+    records_dir(dir).join(format!("{job_id}.jsonl"))
+}
+
+/// A panic while holding a lock leaves plain data behind; it is still safe to use.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn since_epoch() -> Duration {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+}
+
+/// The build this process belongs to. A service started from a copy of the program (see
+/// client::program) is told the original's, so the windows still recognise it.
+static BUILD: OnceLock<String> = OnceLock::new();
+
 /// Which program and build this is: the path of the program file and when it last changed.
 pub fn build_id() -> String {
     BUILD.get_or_init(own_build_id).clone()
 }
-
-/// The build this process belongs to. A service started from a copy of the program (see
-/// service_client::program) is told the original's, so the windows still recognise it.
-static BUILD: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 fn own_build_id() -> String {
     let exe = std::env::current_exe().ok();
@@ -115,6 +137,13 @@ struct Record {
     file: Option<File>,
 }
 
+/// What a watcher reads from a record: events from a point on, and how the job stands.
+struct Progress {
+    lines: Vec<String>,
+    ended: bool,
+    lost: bool,
+}
+
 struct Shared {
     dir: PathBuf,
     records: Mutex<HashMap<String, Record>>,
@@ -126,11 +155,19 @@ struct Shared {
 }
 
 impl Shared {
+    fn new(dir: PathBuf) -> Self {
+        Shared {
+            dir,
+            records: Mutex::new(HashMap::new()),
+            cancels: Jobs::default(),
+            changed: watch::channel(0).0,
+            clients: AtomicUsize::new(0),
+            last_busy: Mutex::new(Instant::now()),
+        }
+    }
+
     fn records(&self) -> MutexGuard<'_, HashMap<String, Record>> {
-        // A panic while holding the lock leaves a plain map behind; it is still safe to use.
-        self.records
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        lock(&self.records)
     }
 
     fn bump(&self) {
@@ -138,10 +175,15 @@ impl Shared {
     }
 
     fn touch(&self) {
-        *self
-            .last_busy
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Instant::now();
+        *lock(&self.last_busy) = Instant::now();
+    }
+
+    fn busy(&self) -> bool {
+        self.cancels.running() > 0 || self.clients.load(Ordering::SeqCst) > 0
+    }
+
+    fn idle_for(&self) -> Duration {
+        lock(&self.last_busy).elapsed()
     }
 
     /// Writes a line to the service's own log, for when something goes wrong with no window
@@ -179,8 +221,7 @@ impl Shared {
         if records.get(job_id).is_some_and(|r| r.running) {
             return Err(format!("job {job_id} is already running"));
         }
-        let path = records_dir(&self.dir).join(format!("{job_id}.jsonl"));
-        let file = File::create(&path)
+        let file = File::create(record_path(&self.dir, job_id))
             .map_err(|e| self.note(&format!("couldn't keep a record of job {job_id}: {e}")))
             .ok();
         records.insert(
@@ -196,16 +237,13 @@ impl Shared {
     }
 
     fn end(&self, job_id: &str) {
-        let mut records = self.records();
-        if let Some(record) = records.get_mut(job_id) {
+        if let Some(record) = self.records().get_mut(job_id) {
             record.running = false;
-            if let Some(file) = record.file.as_mut() {
+            if let Some(mut file) = record.file.take() {
                 // The end mark tells a later service the job finished rather than was cut off.
                 let _ = writeln!(file, "{}", json!({ "end": true }));
             }
-            record.file = None;
         }
-        drop(records);
         self.touch();
         self.bump();
     }
@@ -215,20 +253,10 @@ impl Shared {
         if self.records().contains_key(job_id) {
             return true;
         }
-        let path = records_dir(&self.dir).join(format!("{job_id}.jsonl"));
-        let Ok(file) = File::open(&path) else {
+        let Ok(file) = File::open(record_path(&self.dir, job_id)) else {
             return false;
         };
-        let mut lines = Vec::new();
-        let mut ended = false;
-        for line in StdBufReader::new(file).lines() {
-            let Ok(line) = line else { break };
-            if line.starts_with("{\"end\"") {
-                ended = true;
-                break;
-            }
-            lines.push(line);
-        }
+        let (lines, ended) = read_record(file);
         self.records().entry(job_id.to_owned()).or_insert(Record {
             lines,
             running: false,
@@ -238,13 +266,28 @@ impl Shared {
         true
     }
 
-    /// Events from `from` on, and whether the job has finished (and if it was cut off).
-    fn read(&self, job_id: &str, from: usize) -> Option<(Vec<String>, bool, bool)> {
+    fn read(&self, job_id: &str, from: usize) -> Option<Progress> {
         let records = self.records();
         let record = records.get(job_id)?;
-        let lines = record.lines.get(from..).unwrap_or_default().to_vec();
-        Some((lines, !record.running, record.lost))
+        Some(Progress {
+            lines: record.lines.get(from..).unwrap_or_default().to_vec(),
+            ended: !record.running,
+            lost: record.lost,
+        })
     }
+}
+
+/// A record file's events, and whether it carries the end mark.
+fn read_record(file: File) -> (Vec<String>, bool) {
+    let mut lines = Vec::new();
+    for line in StdBufReader::new(file).lines() {
+        let Ok(line) = line else { break };
+        if line.starts_with(END_MARK) {
+            return (lines, true);
+        }
+        lines.push(line);
+    }
+    (lines, false)
 }
 
 /// The events of one running job, into its record.
@@ -255,10 +298,7 @@ struct RecordSink {
 
 impl Sink for RecordSink {
     fn emit(&self, event: WorkEvent) -> Result<(), String> {
-        let at = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_millis() as u64)
-            .unwrap_or(0);
+        let at = since_epoch().as_millis() as u64;
         let line = serde_json::to_string(&json!({ "at": at, "event": event }))
             .map_err(|e| format!("couldn't record an event: {e}"))?;
         self.shared.append(&self.job_id, line);
@@ -266,11 +306,8 @@ impl Sink for RecordSink {
     }
 }
 
-pub fn note(dir: &Path, message: &str) {
-    let when = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+fn note(dir: &Path, message: &str) {
+    let when = since_epoch().as_secs();
     if let Ok(mut log) = OpenOptions::new()
         .create(true)
         .append(true)
@@ -296,6 +333,10 @@ fn same(a: &str, b: &str) -> bool {
             == 0
 }
 
+fn write_failed(at: &Path) -> impl Fn(std::io::Error) -> String + '_ {
+    move |e| format!("couldn't write {}: {e}", at.display())
+}
+
 /// Writes the service file readable by this user only, replacing any earlier one in one step.
 fn write_info(dir: &Path, info: &Info) -> Result<(), String> {
     let path = info_path(dir);
@@ -309,13 +350,11 @@ fn write_info(dir: &Path, info: &Info) -> Result<(), String> {
         options.mode(0o600);
     }
     // On Windows the file sits in the user's own app data folder, which only they can read.
-    let mut file = options
-        .open(&temp)
-        .map_err(|e| format!("couldn't write {}: {e}", temp.display()))?;
+    let mut file = options.open(&temp).map_err(write_failed(&temp))?;
     file.write_all(text.as_bytes())
-        .map_err(|e| format!("couldn't write {}: {e}", temp.display()))?;
+        .map_err(write_failed(&temp))?;
     drop(file);
-    fs::rename(&temp, &path).map_err(|e| format!("couldn't write {}: {e}", path.display()))
+    fs::rename(&temp, &path).map_err(write_failed(&path))
 }
 
 /// Deletes the service file on the way out, unless a newer service has already replaced it.
@@ -354,8 +393,7 @@ pub fn main(dir: PathBuf, build: Option<String>) -> Result<(), String> {
         // Set once, before anything reads it.
         let _ = BUILD.set(build);
     }
-    fs::create_dir_all(records_dir(&dir))
-        .map_err(|e| format!("couldn't make {}: {e}", dir.display()))?;
+    make_folder(&records_dir(&dir))?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -368,101 +406,95 @@ pub fn main(dir: PathBuf, build: Option<String>) -> Result<(), String> {
     outcome
 }
 
-async fn serve(dir: PathBuf) -> Result<(), String> {
-    // Another service already answering means this one isn't needed.
-    if crate::service::client::reach(&dir).await.is_ok() {
-        return Ok(());
-    }
-    clear_old_records(&dir);
+/// Opens the service's connection and writes the file that tells windows how to reach it.
+async fn announce(dir: &Path) -> Result<(TcpListener, String), String> {
     let listener = TcpListener::bind(("127.0.0.1", 0))
         .await
         .map_err(|e| format!("couldn't open the service's connection: {e}"))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let token = random_token()?;
-    write_info(
-        &dir,
-        &Info {
-            port,
-            token: token.clone(),
-            pid: std::process::id(),
-            build: build_id(),
-        },
-    )?;
-    note(&dir, &format!("started on port {port}"));
+    let info = Info {
+        port,
+        token: token.clone(),
+        pid: std::process::id(),
+        build: build_id(),
+    };
+    write_info(dir, &info)?;
+    note(dir, &format!("started on port {port}"));
+    Ok((listener, token))
+}
 
-    let shared = Arc::new(Shared {
-        dir: dir.clone(),
-        records: Mutex::new(HashMap::new()),
-        cancels: Jobs::default(),
-        changed: watch::channel(0).0,
-        clients: AtomicUsize::new(0),
-        last_busy: Mutex::new(Instant::now()),
-    });
+async fn serve(dir: PathBuf) -> Result<(), String> {
+    // Another service already answering means this one isn't needed.
+    if client::reach(&dir).await.is_ok() {
+        return Ok(());
+    }
+    clear_old_records(&dir);
+    let (listener, token) = announce(&dir).await?;
+    let shared = Arc::new(Shared::new(dir.clone()));
     let (quit_tx, mut quit_rx) = watch::channel(false);
     let quit = Arc::new(quit_tx);
-
-    let idle = {
-        let shared = shared.clone();
-        tokio::spawn(async move {
-            loop {
-                tokio::time::sleep(IDLE_CHECK).await;
-                let busy =
-                    shared.cancels.running() > 0 || shared.clients.load(Ordering::SeqCst) > 0;
-                if busy {
-                    shared.touch();
-                    continue;
-                }
-                let since = *shared
-                    .last_busy
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                if since.elapsed() >= IDLE_EXIT {
-                    return;
-                }
-            }
-        })
-    };
-
     tokio::select! {
-        _ = idle => note(&dir, "quitting: nothing to do"),
+        () = idle(&shared) => note(&dir, "quitting: nothing to do"),
         _ = quit_rx.wait_for(|q| *q) => note(&dir, "quitting: asked to"),
-        _ = async {
-            loop {
-                let stream = match listener.accept().await {
-                    Ok((stream, _)) => stream,
-                    Err(e) => {
-                        // Usually out of file handles for a moment; try again shortly.
-                        note(&dir, &format!("couldn't take a connection: {e}"));
-                        tokio::time::sleep(Duration::from_millis(200)).await;
-                        continue;
-                    }
-                };
-                let shared = shared.clone();
-                let token = token.clone();
-                let quit = quit.clone();
-                tokio::spawn(async move {
-                    shared.clients.fetch_add(1, Ordering::SeqCst);
-                    // A client that hangs up mid-request is normal; there's no one left to tell.
-                    let _ = handle(stream, &shared, &token, &quit).await;
-                    shared.clients.fetch_sub(1, Ordering::SeqCst);
-                    shared.touch();
-                });
-            }
-        } => {}
+        () = take_connections(&listener, &shared, &token, &quit) => {}
     }
     Ok(())
+}
+
+/// Returns once nothing has run and no window has been open for long enough.
+async fn idle(shared: &Shared) {
+    loop {
+        tokio::time::sleep(IDLE_CHECK).await;
+        if shared.busy() {
+            shared.touch();
+        } else if shared.idle_for() >= IDLE_EXIT {
+            return;
+        }
+    }
+}
+
+async fn take_connections(
+    listener: &TcpListener,
+    shared: &Arc<Shared>,
+    token: &str,
+    quit: &Arc<watch::Sender<bool>>,
+) {
+    loop {
+        let stream = match listener.accept().await {
+            Ok((stream, _)) => stream,
+            Err(e) => {
+                // Usually out of file handles for a moment; try again shortly.
+                note(&shared.dir, &format!("couldn't take a connection: {e}"));
+                tokio::time::sleep(ACCEPT_RETRY).await;
+                continue;
+            }
+        };
+        let shared = shared.clone();
+        let token = token.to_owned();
+        let quit = quit.clone();
+        tokio::spawn(async move {
+            shared.clients.fetch_add(1, Ordering::SeqCst);
+            // A client that hangs up mid-request is normal; there's no one left to tell.
+            let _ = handle(stream, &shared, &token, &quit).await;
+            shared.clients.fetch_sub(1, Ordering::SeqCst);
+            shared.touch();
+        });
+    }
+}
+
+async fn write_text(writer: &mut (impl AsyncWriteExt + Unpin), text: &str) -> Result<(), String> {
+    writer
+        .write_all(format!("{text}\n").as_bytes())
+        .await
+        .map_err(|e| e.to_string())
 }
 
 async fn write_line(
     writer: &mut (impl AsyncWriteExt + Unpin),
     value: &Value,
 ) -> Result<(), String> {
-    let mut line = value.to_string();
-    line.push('\n');
-    writer
-        .write_all(line.as_bytes())
-        .await
-        .map_err(|e| e.to_string())
+    write_text(writer, &value.to_string()).await
 }
 
 async fn handle(
@@ -493,13 +525,10 @@ async fn handle(
         Request::Hello { .. } => {
             write_line(&mut write, &json!({ "error": "already said hello" })).await
         }
-        Request::Run { provider, run } => {
-            let job_id = match start(shared, provider, run) {
-                Ok(id) => id,
-                Err(error) => return write_line(&mut write, &json!({ "error": error })).await,
-            };
-            follow(shared, &job_id, 0, &mut write).await
-        }
+        Request::Run { provider, run } => match start(shared, provider, run) {
+            Ok(job_id) => follow(shared, &job_id, 0, &mut write).await,
+            Err(error) => write_line(&mut write, &json!({ "error": error })).await,
+        },
         Request::Watch { job_id, from } => {
             validate::job_id(&job_id)?;
             if !shared.load(&job_id) {
@@ -521,16 +550,8 @@ async fn handle(
         Request::Quit => {
             let running = shared.cancels.running();
             if running > 0 {
-                let what = if running == 1 {
-                    "order is"
-                } else {
-                    "orders are"
-                };
-                return write_line(
-                    &mut write,
-                    &json!({ "error": format!("{running} {what} still running") }),
-                )
-                .await;
+                let error = still_running(running);
+                return write_line(&mut write, &json!({ "error": error })).await;
             }
             write_line(&mut write, &json!({ "ok": true })).await?;
             quit.send_replace(true);
@@ -539,45 +560,65 @@ async fn handle(
     }
 }
 
+fn still_running(count: usize) -> String {
+    let what = if count == 1 { "order is" } else { "orders are" };
+    format!("{count} {what} still running")
+}
+
+/// An order as the window sent it, for the provider it names.
+enum Order {
+    Claude(ClaudeRun),
+    Codex(CodexRun),
+}
+
+impl Order {
+    fn parse(provider: Provider, run: Value) -> Result<Self, String> {
+        let bad = |e: serde_json::Error| format!("bad order: {e}");
+        Ok(match provider {
+            Provider::Claude => Order::Claude(serde_json::from_value(run).map_err(bad)?),
+            Provider::Codex => Order::Codex(serde_json::from_value(run).map_err(bad)?),
+        })
+    }
+
+    fn job_id(&self) -> &str {
+        match self {
+            Order::Claude(r) => r.job_id(),
+            Order::Codex(r) => r.job_id(),
+        }
+    }
+
+    async fn execute(
+        &self,
+        sink: &dyn Sink,
+        cancel: &mut oneshot::Receiver<()>,
+    ) -> Result<Finish, String> {
+        match self {
+            Order::Claude(r) => claude::execute(r, sink, cancel).await,
+            Order::Codex(r) => codex::execute(r, sink, cancel).await,
+        }
+    }
+}
+
 /// Starts a job in the background; it carries on whether or not anyone is watching.
 fn start(shared: &Arc<Shared>, provider: Provider, run: Value) -> Result<String, String> {
-    enum Order {
-        Claude(claude::ClaudeRun),
-        Codex(codex::CodexRun),
-    }
-    let order = match provider {
-        Provider::Claude => {
-            Order::Claude(serde_json::from_value(run).map_err(|e| format!("bad order: {e}"))?)
-        }
-        Provider::Codex => {
-            Order::Codex(serde_json::from_value(run).map_err(|e| format!("bad order: {e}"))?)
-        }
-    };
-    let job_id = match &order {
-        Order::Claude(r) => r.job_id().to_owned(),
-        Order::Codex(r) => r.job_id().to_owned(),
-    };
+    let order = Order::parse(provider, run)?;
+    let job_id = order.job_id().to_owned();
     validate::job_id(&job_id)?;
     let mut cancel = shared.cancels.register(&job_id)?;
     if let Err(e) = shared.begin(&job_id) {
         shared.cancels.finish(&job_id);
         return Err(e);
     }
-    let shared = shared.clone();
-    let id = job_id.clone();
+    let sink = RecordSink {
+        shared: shared.clone(),
+        job_id: job_id.clone(),
+    };
     tokio::spawn(async move {
-        let sink = RecordSink {
-            shared: shared.clone(),
-            job_id: id.clone(),
-        };
-        let outcome = match &order {
-            Order::Claude(r) => claude::execute(r, &sink, &mut cancel).await,
-            Order::Codex(r) => codex::execute(r, &sink, &mut cancel).await,
-        };
-        shared.cancels.finish(&id);
+        let outcome = order.execute(&sink, &mut cancel).await;
+        sink.shared.cancels.finish(&sink.job_id);
         // Recording into memory can't fail; the window reads the outcome from the events.
         let _ = finish(&sink, outcome);
-        shared.end(&id);
+        sink.shared.end(&sink.job_id);
     });
     Ok(job_id)
 }
@@ -593,18 +634,15 @@ async fn follow(
     let mut next = from;
     loop {
         changes.borrow_and_update();
-        let Some((lines, ended, lost)) = shared.read(job_id, next) else {
+        let Some(progress) = shared.read(job_id, next) else {
             return write_line(write, &json!({ "unknown": true })).await;
         };
-        next += lines.len();
-        for line in lines {
-            write
-                .write_all(format!("{line}\n").as_bytes())
-                .await
-                .map_err(|e| e.to_string())?;
+        next += progress.lines.len();
+        for line in &progress.lines {
+            write_text(write, line).await?;
         }
-        if ended {
-            return write_line(write, &json!({ "end": true, "lost": lost })).await;
+        if progress.ended {
+            return write_line(write, &json!({ "end": true, "lost": progress.lost })).await;
         }
         changes.changed().await.map_err(|e| e.to_string())?;
     }

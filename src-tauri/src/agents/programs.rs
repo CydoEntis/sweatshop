@@ -27,10 +27,15 @@ fn file_names(name: &str) -> Vec<String> {
     }
 }
 
-pub fn find(name: &str) -> Option<PathBuf> {
-    let home = std::env::var_os("HOME")
+/// The user's home folder: `HOME`, or `USERPROFILE` on Windows.
+pub fn home() -> Option<PathBuf> {
+    std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from);
+        .map(PathBuf::from)
+}
+
+pub fn find(name: &str) -> Option<PathBuf> {
+    let home = home();
     let path_dirs = std::env::var_os("PATH")
         .map(|p| std::env::split_paths(&p).collect::<Vec<_>>())
         .unwrap_or_default();

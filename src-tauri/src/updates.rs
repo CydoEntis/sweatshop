@@ -3,7 +3,7 @@
 //! key in `tauri.conf.json` before it installs.
 
 use serde::Serialize;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 use tauri::{AppHandle, Emitter, Manager, State, Url};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
@@ -16,6 +16,14 @@ const NIGHTLY: &str =
 /// The update the last check found, waiting for the boss to install it.
 #[derive(Default)]
 pub struct Pending(Mutex<Option<Update>>);
+
+impl Pending {
+    fn slot(&self) -> Result<MutexGuard<'_, Option<Update>>, String> {
+        self.0
+            .lock()
+            .map_err(|_| "update state is broken".to_owned())
+    }
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -66,7 +74,7 @@ pub async fn update_check(
         notes: u.body.clone(),
         date: u.date.map(|d| d.to_string()),
     });
-    *pending.0.lock().map_err(|_| "update state is broken")? = update;
+    *pending.slot()? = update;
     Ok(offer)
 }
 
@@ -75,9 +83,7 @@ pub async fn update_check(
 #[tauri::command]
 pub async fn update_install(app: AppHandle, pending: State<'_, Pending>) -> Result<(), String> {
     let update = pending
-        .0
-        .lock()
-        .map_err(|_| "update state is broken")?
+        .slot()?
         .take()
         .ok_or("no update to install; check again")?;
     // The update replaces the program the service runs from, so the service has to stop first.

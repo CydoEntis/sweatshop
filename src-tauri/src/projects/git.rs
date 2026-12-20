@@ -1,16 +1,17 @@
 //! Getting a project's git branch ready before the foreman starts, and the checkpoints that
 //! let `/scrap` put the files back the way they were before an order.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tauri::Manager;
 
 use crate::agents::programs;
-use crate::projects::place::{Place, safe_relative};
-use crate::remote::{self, Machine, quote};
+use crate::projects::place::{Place, data_folder, make_folder, safe_relative};
+use crate::remote::{self, Machine, Ran, quote, quote_all};
+use crate::validate;
 
 const MAX_BRANCH: usize = 200;
 /// Where Sweatshop keeps its own index, so the user's staging area is never touched.
@@ -22,39 +23,44 @@ const REMOTE_GIT_LIMIT: Duration = Duration::from_secs(300);
 const MAX_CHANGED: usize = 300;
 /// The most of one file's diff sent to the chat; past this it's cut, since nobody reads more inline.
 const MAX_DIFF_BYTES: usize = 256 * 1024;
+const TREE_LEN: std::ops::RangeInclusive<usize> = 4..=64;
+const NOT_A_REPO: &str = "this folder isn't a git repository any more";
+/// Never stop to ask for a password or an editor: there is no terminal to answer.
+const NO_PROMPTS: [(&str, &str); 2] = [("GIT_TERMINAL_PROMPT", "0"), ("GIT_EDITOR", "true")];
+
+/// git on this computer.
+pub fn git_program() -> Result<PathBuf, String> {
+    programs::find("git").ok_or_else(|| "git isn't installed or isn't on PATH".to_owned())
+}
 
 /// Runs git in the place's folder, on whichever machine it lives.
 async fn git(place: &Place, args: &[&str], index: Option<&str>) -> Result<String, String> {
+    let failed = |e: String| format!("git {} failed: {e}", args.first().unwrap_or(&""));
     match place {
-        Place::Here(folder) => git_here(folder, args, index.map(Path::new)).await,
-        Place::There(machine, dir) => {
-            let words = args.iter().map(|a| quote(a)).collect::<Vec<_>>().join(" ");
-            let index = index
-                .map(|i| format!("GIT_INDEX_FILE={} ", quote(i)))
-                .unwrap_or_default();
-            let script = format!(
-                "cd {} || exit 97; GIT_TERMINAL_PROMPT=0 GIT_EDITOR=true {index}git {words}",
-                quote(dir)
-            );
-            remote::run_ok(machine, &script, None, REMOTE_GIT_LIMIT)
-                .await
-                .map(|ran| ran.text())
-                .map_err(|e| format!("git {} failed: {e}", args.first().unwrap_or(&"")))
-        }
+        Place::Here(folder) => git_here(folder, args, index.map(Path::new))
+            .await?
+            .into_stdout()
+            .map_err(failed),
+        Place::There(machine, dir) => remote::run_ok(
+            machine,
+            &git_script(dir, args, index),
+            None,
+            REMOTE_GIT_LIMIT,
+        )
+        .await
+        .map(|ran| ran.text())
+        .map_err(failed),
     }
 }
 
-async fn git_here(folder: &Path, args: &[&str], index: Option<&Path>) -> Result<String, String> {
-    let program = programs::find("git").ok_or("git isn't installed or isn't on PATH")?;
-    let mut cmd = programs::command(&program);
+async fn git_here(folder: &Path, args: &[&str], index: Option<&Path>) -> Result<Ran, String> {
+    let mut cmd = programs::command(&git_program()?);
     cmd.current_dir(folder)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        // Never stop to ask for a password or an editor: there is no terminal to answer.
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GIT_EDITOR", "true");
+        .envs(NO_PROMPTS);
     if let Some(index) = index {
         cmd.env("GIT_INDEX_FILE", index);
     }
@@ -62,16 +68,35 @@ async fn git_here(folder: &Path, args: &[&str], index: Option<&Path>) -> Result<
         .output()
         .await
         .map_err(|e| format!("couldn't run git: {e}"))?;
-    if out.status.success() {
-        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-    } else {
-        let err = String::from_utf8_lossy(&out.stderr);
-        Err(format!(
-            "git {} failed: {}",
-            args.first().unwrap_or(&""),
-            programs::tail(err.trim(), 400)
-        ))
-    }
+    Ok(Ran::from(out))
+}
+
+/// The same git command as a script for the far side.
+fn git_script(dir: &str, args: &[&str], index: Option<&str>) -> String {
+    let env = NO_PROMPTS
+        .iter()
+        .map(|(key, value)| format!("{key}={value} "))
+        .collect::<String>();
+    let index = index
+        .map(|i| format!("GIT_INDEX_FILE={} ", quote(i)))
+        .unwrap_or_default();
+    remote::in_dir(dir, &format!("{env}{index}git {}", quote_all(args)))
+}
+
+/// The repository's top folder for a folder the window named.
+async fn repo_top(folder: &str, machine: Option<Machine>) -> Result<Place, String> {
+    top_level(&Place::open(folder, machine)?)
+        .await
+        .ok_or_else(|| NOT_A_REPO.to_owned())
+}
+
+/// The repository's top folder: git reports paths from there, and a foreman in a subfolder
+/// can still change files above it.
+async fn top_level(folder: &Place) -> Option<Place> {
+    let top = git(folder, &["rev-parse", "--show-toplevel"], None)
+        .await
+        .ok()?;
+    Some(folder.with_path(top.trim()))
 }
 
 #[derive(Debug, Serialize)]
@@ -96,34 +121,35 @@ pub async fn git_info(folder: String, machine: Option<Machine>) -> Result<GitInf
             branches: Vec::new(),
         });
     }
-    let branch = git(&folder, &["rev-parse", "--abbrev-ref", "HEAD"], None)
+    Ok(GitInfo {
+        is_repo: true,
+        branch: current_branch(&folder).await,
+        branches: branches(&folder).await,
+    })
+}
+
+async fn current_branch(folder: &Place) -> Option<String> {
+    let branch = git(folder, &["rev-parse", "--abbrev-ref", "HEAD"], None)
         .await
-        .ok()
-        .map(|b| b.trim().to_owned())
-        .filter(|b| !b.is_empty() && b != "HEAD");
-    let listed = git(
-        &folder,
-        &[
-            "branch",
-            "--format=%(refname:short)",
-            "--sort=-committerdate",
-        ],
-        None,
-    )
-    .await
-    .unwrap_or_default();
-    let branches = listed
+        .ok()?;
+    let branch = branch.trim();
+    (!branch.is_empty() && branch != "HEAD").then(|| branch.to_owned())
+}
+
+async fn branches(folder: &Place) -> Vec<String> {
+    let args = [
+        "branch",
+        "--format=%(refname:short)",
+        "--sort=-committerdate",
+    ];
+    let listed = git(folder, &args, None).await.unwrap_or_default();
+    listed
         .lines()
         .map(str::trim)
         .filter(|b| !b.is_empty())
         .take(MAX_BRANCHES_LISTED)
         .map(str::to_owned)
-        .collect();
-    Ok(GitInfo {
-        is_repo: true,
-        branch,
-        branches,
-    })
+        .collect()
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
@@ -131,6 +157,29 @@ pub async fn git_info(folder: String, machine: Option<Machine>) -> Result<GitInf
 pub enum BranchMode {
     New,
     Existing,
+}
+
+impl BranchMode {
+    fn worktree_args<'a>(self, branch: &'a str, target: &'a str) -> Vec<&'a str> {
+        match self {
+            BranchMode::New => vec!["worktree", "add", "-b", branch, target],
+            BranchMode::Existing => vec!["worktree", "add", target, branch],
+        }
+    }
+
+    fn switch_args(self, branch: &str) -> Vec<&str> {
+        match self {
+            BranchMode::New => vec!["switch", "-c", branch],
+            BranchMode::Existing => vec!["switch", branch],
+        }
+    }
+
+    fn describe(self, branch: &str) -> String {
+        match self {
+            BranchMode::New => format!("new branch {branch}"),
+            BranchMode::Existing => format!("branch {branch}"),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -156,17 +205,13 @@ pub struct Prepared {
 
 /// Branch names go on git's command line, so anything that could read as a flag is refused.
 fn check_branch(name: &str) -> Result<(), String> {
-    let ok = !name.is_empty()
-        && name.len() <= MAX_BRANCH
-        && !name.starts_with('-')
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/'));
-    if ok {
-        Ok(())
-    } else {
-        Err(format!("{name:?} isn't a branch name Sweatshop can use"))
-    }
+    let ok = !name.starts_with('-')
+        && validate::plain(name, MAX_BRANCH, |c| {
+            c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/')
+        });
+    validate::check(ok, || {
+        format!("{name:?} isn't a branch name Sweatshop can use")
+    })
 }
 
 /// `~/dev/app` on branch `sweat/fix` works in `~/dev/app.worktrees/sweat-fix`.
@@ -177,24 +222,11 @@ pub fn worktree_path(folder: &Place, branch: &str) -> Place {
         .at(&branch.replace('/', "-"))
 }
 
-/// Whether anything is at the place already.
-async fn exists(place: &Place) -> Result<bool, String> {
-    match place {
-        Place::Here(path) => Ok(path.exists()),
-        Place::There(machine, path) => {
-            let ran = remote::run(
-                machine,
-                &format!("[ -e {} ]", quote(path)),
-                None,
-                remote::QUICK,
-            )
-            .await?;
-            match ran.code {
-                Some(0) => Ok(true),
-                Some(1) => Ok(false),
-                _ => Err(remote::explain(&ran.err, &machine.host)),
-            }
-        }
+/// Runs a git step whose failure is worth a note rather than a failed start.
+async fn try_step(place: &Place, args: &[&str], done: &str, verb: &str) -> String {
+    match git(place, args, None).await {
+        Ok(_) => done.to_owned(),
+        Err(e) => format!("couldn't {verb} ({e})"),
     }
 }
 
@@ -206,55 +238,37 @@ pub async fn git_prepare(prepare: Prepare) -> Result<Prepared, String> {
     check_branch(branch)?;
     git(&folder, &["check-ref-format", "--branch", branch], None).await?;
 
-    let mut notes = Vec::new();
-    if prepare.mode == BranchMode::Existing && prepare.pull {
-        match git(&folder, &["fetch", "--prune"], None).await {
-            Ok(_) => notes.push("fetched".to_owned()),
-            Err(e) => notes.push(format!("couldn't fetch ({e})")),
-        }
+    let pull = prepare.mode == BranchMode::Existing && prepare.pull;
+    let mut notes = vec![prepare.mode.describe(branch)];
+    if pull {
+        notes.push(try_step(&folder, &["fetch", "--prune"], "fetched", "fetch").await);
     }
     let workdir = if prepare.worktree {
-        let path = worktree_path(&folder, branch);
-        let target = path.shown();
-        if exists(&path).await? {
-            return Err(format!("{target} already exists"));
-        }
-        match prepare.mode {
-            BranchMode::New => {
-                git(&folder, &["worktree", "add", "-b", branch, &target], None).await?
-            }
-            BranchMode::Existing => {
-                git(&folder, &["worktree", "add", &target, branch], None).await?
-            }
-        };
-        notes.push(format!("worktree at {target}"));
+        let path = add_worktree(&folder, prepare.mode, branch).await?;
+        notes.push(format!("worktree at {}", path.shown()));
         path
     } else {
-        match prepare.mode {
-            BranchMode::New => git(&folder, &["switch", "-c", branch], None).await?,
-            BranchMode::Existing => git(&folder, &["switch", branch], None).await?,
-        };
-        folder.clone()
+        git(&folder, &prepare.mode.switch_args(branch), None).await?;
+        folder
     };
-    if prepare.mode == BranchMode::Existing && prepare.pull {
-        // A branch with no upstream can't pull; that's worth a note, not a failed start.
-        match git(&workdir, &["pull", "--ff-only"], None).await {
-            Ok(_) => notes.push("pulled latest".to_owned()),
-            Err(e) => notes.push(format!("couldn't pull ({e})")),
-        }
+    if pull {
+        // A branch with no upstream can't pull.
+        notes.push(try_step(&workdir, &["pull", "--ff-only"], "pulled latest", "pull").await);
     }
-    let what = match prepare.mode {
-        BranchMode::New => format!("new branch {branch}"),
-        BranchMode::Existing => format!("branch {branch}"),
-    };
-    let note = std::iter::once(what)
-        .chain(notes)
-        .collect::<Vec<_>>()
-        .join(" · ");
     Ok(Prepared {
         folder: workdir.shown(),
-        note,
+        note: notes.join(" · "),
     })
+}
+
+async fn add_worktree(folder: &Place, mode: BranchMode, branch: &str) -> Result<Place, String> {
+    let path = worktree_path(folder, branch);
+    let target = path.shown();
+    if path.exists().await? {
+        return Err(format!("{target} already exists"));
+    }
+    git(folder, &mode.worktree_args(branch, &target), None).await?;
+    Ok(path)
 }
 
 /// A folder for "No project" chats, inside Sweatshop's own data folder.
@@ -266,12 +280,8 @@ pub async fn scratch_dir(
     if let Some(machine) = machine {
         return remote::scratch(&machine).await;
     }
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("no data folder for Sweatshop: {e}"))?
-        .join("scratch");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("couldn't make {}: {e}", dir.display()))?;
+    let dir = data_folder(&app)?.join("scratch");
+    make_folder(&dir)?;
     Ok(dir.to_string_lossy().into_owned())
 }
 
@@ -284,25 +294,14 @@ async fn index_path(folder: &Place) -> Result<String, String> {
 /// without touching the user's staging area.
 async fn snapshot(folder: &Place) -> Result<String, String> {
     let index = index_path(folder).await?;
+    let index = Some(index.as_str());
     // Starting from HEAD makes `add` quick; a repository without commits starts empty.
-    if git(folder, &["read-tree", "HEAD"], Some(index.as_str()))
-        .await
-        .is_err()
-    {
-        git(folder, &["read-tree", "--empty"], Some(index.as_str())).await?;
+    if git(folder, &["read-tree", "HEAD"], index).await.is_err() {
+        git(folder, &["read-tree", "--empty"], index).await?;
     }
-    git(folder, &["add", "-A"], Some(index.as_str())).await?;
-    let tree = git(folder, &["write-tree"], Some(index.as_str())).await?;
+    git(folder, &["add", "-A"], index).await?;
+    let tree = git(folder, &["write-tree"], index).await?;
     Ok(tree.trim().to_owned())
-}
-
-/// The repository's top folder: git reports paths from there, and a foreman in a subfolder
-/// can still change files above it.
-async fn top_level(folder: &Place) -> Option<Place> {
-    let top = git(folder, &["rev-parse", "--show-toplevel"], None)
-        .await
-        .ok()?;
-    Some(folder.with_path(top.trim()))
 }
 
 /// A checkpoint before an order: None when the folder isn't a git repository.
@@ -319,11 +318,8 @@ pub async fn git_checkpoint(
 }
 
 fn check_tree(tree: &str) -> Result<(), String> {
-    if (4..=64).contains(&tree.len()) && tree.chars().all(|c| c.is_ascii_hexdigit()) {
-        Ok(())
-    } else {
-        Err("that isn't a checkpoint".into())
-    }
+    let ok = TREE_LEN.contains(&tree.len()) && tree.chars().all(|c| c.is_ascii_hexdigit());
+    validate::check(ok, || "that isn't a checkpoint".into())
 }
 
 /// A path git reported, kept only if it stays inside the folder.
@@ -331,19 +327,24 @@ fn inside(folder: &Path, relative: &str) -> Option<PathBuf> {
     safe_relative(relative).then(|| folder.join(relative))
 }
 
+/// `git diff --name-status -z` between two trees.
+async fn diff_names(top: &Place, from: &str, to: &str) -> Result<String, String> {
+    let args = ["diff", "--name-status", "--no-renames", "-z", from, to];
+    git(top, &args, None).await
+}
+
+/// The (status, path) pairs of `git diff --name-status -z`.
+fn name_status(text: &str) -> impl Iterator<Item = (&str, &str)> {
+    let mut fields = text.split('\0').filter(|f| !f.is_empty());
+    std::iter::from_fn(move || Some((fields.next()?, fields.next()?)))
+}
+
 /// What changed between two trees: files to put back, and files that are new and go.
-fn changes(name_status: &str) -> (Vec<String>, Vec<String>) {
-    let mut restore = Vec::new();
-    let mut remove = Vec::new();
-    let mut fields = name_status.split('\0').filter(|f| !f.is_empty());
-    while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
-        if status.starts_with('A') {
-            remove.push(path.to_owned());
-        } else {
-            restore.push(path.to_owned());
-        }
-    }
-    (restore, remove)
+fn changes(listed: &str) -> (Vec<String>, Vec<String>) {
+    let (remove, restore): (Vec<_>, Vec<_>) =
+        name_status(listed).partition(|(status, _)| status.starts_with('A'));
+    let paths = |pairs: Vec<(&str, &str)>| pairs.into_iter().map(|(_, p)| p.to_owned()).collect();
+    (paths(restore), paths(remove))
 }
 
 #[derive(Debug, Serialize)]
@@ -363,30 +364,11 @@ pub async fn git_scrap(
     machine: Option<Machine>,
 ) -> Result<Scrapped, String> {
     check_tree(&tree)?;
-    let folder = top_level(&Place::open(&folder, machine)?)
-        .await
-        .ok_or("this folder isn't a git repository any more")?;
+    let folder = repo_top(&folder, machine).await?;
     let backup = snapshot(&folder).await?;
-    let listed = git(
-        &folder,
-        &[
-            "diff",
-            "--name-status",
-            "--no-renames",
-            "-z",
-            &tree,
-            &backup,
-        ],
-        None,
-    )
-    .await?;
-    let (restore, remove) = changes(&listed);
+    let (restore, remove) = changes(&diff_names(&folder, &tree, &backup).await?);
     if !restore.is_empty() {
-        let index = index_path(&folder).await?;
-        git(&folder, &["read-tree", &tree], Some(index.as_str())).await?;
-        let mut args = vec!["checkout-index", "-f", "--"];
-        args.extend(restore.iter().map(String::as_str));
-        git(&folder, &args, Some(index.as_str())).await?;
+        restore_files(&folder, &tree, &restore).await?;
     }
     let removed = remove_new(&folder, &remove).await?;
     Ok(Scrapped {
@@ -396,37 +378,56 @@ pub async fn git_scrap(
     })
 }
 
+/// Writes the files as `tree` has them, through Sweatshop's own index.
+async fn restore_files(folder: &Place, tree: &str, paths: &[String]) -> Result<(), String> {
+    let index = index_path(folder).await?;
+    let index = Some(index.as_str());
+    git(folder, &["read-tree", tree], index).await?;
+    let mut args = vec!["checkout-index", "-f", "--"];
+    args.extend(paths.iter().map(String::as_str));
+    git(folder, &args, index).await?;
+    Ok(())
+}
+
 /// Deletes the files an order made, and returns how many went.
 async fn remove_new(folder: &Place, paths: &[String]) -> Result<usize, String> {
-    let paths: Vec<&String> = paths.iter().filter(|p| safe_relative(p)).collect();
+    let paths: Vec<&str> = paths
+        .iter()
+        .map(String::as_str)
+        .filter(|p| safe_relative(p))
+        .collect();
     match folder {
-        Place::Here(top) => {
-            let mut removed = 0;
-            for path in paths.iter().filter_map(|p| inside(top, p)) {
-                match std::fs::remove_file(&path) {
-                    Ok(()) => removed += 1,
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                    Err(e) => return Err(format!("couldn't delete {}: {e}", path.display())),
-                }
-            }
-            Ok(removed)
-        }
-        Place::There(machine, top) => {
-            if paths.is_empty() {
-                return Ok(0);
-            }
-            let words = paths.iter().map(|p| quote(p)).collect::<Vec<_>>().join(" ");
-            let script = format!(
-                "cd {} || exit 97; n=0; for f in {words}; do if [ -e \"$f\" ] || [ -L \"$f\" ]; then rm -f -- \"$f\" && n=$((n+1)); fi; done; echo $n",
-                quote(top)
-            );
-            let ran = remote::run_ok(machine, &script, None, REMOTE_GIT_LIMIT).await?;
-            ran.text()
-                .trim()
-                .parse()
-                .map_err(|_| "couldn't tell how many files were deleted".to_owned())
+        Place::Here(top) => remove_here(top, &paths),
+        Place::There(_, _) if paths.is_empty() => Ok(0),
+        Place::There(machine, top) => remove_there(machine, top, &paths).await,
+    }
+}
+
+fn remove_here(top: &Path, paths: &[&str]) -> Result<usize, String> {
+    let mut removed = 0;
+    for path in paths.iter().filter_map(|p| inside(top, p)) {
+        match std::fs::remove_file(&path) {
+            Ok(()) => removed += 1,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("couldn't delete {}: {e}", path.display())),
         }
     }
+    Ok(removed)
+}
+
+async fn remove_there(machine: &Machine, top: &str, paths: &[&str]) -> Result<usize, String> {
+    let script = remote::in_dir(
+        top,
+        &format!(
+            "n=0; for f in {}; do if [ -e \"$f\" ] || [ -L \"$f\" ]; then rm -f -- \"$f\" && n=$((n+1)); fi; done; echo $n",
+            quote_all(paths)
+        ),
+    );
+    let ran = remote::run_ok(machine, &script, None, REMOTE_GIT_LIMIT).await?;
+    ran.text()
+        .trim()
+        .parse()
+        .map_err(|_| "couldn't tell how many files were deleted".to_owned())
 }
 
 #[derive(Debug, Serialize)]
@@ -455,9 +456,11 @@ pub struct ChangedFile {
     removed: Option<u32>,
 }
 
+type LineCounts = (Option<u32>, Option<u32>);
+
 /// Lines added and removed per path, from `git diff --numstat -z` (renames are off, so each
 /// entry is "added<TAB>removed<TAB>path"). A binary file shows "-" for both.
-fn line_counts(numstat: &str) -> std::collections::HashMap<&str, (Option<u32>, Option<u32>)> {
+fn line_counts(numstat: &str) -> HashMap<&str, LineCounts> {
     numstat
         .split('\0')
         .filter_map(|entry| {
@@ -469,21 +472,20 @@ fn line_counts(numstat: &str) -> std::collections::HashMap<&str, (Option<u32>, O
 }
 
 /// The files from `git diff --name-status -z`, with their line counts.
-fn changed_files(name_status: &str, numstat: &str) -> Vec<ChangedFile> {
+fn changed_files(listed: &str, numstat: &str) -> Vec<ChangedFile> {
     let counts = line_counts(numstat);
-    let mut fields = name_status.split('\0').filter(|f| !f.is_empty());
-    let mut files = Vec::new();
-    while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
-        let (added, removed) = counts.get(path).copied().unwrap_or((None, None));
-        files.push(ChangedFile {
-            path: path.to_owned(),
-            gone: status.starts_with('D'),
-            new: status.starts_with('A'),
-            added,
-            removed,
-        });
-    }
-    files
+    name_status(listed)
+        .map(|(status, path)| {
+            let (added, removed) = counts.get(path).copied().unwrap_or((None, None));
+            ChangedFile {
+                path: path.to_owned(),
+                gone: status.starts_with('D'),
+                new: status.starts_with('A'),
+                added,
+                removed,
+            }
+        })
+        .collect()
 }
 
 /// The files an order changed: everything that differs from the checkpoint taken before it.
@@ -494,16 +496,9 @@ pub async fn git_changed(
     machine: Option<Machine>,
 ) -> Result<Changed, String> {
     check_tree(&tree)?;
-    let top = top_level(&Place::open(&folder, machine)?)
-        .await
-        .ok_or("this folder isn't a git repository any more")?;
+    let top = repo_top(&folder, machine).await?;
     let now = snapshot(&top).await?;
-    let listed = git(
-        &top,
-        &["diff", "--name-status", "--no-renames", "-z", &tree, &now],
-        None,
-    )
-    .await?;
+    let listed = diff_names(&top, &tree, &now).await?;
     let numstat = git(
         &top,
         &["diff", "--numstat", "--no-renames", "-z", &tree, &now],
@@ -551,6 +546,16 @@ fn cut_lines(text: String, max: usize) -> (String, bool) {
     (text[..end].to_owned(), true)
 }
 
+/// git's error for a tree that has been garbage-collected, said so the boss understands.
+fn gone_checkpoint(e: String) -> String {
+    let gone = ["bad object", "unknown revision", "bad revision"];
+    if gone.iter().any(|g| e.contains(g)) {
+        "This change is no longer in the repository: git has cleaned it up.".to_owned()
+    } else {
+        e
+    }
+}
+
 /// One file's changes between two checkpoints, for the chat to show line by line.
 #[tauri::command]
 pub async fn git_file_diff(
@@ -565,35 +570,21 @@ pub async fn git_file_diff(
     if !safe_relative(&path) {
         return Err("that path isn't inside the project".into());
     }
-    let top = top_level(&Place::open(&folder, machine)?)
-        .await
-        .ok_or("this folder isn't a git repository any more")?;
+    let top = repo_top(&folder, machine).await?;
     // No external diff tools or text converters: the repository's settings must not run programs.
-    let diff = git(
-        &top,
-        &[
-            "diff",
-            "--no-color",
-            "--no-ext-diff",
-            "--no-textconv",
-            "--no-renames",
-            "-U3",
-            &from,
-            &to,
-            "--",
-            &path,
-        ],
-        None,
-    )
-    .await
-    .map_err(|e| {
-        if e.contains("bad object") || e.contains("unknown revision") || e.contains("bad revision")
-        {
-            "This change is no longer in the repository: git has cleaned it up.".to_owned()
-        } else {
-            e
-        }
-    })?;
+    let args = [
+        "diff",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-renames",
+        "-U3",
+        &from,
+        &to,
+        "--",
+        &path,
+    ];
+    let diff = git(&top, &args, None).await.map_err(gone_checkpoint)?;
     let (text, binary) = hunks_only(&diff);
     let (text, cut) = cut_lines(text, MAX_DIFF_BYTES);
     Ok(FileDiff { text, binary, cut })
@@ -690,6 +681,14 @@ mod tests {
         assert!(inside(root, "../etc/passwd").is_none());
         assert!(inside(root, "/etc/passwd").is_none());
         assert_eq!(inside(root, "src/a.ts"), Some(PathBuf::from("/p/src/a.ts")));
+    }
+
+    #[test]
+    fn far_git_is_quoted_and_never_prompts() {
+        assert_eq!(
+            git_script("/srv/it's", &["log", "a b"], Some("/x/i")),
+            r"cd '/srv/it'\''s' || exit 97; GIT_TERMINAL_PROMPT=0 GIT_EDITOR=true GIT_INDEX_FILE='/x/i' git 'log' 'a b'"
+        );
     }
 
     #[test]

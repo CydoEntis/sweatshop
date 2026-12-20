@@ -7,7 +7,7 @@ use serde::Serialize;
 use tauri::Manager;
 use tauri::ipc::{InvokeBody, Request};
 
-use crate::projects::place::{Place, safe_relative};
+use crate::projects::place::{Place, make_folder, safe_relative};
 use crate::remote::{self, Machine};
 
 const MAX_FILES: usize = 20;
@@ -74,20 +74,24 @@ pub async fn send_files(
     let place = Place::open(&folder, machine)?;
     let mut sent = Vec::new();
     for (local, name) in checked {
-        let path = match &place {
-            Place::Here(dir) => {
-                let dest = free_name(dir, &name);
-                tokio::fs::copy(&local, &dest)
-                    .await
-                    .map_err(|e| format!("couldn't copy {name}: {e}"))?;
-                dest.to_string_lossy().into_owned()
-            }
-            Place::There(machine, dir) => remote::upload(machine, &local, dir, &name).await?,
-        };
-        let name = path.rsplit(['/', '\\']).next().unwrap_or(&name).to_owned();
-        sent.push(Sent { name, path });
+        sent.push(send_one(&place, &local, &name).await?);
     }
     Ok(sent)
+}
+
+async fn send_one(place: &Place, local: &Path, name: &str) -> Result<Sent, String> {
+    let path = match place {
+        Place::Here(dir) => {
+            let dest = free_name(dir, name);
+            tokio::fs::copy(local, &dest)
+                .await
+                .map_err(|e| format!("couldn't copy {name}: {e}"))?;
+            dest.to_string_lossy().into_owned()
+        }
+        Place::There(machine, dir) => remote::upload(machine, local, dir, name).await?,
+    };
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(name).to_owned();
+    Ok(Sent { name, path })
 }
 
 /// The picture type from its first bytes; anything else is refused.
@@ -120,7 +124,7 @@ pub fn save_paste(app: tauri::AppHandle, request: Request<'_>) -> Result<String,
         .app_cache_dir()
         .map_err(|e| format!("no cache folder for Sweatshop: {e}"))?
         .join("pastes");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("couldn't make {}: {e}", dir.display()))?;
+    make_folder(&dir)?;
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis())
