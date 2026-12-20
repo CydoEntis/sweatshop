@@ -162,6 +162,7 @@ export function ProjectPane(props: Props) {
           onNoProject={() => act.noProject(id)}
           onAgent={(provider: Provider, model: string) => act.switchAgent(id, provider, model)}
           onBranch={(plan: BranchPlan) => act.patch(id, { branch: plan })}
+          onSandbox={(mode) => act.patch(id, { sandbox: mode })}
           crew={
             project.bot
               ? undefined

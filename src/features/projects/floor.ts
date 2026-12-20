@@ -1,7 +1,7 @@
 import { pendingAsk } from "../chat/ask";
 import { currentShift } from "../crew/crew";
 import { foremanName, helperName } from "../crew/names";
-import type { Foreman, Helper, Message, Order, Project, Provider, Reply, SessionEntry, WorkEvent } from "../../shared/types";
+import type { Foreman, Helper, Message, Order, Project, Provider, Reply, SandboxMode, SessionEntry, WorkEvent } from "../../shared/types";
 
 const MAX_MESSAGES_KEPT = 400;
 /** A helper's session keeps only its latest entries. */
@@ -35,8 +35,8 @@ const newForeman = (handover?: string, taken: Iterable<string> = []): Foreman =>
   shouts: 0,
 });
 
-/** A project fresh off the "+" button: nothing picked yet but its foreman's agent. */
-export function freshProject(provider: Provider = "claude"): Project {
+/** A project fresh off the "+" button: nothing picked yet but its foreman's agent and sandbox. */
+export function freshProject(provider: Provider = "claude", sandbox: SandboxMode = "off"): Project {
   return {
     id: newId("p"),
     name: "new-project",
@@ -49,6 +49,7 @@ export function freshProject(provider: Provider = "claude"): Project {
     branches: [],
     isRepo: false,
     fresh: true,
+    sandbox,
     foreman: newForeman(),
     fired: [],
     tokens: 0,

@@ -1,5 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import type { AgentSkill, ChangedFile, Effort, Machine, PermissionMode, Provider, WorkEvent } from "./types";
+import type { AgentSkill, ChangedFile, Effort, Machine, PermissionMode, Provider, SandboxMode, WorkEvent } from "./types";
 
 /** How the backend reaches another computer: ssh to this host. Undefined means this computer. */
 export type Remote = { host: string; port?: number };
@@ -20,8 +20,8 @@ export type Run = {
   skills?: { name: string; path: string }[];
   /** A side question (/btw): a throwaway copy of the session with no tools. */
   side?: boolean;
-  /** Claude Code's sandbox around its commands; only on this computer. */
-  sandbox?: boolean;
+  /** How the agent is fenced in. */
+  sandbox?: SandboxMode;
 };
 
 /** What Claude Code's built-in commands do, for the menu; skills bring no description. */
@@ -191,7 +191,7 @@ export type FactoryConfig = {
 };
 export type RepoView = { settings: RepoSettings; name: string; config: FactoryConfig | null; web: string | null; problem: string | null; jobs: JobView[] };
 export type FloorView = {
-  floor: { paused: boolean; waitingUntil: number | null; waitingWhy: string | null; budget: number | null; sandbox?: boolean };
+  floor: { paused: boolean; waitingUntil: number | null; waitingWhy: string | null; budget: number | null; sandbox?: SandboxMode };
   repos: RepoView[];
   spent: number;
   active: string[];
@@ -203,7 +203,7 @@ export type FactoryAct =
   | { do: "retry"; job: string }
   | { do: "pause"; paused: boolean }
   | { do: "budget"; tokens: number | null }
-  | { do: "sandbox"; on: boolean }
+  | { do: "sandbox"; mode: SandboxMode }
   | { do: "wake" };
 export type HandedIn = { jobs: ({ job: string } | { error: string })[] };
 export type ParsedTicket = { text: string; source: string | null; key: string | null; problem: string | null; onLine: boolean };
@@ -288,6 +288,12 @@ export const pullRequests = (folder: string, query: { search?: string; mine?: bo
 /** Whether Claude Code can sandbox commands on this computer, and why not when it can't. */
 export type SandboxSupport = { available: boolean; why: string | null };
 export const sandboxSupport = () => invoke<SandboxSupport>("sandbox_support");
+
+/** Docker (or Podman) for Docker sandboxes: installed, running, and the box built. */
+export type ContainerStatus = { engine: string | null; running: boolean; image: boolean; why: string | null };
+export const containerStatus = () => invoke<ContainerStatus>("container_status");
+/** Builds the box; `fresh` starts from scratch, which also updates the agents inside. */
+export const containerBuild = (fresh: boolean) => invoke<void>("container_build", { fresh });
 
 /** The window's saves, as files in Sweatshop's data folder; see shared/saves.ts. */
 export const savesLoad = () => invoke<Record<string, string> | null>("saves_load");

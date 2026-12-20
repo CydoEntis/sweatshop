@@ -44,7 +44,7 @@ orders right after a reply build a streak multiplier, and ranks run from "Mildly
 
 ### Achievements
 
-82 of them, from "Clocked In" to the hidden ones, in bronze, silver, gold, legendary and
+85 of them, from "Clocked In" to the hidden ones, in bronze, silver, gold, legendary and
 mythic. The mythic ones take months, or one perfect run. They
 count orders, rage levels, boils, streaks, shut-ups, firings, bots, the mic and the hour you rage
 at. Each one adds points to your score when it drops in. Click the score card at the foot of the
@@ -238,6 +238,31 @@ writing its output to one in `~/.sweatshop/jobs` (deleted after 3 days). Sweatsh
 output over ssh; when the connection drops (wifi, a VPN, the laptop sleeping) it connects again,
 for up to two hours, and carries on from where it was, so the order isn't lost. A machine set to
 end a user's programs when they log out (systemd's `KillUserProcesses=yes`) would still stop it.
+
+## Sandboxes
+
+Each new session picks how its foreman is fenced in, from the shield chip above the message box;
+Settings → Permissions sets which one new sessions start with. A session keeps its choice once it
+begins, and the shield in its header says whether its commands are fenced in, and why not.
+
+- **No sandbox:** commands run on the computer as yours do. Codex still uses its own sandbox,
+  which the permission mode sets, unless full access is on.
+- **Agent's sandbox:** Claude Code runs its commands in its own sandbox: writes stay in the
+  project and the temporary folder, and only GitHub and the package registries are reachable. It
+  covers commands, not Claude Code's own file edits, which the permission mode still governs. If
+  the sandbox can't start, the order stops instead of running unfenced. macOS, and Linux with
+  bubblewrap and socat; not Windows itself.
+- **Docker box:** the agent runs in a container that sees only the project folder (and, for a
+  worktree, its repository's `.git`) and the agent's own login folder (`~/.claude` or `~/.codex`).
+  It can't read the rest of the computer, your ssh keys or your `gh` login, so it can't push; the
+  internet stays open. Needs Docker or Podman. Build the box once in Settings → Permissions (about
+  1.5 GB, a few minutes; Rebuild updates the agents in it). The container runs as you on Linux and
+  macOS, with every capability dropped. On Windows a worktree's git doesn't work inside, and on a
+  Mac Claude Code keeps its login in the Keychain, which a container can't read: set
+  `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) or use Codex there.
+
+The factory picks one for every station with the shield on its floor. Sessions on another machine
+can't use the agent's sandbox or a Docker box yet.
 
 ## Run it
 

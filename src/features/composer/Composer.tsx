@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { folderName } from "../../shared/format";
 import { showCombo } from "../../shared/keys";
-import { NO_MODS, type AgentSkill, type BranchPlan, type Keys, type Machine, type Mods, type Project, type Provider, type RageLevel, type Reply } from "../../shared/types";
+import { NO_MODS, type AgentSkill, type BranchPlan, type Keys, type Machine, type Mods, type Project, type Provider, type RageLevel, type Reply, type SandboxMode } from "../../shared/types";
 import { SkeletonBlock } from "../../shared/ui/Skeleton";
 import { AskCard } from "../chat/AskCard";
 import type { Ask } from "../chat/ask";
@@ -40,7 +40,7 @@ export type Outgoing = {
   voice?: { shouted: boolean };
 };
 
-type MenuId = "folder" | "branch" | "model" | "crew";
+type MenuId = "folder" | "branch" | "sandbox" | "model" | "crew";
 type Spot = { x: number; y: number };
 
 /** The box while Caps Lock is on: red hot, whatever the gauge says. */
@@ -105,6 +105,7 @@ type ComposerProps = {
   /** Picks a model, switching the foreman to another agent when it is another agent's. */
   onAgent: (provider: Provider, model: string) => void;
   onBranch: (plan: BranchPlan) => void;
+  onSandbox: (mode: SandboxMode) => void;
   /** Who runs the project: a chip on a new project, a note under the box after. */
   crew?: CrewChoice;
   onToast: (text: string) => void;
@@ -320,6 +321,7 @@ export function Composer(props: ComposerProps) {
               onAddMachine={props.onAddMachine}
               onNoProject={props.onNoProject}
               onBranch={props.onBranch}
+              onSandbox={props.onSandbox}
               crew={props.crew}
             />
           )}

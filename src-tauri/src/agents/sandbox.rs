@@ -1,12 +1,48 @@
-//! Claude Code's own sandbox around the commands an agent runs: writes stay in the project
-//! folder and the system's temporary folder, and the network reaches only the hosts listed
-//! here. It covers Bash and what Bash starts, not Claude Code's own file tools, which the
-//! permission mode still governs. Codex has its own sandbox, set by the permission mode.
+//! How an agent is fenced in. Off, the agent's own sandbox, or a Docker container (see
+//! `container`).
+//!
+//! The agent's own: Claude Code's sandbox around the commands it runs, where writes stay in the
+//! project folder and the system's temporary folder and the network reaches only the hosts
+//! listed here. It covers Bash and what Bash starts, not Claude Code's own file tools, which the
+//! permission mode still governs. Codex always has its own sandbox, set by the permission mode.
 
-use serde::Serialize;
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::json;
 
 use crate::agents::programs;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    #[default]
+    Off,
+    /// The agent's own sandbox: Claude Code's, or Codex's, which is on anyway.
+    Agent,
+    /// A container that sees only the project and the agent's login.
+    Docker,
+}
+
+/// Before the modes there was a switch: `true` meant the agent's own sandbox. An unknown word
+/// is off, the setting a person can see and change, not a guess at more protection.
+impl<'de> Deserialize<'de> for Mode {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Saved {
+            Switch(bool),
+            Word(String),
+        }
+        Ok(match Saved::deserialize(d)? {
+            Saved::Switch(true) => Mode::Agent,
+            Saved::Switch(false) => Mode::Off,
+            Saved::Word(w) => match w.as_str() {
+                "agent" => Mode::Agent,
+                "docker" => Mode::Docker,
+                _ => Mode::Off,
+            },
+        })
+    }
+}
 
 /// Where packages and code come from, so installs and pushes still work inside the sandbox.
 const ALLOWED_HOSTS: [&str; 12] = [
@@ -78,6 +114,15 @@ pub fn sandbox_support() -> Support {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_old_switch_still_reads() {
+        let read = |v: serde_json::Value| serde_json::from_value::<Mode>(v).unwrap();
+        assert_eq!(read(json!(true)), Mode::Agent);
+        assert_eq!(read(json!(false)), Mode::Off);
+        assert_eq!(read(json!("docker")), Mode::Docker);
+        assert_eq!(read(json!("vm")), Mode::Off);
+    }
 
     #[test]
     fn the_settings_never_fall_back_to_unsandboxed() {

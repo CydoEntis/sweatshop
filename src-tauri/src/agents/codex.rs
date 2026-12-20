@@ -88,11 +88,30 @@ pub async fn execute(
 ) -> Result<Finish, String> {
     let place = run.order.check(run.thread_id.as_deref())?;
     check_skills(&run.skills)?;
-    let pictures = picture_paths(&place, &run.order.images).await?;
+    let boxed = {
+        let here: Vec<_> = images::check(&run.order.images)?
+            .into_iter()
+            .map(|p| p.path)
+            .collect();
+        run.order.boxed(&place, CODEX.name, &here).await?
+    };
+    let (cwd, pictures) = match &boxed {
+        Some(b) => (b.workdir.clone(), b.pictures.clone()),
+        None => (
+            place.shown(),
+            picture_paths(&place, &run.order.images).await?,
+        ),
+    };
     let mut agent = CODEX
-        .start(&place, &run.order.job_id, &app_server(), Input::Lines)
+        .start(
+            &place,
+            &run.order.job_id,
+            &app_server(),
+            Input::Lines,
+            boxed,
+        )
         .await?;
-    let outcome = shift(&mut agent, &place, run, &pictures, sink, cancel).await;
+    let outcome = shift(&mut agent, &cwd, run, &pictures, sink, cancel).await;
     // The app server keeps running after a turn; this run is over, so it goes.
     let errors = agent.close(outcome.is_err()).await;
     outcome.map_err(|e| with_tail(e, &errors))
@@ -339,10 +358,10 @@ async fn picture_paths(place: &Place, paths: &[String]) -> Result<Vec<String>, S
 
 /// The request that opens the foreman's thread: a new one, the one it had, or for a side
 /// question a copy of it.
-fn thread_request(place: &Place, run: &CodexRun) -> (&'static str, Value) {
+fn thread_request(cwd: &str, run: &CodexRun) -> (&'static str, Value) {
     let order = &run.order;
     let mut settings = json!({
-        "cwd": place.shown(),
+        "cwd": cwd,
         "approvalPolicy": "never",
         "sandbox": if order.side { "read-only" } else { sandbox(order.permission_mode) },
     });
@@ -389,7 +408,7 @@ fn turn_request(run: &CodexRun, thread: &str, pictures: &[String]) -> Value {
 /// One order from start to end: open the thread, start the turn and follow it.
 async fn shift(
     agent: &mut Running,
-    place: &Place,
+    cwd: &str,
     run: &CodexRun,
     pictures: &[String],
     sink: &dyn Sink,
@@ -398,7 +417,7 @@ async fn shift(
     let mut rpc = Rpc::new(agent);
     let mut listener = Listener::new(Some(sink));
     handshake(&mut rpc, &mut listener).await?;
-    let (method, settings) = thread_request(place, run);
+    let (method, settings) = thread_request(cwd, run);
     let started = call(&mut rpc, method, settings, &mut listener).await?;
     let thread = started["thread"]["id"]
         .as_str()
@@ -960,7 +979,7 @@ mod tests {
         }))
         .unwrap();
         let place = Place::Here(".".into());
-        let (method, settings) = thread_request(&place, &run);
+        let (method, settings) = thread_request(&place.shown(), &run);
         assert_eq!(method, "thread/fork");
         assert_eq!(settings["sandbox"], "read-only");
         assert_eq!(settings["ephemeral"], true);
@@ -969,7 +988,7 @@ mod tests {
             "jobId": "r1", "folder": ".", "prompt": "q", "permissionMode": "plan",
         }))
         .unwrap();
-        let (method, settings) = thread_request(&place, &fresh);
+        let (method, settings) = thread_request(&place.shown(), &fresh);
         assert_eq!(method, "thread/start");
         assert_eq!(settings["sandbox"], "read-only");
         assert!(settings.get("threadId").is_none());

@@ -9,6 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use crate::agents::events::Effort;
+use crate::agents::sandbox::Mode;
 use crate::factory::job::JOB_FILE;
 use crate::service::Provider;
 
@@ -49,9 +50,9 @@ pub struct Floor {
     /// Tokens the floor may spend in a day; it holds every job once they're spent.
     #[serde(default)]
     pub budget: Option<u64>,
-    /// Claude Code stations run their commands in its sandbox.
+    /// How the stations' agents are fenced in.
     #[serde(default)]
-    pub sandbox: bool,
+    pub sandbox: Mode,
 }
 
 impl Floor {

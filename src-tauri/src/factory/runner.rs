@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use tokio::sync::Notify;
 
+use crate::agents::sandbox::Mode;
 use crate::factory::config::{self, Config};
 use crate::factory::driver::{Action, Line, Role, Task};
 use crate::factory::forge::Forge;
@@ -393,9 +394,9 @@ impl<S: Stations, F: Forge> Factory<S, F> {
         Ok(())
     }
 
-    pub fn set_sandbox(&self, on: bool) -> Result<(), String> {
+    pub fn set_sandbox(&self, mode: Mode) -> Result<(), String> {
         let mut floor = settings::floor(&self.data)?;
-        floor.sandbox = on;
+        floor.sandbox = mode;
         settings::save_floor(&self.data, &floor)
     }
 

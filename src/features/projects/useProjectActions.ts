@@ -41,7 +41,7 @@ export function useProjectActions({ floor, settingsRef, feat, stopReply, showToa
       closeFloor();
       return;
     }
-    const p = freshProject(settingsRef.current.agent);
+    const p = freshProject(settingsRef.current.agent, settingsRef.current.sandbox);
     dispatch({ type: "add", project: p });
     feat({ type: "project" });
     closeFloor();
@@ -49,7 +49,7 @@ export function useProjectActions({ floor, settingsRef, feat, stopReply, showToa
   }, [closeFloor, dispatch, feat, floorRef, select, settingsRef, showJustIn]);
 
   const startChat = useCallback(() => {
-    dispatch({ type: "add", project: { ...freshProject(settingsRef.current.agent), noProject: true, name: SCRATCH_NAME } });
+    dispatch({ type: "add", project: { ...freshProject(settingsRef.current.agent, settingsRef.current.sandbox), noProject: true, name: SCRATCH_NAME } });
     closeFloor();
   }, [closeFloor, dispatch, settingsRef]);
 

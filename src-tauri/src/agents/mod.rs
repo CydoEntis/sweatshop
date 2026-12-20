@@ -2,6 +2,7 @@
 
 pub mod claude;
 pub mod codex;
+pub mod container;
 pub mod events;
 pub mod images;
 pub mod programs;

@@ -1,13 +1,15 @@
 import type { ReactNode } from "react";
 import { homePath, worktreePreview } from "../../shared/format";
-import type { BranchPlan, Machine, Project } from "../../shared/types";
+import type { BranchPlan, Machine, Project, SandboxMode } from "../../shared/types";
+import { SANDBOX_MODES } from "../sandbox/sandbox";
+import { SandboxMenu } from "../sandbox/SandboxMenu";
 import { ICON, Stroke } from "../../shared/ui/Icons";
 import { Switch } from "../settings/controls";
 import { CrewMenu, type CrewChoice } from "./CrewMenu";
 import { FolderMenu } from "./FolderMenu";
 import { OptRow } from "./OptRow";
 
-type ChipId = "folder" | "branch" | "crew";
+type ChipId = "folder" | "branch" | "sandbox" | "crew";
 
 /** The branch name a new branch starts with, and a worktree turned on from "Stay" gets. */
 const NEW_BRANCH = "sweat/new-work";
@@ -32,7 +34,7 @@ function branchLabel(plan: BranchPlan, current: string): string {
   return inWorktree(plan) ? `${name} · worktree` : name;
 }
 
-/** Folder, foreman and branch pickers above the message box of a project nobody started yet. */
+/** Folder, branch, sandbox and crew pickers above the message box of a project nobody started yet. */
 export function Pickers({
   project,
   recent,
@@ -42,6 +44,7 @@ export function Pickers({
   onBrowse,
   onNoProject,
   onBranch,
+  onSandbox,
   cloning,
   cloneInto,
   onClone,
@@ -61,6 +64,7 @@ export function Pickers({
   onBrowse: () => void;
   onNoProject: () => void;
   onBranch: (plan: BranchPlan) => void;
+  onSandbox: (mode: SandboxMode) => void;
   cloning?: string;
   cloneInto: string;
   /** Clones here into `cloneInto`, or on a machine into `into`. */
@@ -107,6 +111,9 @@ export function Pickers({
           <BranchMenu project={project} current={current} onBranch={onBranch} />
         </Chip>
       )}
+      <Chip label={SANDBOX_MODES.find((m) => m.id === (project.sandbox ?? "off"))?.short ?? "No sandbox"} icon={ICON.shield} open={open === "sandbox"} onToggle={() => toggle("sandbox")}>
+        <SandboxMenu mode={project.sandbox ?? "off"} provider={project.provider} remote={Boolean(project.machine)} onPick={andClose(onSandbox)} />
+      </Chip>
       {crew && (
         <>
           <span className="grow" />
@@ -163,12 +170,23 @@ function BranchMenu({ project, current, onBranch }: { project: Project; current:
         {/* Every option's controls are always there, so picking one never moves the others. */}
         <OptRow on={plan.mode === "stay"} title={`Stay on ${current}`} onPick={() => onBranch({ ...plan, mode: "stay", branch: "", worktree: false })} />
         <OptRow on={plan.mode === "new"} title="New branch" keep onPick={() => plan.mode !== "new" && onBranch({ ...plan, mode: "new", branch: NEW_BRANCH })}>
-          <input className="mono field" aria-label="New branch name" placeholder={NEW_BRANCH} value={plan.mode === "new" ? plan.branch : ""} onChange={(e) => onBranch({ ...plan, mode: "new", branch: e.target.value })} />
+          <input
+            className="mono field"
+            aria-label="New branch name"
+            placeholder={NEW_BRANCH}
+            value={plan.mode === "new" ? plan.branch : ""}
+            onChange={(e) => onBranch({ ...plan, mode: "new", branch: e.target.value })}
+          />
         </OptRow>
         <OptRow on={plan.mode === "existing"} title="Existing branch" keep onPick={() => plan.mode !== "existing" && onBranch({ ...plan, mode: "existing", branch: other })}>
           <div className="col gap2 branch-list scrolly">
             {project.branches.map((b) => (
-              <button key={b} type="button" className={`menu-item mono small${plan.mode === "existing" && plan.branch === b ? " on" : ""}`} onClick={() => onBranch({ ...plan, mode: "existing", branch: b })}>
+              <button
+                key={b}
+                type="button"
+                className={`menu-item mono small${plan.mode === "existing" && plan.branch === b ? " on" : ""}`}
+                onClick={() => onBranch({ ...plan, mode: "existing", branch: b })}
+              >
                 {b}
               </button>
             ))}

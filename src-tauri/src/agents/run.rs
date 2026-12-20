@@ -10,8 +10,10 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::task::JoinHandle;
 
+use crate::agents::container::{self, Boxed, Engine};
 use crate::agents::events::{Effort, PermissionMode};
 use crate::agents::programs;
+use crate::agents::sandbox::Mode;
 use crate::projects::place::Place;
 use crate::remote::far::{self, FarJob, Input};
 use crate::remote::{self, Machine};
@@ -42,9 +44,9 @@ pub struct Order {
     /// A factory station's limits; None for an order from the boss.
     #[serde(default)]
     pub guard: Option<Guard>,
-    /// Run Claude Code's commands in its sandbox. Only on this computer; Codex has its own.
+    /// How the agent is fenced in; see `sandbox::Mode`.
     #[serde(default)]
-    pub sandbox: bool,
+    pub sandbox: Mode,
 }
 
 /// What a factory station may use. Nobody is watching to approve anything, so the run gets
@@ -92,6 +94,27 @@ impl Order {
             guard.check()?;
         }
         Place::open(&self.folder, self.machine.clone())
+    }
+
+    /// The Docker box the order runs in, when its session has one. Side questions go in too:
+    /// on Windows the box sees the project at another path, so only the box finds the session.
+    pub async fn boxed(
+        &self,
+        place: &Place,
+        program: &str,
+        pictures: &[PathBuf],
+    ) -> Result<Option<Boxed>, String> {
+        if self.sandbox != Mode::Docker {
+            return Ok(None);
+        }
+        match place {
+            Place::Here(dir) => container::prepare(&self.job_id, dir, program, pictures)
+                .await
+                .map(Some),
+            Place::There(..) => {
+                Err("Docker sandboxes run on this computer only, not over ssh".into())
+            }
+        }
     }
 }
 
@@ -155,15 +178,19 @@ impl Program {
             .map_err(|e| format!("couldn't start {} ({}): {e}", self.title, path.display()))
     }
 
-    /// Starts an order's run in the place: the program here, or a job on the machine that runs
-    /// on when the connection drops.
+    /// Starts an order's run in the place: the program here, in its box when it has one, or a
+    /// job on the machine that runs on when the connection drops.
     pub async fn start(
         &self,
         place: &Place,
         job_id: &str,
         args: &[String],
         input: Input,
+        boxed: Option<Boxed>,
     ) -> Result<Running, String> {
+        if let Some(b) = boxed {
+            return self.start_boxed(b, args, input).await;
+        }
         match place {
             Place::Here(dir) => {
                 let child = self.launch_here(Some(dir), args, true)?;
@@ -180,6 +207,22 @@ impl Program {
                 })
             }
         }
+    }
+
+    async fn start_boxed(
+        &self,
+        b: Boxed,
+        args: &[String],
+        input: Input,
+    ) -> Result<Running, String> {
+        let mut cmd = b.engine.command();
+        cmd.args(&b.args).arg(self.name).args(args);
+        let child = self
+            .launch(cmd, true)
+            .map_err(|e| format!("couldn't start {} in {}: {e}", self.title, b.engine.title()))?;
+        let mut local = Local::new(self.name, child, input).await?;
+        local.boxed = Some((b.engine, b.name));
+        Ok(Running::Here(Box::new(local)))
     }
 
     /// A quick question to the program on this computer, outside any folder.
@@ -223,6 +266,19 @@ pub struct Local {
     lines: Lines<BufReader<ChildStdout>>,
     /// The error output, read in the background so the program never blocks on it.
     stderr: Option<JoinHandle<String>>,
+    /// The Docker box it runs in. Killing the engine's client leaves the box running, so the
+    /// box itself is removed when this goes.
+    boxed: Option<(Engine, String)>,
+}
+
+impl Drop for Local {
+    fn drop(&mut self) {
+        if let (Some((engine, name)), Ok(rt)) =
+            (self.boxed.take(), tokio::runtime::Handle::try_current())
+        {
+            rt.spawn(async move { engine.remove(&name).await });
+        }
+    }
 }
 
 impl Local {
@@ -259,6 +315,7 @@ impl Local {
             stdin,
             lines: BufReader::new(stdout).lines(),
             stderr,
+            boxed: None,
         })
     }
 

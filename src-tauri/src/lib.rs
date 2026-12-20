@@ -50,6 +50,8 @@ pub fn run() {
             factory::window::factory_ticket_text,
             projects::pulls::pull_requests,
             agents::sandbox::sandbox_support,
+            agents::container::container_status,
+            agents::container::container_build,
             saves::saves_load,
             saves::saves_write,
             saves::saves_clear,

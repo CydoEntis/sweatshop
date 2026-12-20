@@ -219,7 +219,12 @@ export type Project = {
   renamed?: boolean;
   /** The computer the project lives on, over ssh; none means this one. */
   machine?: Machine;
+  /** How the foreman is fenced in, picked when the session starts. Older sessions have none: off. */
+  sandbox?: SandboxMode;
 };
+
+/** Off; the agent's own sandbox (Claude Code's, or Codex's, which is on anyway); or a Docker box. */
+export type SandboxMode = "off" | "agent" | "docker";
 
 /** How much of the fire, shaking and stamping to show. "off" is the same as reduced motion. */
 export type EffectsLevel = "off" | "low" | "full";
@@ -276,8 +281,8 @@ export type Settings = {
   chatSize: number;
   /** How the sidebar groups and sorts projects. */
   sideView: SideView;
-  /** Claude Code runs chat commands in its sandbox, where this computer has one. */
-  sandbox: boolean;
+  /** How new sessions are fenced in, until changed in the new session's pickers. */
+  sandbox: SandboxMode;
 };
 
 /** Where notification cards sit: top or bottom, then left, middle or right. */

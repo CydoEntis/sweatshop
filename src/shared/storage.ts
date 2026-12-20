@@ -6,7 +6,7 @@ import { DEFAULT_SIDE_VIEW } from "../features/projects/sideView";
 import { errorText } from "./api";
 import { logLine, reportError } from "./problems";
 import { readSave, writeSave } from "./saves";
-import type { Keys, Project, Settings } from "./types";
+import type { Keys, Project, SandboxMode, Settings } from "./types";
 
 /** v3: the floor redesign (shifts, helper sessions, per-project heat). Older saves are left alone. */
 const FLOOR_KEY = "sweatshop.floor.v3";
@@ -60,7 +60,7 @@ const DEFAULT_SETTINGS: Settings = {
   font: "inter",
   chatSize: 15,
   sideView: DEFAULT_SIDE_VIEW,
-  sandbox: false,
+  sandbox: "off",
 };
 
 /** What each save holds, in the boss's words, for "Couldn't save your …". */
@@ -131,7 +131,14 @@ export function loadSettings(): Settings {
     voice: { ...DEFAULT_SETTINGS.voice, ...saved.voice },
     sideView: { ...DEFAULT_SIDE_VIEW, ...saved.sideView },
     machines: saved.machines ?? [],
+    sandbox: sandboxMode(saved.sandbox),
   };
+}
+
+/** Before the modes there was a switch: on meant the agent's own sandbox. */
+function sandboxMode(saved: unknown): SandboxMode {
+  if (saved === true) return "agent";
+  return saved === "agent" || saved === "docker" ? saved : "off";
 }
 export const saveSettings = (settings: Settings) => write(SETTINGS_KEY, settings);
 

@@ -63,6 +63,7 @@ import { reportError } from "../shared/problems";
 import { clearSaves } from "../shared/saves";
 import { guardOf } from "../features/sandbox/sandbox";
 import { useSandboxSupport } from "../features/sandbox/useSandboxSupport";
+import { useContainerStatus } from "../features/sandbox/useContainerStatus";
 
 const TOAST_MS = 2600;
 
@@ -167,6 +168,7 @@ export default function App() {
   const { alerts, unread, dismissAlert, openAlert, previewAlert, notifyEnd, notifyFactory } = useAlerts({ floor: floorApi, settingsRef, botsRef, openFactoryJob });
   const factory = useFactory({ looking: factoryOpen, award: score.award, feat, notifyFactory, showToast });
   const sandbox = useSandboxSupport();
+  const { docker } = useContainerStatus();
   const factoryTally = tally(allJobs(factory.view), factory.view?.active ?? []);
   useCopyOnSelect(settings.copyOnSelect, showToast);
 
@@ -415,7 +417,7 @@ export default function App() {
               moodShort={moodShort}
               tokens={totals.total}
               wasted={totals.wasted}
-              guard={guardOf({ provider: selected.provider, permissionMode: settings.permissionMode, sandbox: settings.sandbox, support: sandbox, remote: Boolean(selected.machine) })}
+              guard={guardOf({ provider: selected.provider, permissionMode: settings.permissionMode, mode: selected.sandbox ?? "off", support: sandbox, docker, remote: Boolean(selected.machine) })}
               onTokens={() => setModal("tokens")}
             />
           )}
@@ -425,7 +427,6 @@ export default function App() {
                 view={factory.view}
                 error={factory.error}
                 onRetry={() => void factory.refresh()}
-                sandbox={sandbox}
                 burst={factory.burst}
                 sentBack={factory.sentBack}
                 now={now}

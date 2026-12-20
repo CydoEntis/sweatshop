@@ -99,7 +99,7 @@ fn args(run: &ClaudeRun, with_pictures: bool) -> Vec<String> {
         }
     }
     let sandbox;
-    if order.sandbox && order.machine.is_none() && !order.side {
+    if order.sandbox == sandbox::Mode::Agent && order.machine.is_none() && !order.side {
         sandbox = sandbox::settings();
         args.extend(["--settings", sandbox.as_str()]);
     }
@@ -133,8 +133,9 @@ pub async fn execute(
     let args = args(run, !pictures.is_empty());
     // The prompt goes in on stdin so a prompt that starts with "-" is never read as a flag.
     let input = Input::Whole(input.into_bytes());
+    let boxed = run.order.boxed(&place, CLAUDE.name, &[]).await?;
     let mut agent = CLAUDE
-        .start(&place, &run.order.job_id, &args, input)
+        .start(&place, &run.order.job_id, &args, input, boxed)
         .await?;
     let Some(reported_error) = stream(&mut agent, sink, cancel).await? else {
         return Ok(Finish::Cancelled);
@@ -744,7 +745,7 @@ mod tests {
     #[test]
     fn a_sandboxed_order_runs_in_claude_codes_sandbox_here_only() {
         let order = |extra: serde_json::Value| -> ClaudeRun {
-            let mut v = serde_json::json!({ "jobId": "r1", "folder": ".", "prompt": "q", "permissionMode": "acceptEdits", "sandbox": true });
+            let mut v = serde_json::json!({ "jobId": "r1", "folder": ".", "prompt": "q", "permissionMode": "acceptEdits", "sandbox": "agent" });
             v.as_object_mut()
                 .unwrap()
                 .extend(extra.as_object().unwrap().clone());
@@ -756,7 +757,7 @@ mod tests {
         let far = order(serde_json::json!({ "machine": { "host": "pi" } }));
         assert!(!args_has(&far, "--settings"));
         assert!(!args_has(
-            &order(serde_json::json!({ "sandbox": false })),
+            &order(serde_json::json!({ "sandbox": "off" })),
             "--settings"
         ));
     }

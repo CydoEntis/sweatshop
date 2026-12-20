@@ -35,6 +35,7 @@ use tokio::sync::{oneshot, watch};
 use crate::agents::claude::{self, ClaudeRun};
 use crate::agents::codex::{self, CodexRun};
 use crate::agents::events::{Finish, Sink, WorkEvent, finish};
+use crate::agents::sandbox::Mode;
 use crate::factory::forge::Gh;
 use crate::factory::job::Stage;
 use crate::factory::runner::{Decision, Factory};
@@ -165,9 +166,9 @@ pub enum FactoryAct {
     Budget {
         tokens: Option<u64>,
     },
-    /// Claude Code stations run their commands in its sandbox, or don't.
+    /// How the stations' agents are fenced in.
     Sandbox {
-        on: bool,
+        mode: Mode,
     },
     /// Look for work now, after the window changed a repo's settings.
     Wake,
@@ -670,7 +671,7 @@ async fn factory_act(dir: &Path, floor: &FloorFactory, act: FactoryAct) -> Resul
         FactoryAct::Retry { job } => decide(&job, Decision::Retry)?,
         FactoryAct::Pause { paused } => floor.set_paused(paused)?,
         FactoryAct::Budget { tokens } => floor.set_budget(tokens)?,
-        FactoryAct::Sandbox { on } => floor.set_sandbox(on)?,
+        FactoryAct::Sandbox { mode } => floor.set_sandbox(mode)?,
         FactoryAct::Wake => floor.wake(),
         FactoryAct::Active => return Ok(json!({ "active": floor.active() })),
     }

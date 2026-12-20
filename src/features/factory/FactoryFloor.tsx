@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import type { FactoryAct, FloorView, HandedIn, SandboxSupport } from "../../shared/api";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { FactoryAct, FloorView, HandedIn } from "../../shared/api";
+import { SANDBOX_MODES } from "../sandbox/sandbox";
+import { SandboxMenu } from "../sandbox/SandboxMenu";
+import { useClickAway } from "../../shared/ui/useClickAway";
 import { SandboxBadge } from "../sandbox/SandboxBadge";
 import { compactNumber, folderColor, withCommas } from "../../shared/format";
-import type { Provider } from "../../shared/types";
+import type { Provider, SandboxMode } from "../../shared/types";
 import { ErrorBody, ErrorNote } from "../../shared/ui/ErrorNote";
 import { ICON, Stroke } from "../../shared/ui/Icons";
 import { Select } from "../../shared/ui/Select";
@@ -25,8 +28,6 @@ export type FloorProps = {
   view: FloorView | undefined;
   error: string | undefined;
   onRetry: () => void;
-  /** Whether Claude Code can sandbox commands here. */
-  sandbox?: SandboxSupport;
   burst: Burst | undefined;
   sentBack: Record<string, number>;
   now: number;
@@ -176,15 +177,34 @@ function FloorDown({ error, onRetry }: { error: string; onRetry: () => void }) {
   );
 }
 
-/** The shield in the floor's header: lit when Claude Code stations run their commands in its
- * sandbox, and a click switches it. Codex stations always run in Codex's own. */
-function FloorSandbox({ on, support, onToggle }: { on: boolean; support?: SandboxSupport; onToggle: (on: boolean) => void }) {
-  const codex = "Codex stations always use Codex's own sandbox.";
-  if (support && !support.available) return <SandboxBadge guard={{ on: false, text: `Claude Code stations aren't sandboxed: ${support.why ?? "no sandbox here"}. ${codex}` }} />;
-  const text = on
-    ? `Claude Code stations run their commands in its sandbox: writes stay in the job's copy, and only code and package hosts are reachable. ${codex} Click to turn it off.`
-    : `Claude Code stations aren't sandboxed. ${codex} Click to sandbox them.`;
-  return <SandboxBadge guard={{ on, text }} onClick={() => onToggle(!on)} />;
+/** The shield in the floor's header: lit when the stations' agents are fenced in; it opens the
+ * choice of how. */
+function FloorSandbox({ mode, onPick }: { mode: SandboxMode; onPick: (mode: SandboxMode) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useClickAway(open, box, () => setOpen(false), { escape: true });
+  const picked = SANDBOX_MODES.find((m) => m.id === mode);
+  const on = mode !== "off";
+  const text = on ? `Stations run with: ${picked?.title ?? mode}. Click to change.` : "Stations aren't sandboxed (Codex stations still use Codex's own). Click to change.";
+  return (
+    <span className="fx-sandbox" ref={box}>
+      <SandboxBadge guard={{ on, text }} onClick={() => setOpen(!open)} />
+      {open && (
+        <div className="pop-menu fx-sandbox-menu" role="dialog" aria-label="Sandbox for the factory">
+          <span className="tiny dim">Sandbox for every station</span>
+          <SandboxMenu
+            mode={mode}
+            provider="claude"
+            remote={false}
+            onPick={(m) => {
+              onPick(m);
+              setOpen(false);
+            }}
+          />
+        </div>
+      )}
+    </span>
+  );
 }
 
 /** The factory floor: every job on the line, by station, and the controls for the whole floor. */
@@ -231,7 +251,7 @@ export function FactoryFloor(p: FloorProps) {
               <button type="button" className="icon-btn" title={paused ? "Resume the floor" : "Pause the floor"} aria-label={paused ? "Resume the floor" : "Pause the floor"} onClick={() => void act({ do: "pause", paused: !paused })}>
                 <Stroke d={paused ? ICON.play : ICON.pause} size={15} width={2.4} />
               </button>
-              <FloorSandbox on={view?.floor.sandbox ?? false} support={p.sandbox} onToggle={(on) => void act({ do: "sandbox", on })} />
+              <FloorSandbox mode={view?.floor.sandbox ?? "off"} onPick={(mode) => void act({ do: "sandbox", mode })} />
               <button type="button" className="icon-btn" title="Factory setup" aria-label="Factory setup" onClick={() => p.onSetup({ repo: p.repo || undefined })}>
                 <Stroke d={ICON.gear} size={15} width={2} />
               </button>
