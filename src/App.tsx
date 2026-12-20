@@ -372,8 +372,10 @@ export default function App() {
       const p = latest(projectId);
       const reply = p?.messages.find((m): m is Reply => m.kind === "reply" && m.id === replyId);
       const alert = p && reply && alertFor(p, reply, newId("al"));
-      // Someone looking at this very chat sees the reply land; it needs no toast or sound.
-      const looking = floorRef.current.selectedId === projectId && (windowFocused.current || document.hasFocus());
+      // This very chat is on screen: the reply lands in front of the boss, so no toast, sound or
+      // unread mark. Focus isn't the test: Windows often reports the window unfocused after a
+      // drag or a click on the title bar, while the boss is plainly looking at it.
+      const looking = floorRef.current.selectedId === projectId && document.visibilityState === "visible";
       if (!alert || looking) return;
       setUnread((all) => ({ ...all, [projectId]: alert.kind }));
       const how = settingsRef.current.notify;

@@ -798,18 +798,42 @@ function Tips(props: { project: Project; busy: boolean; focused: boolean; crewHi
 
 export type QueueActions = { remove: (index: number) => void; edit: (index: number, words: string) => void; sendNow: (index: number) => void };
 
-/** Orders waiting their turn: folded to the next one, opened to see, change, send now or drop each. */
+const PENCIL = "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4";
+
+/**
+ * Orders waiting their turn. With several, they fold into a stack of cards (click it to fan them
+ * out); each card can be changed, sent now (stopping the foreman) or dropped.
+ */
 function QueueStack({ queued, actions, sendNowKey }: { queued: string[]; actions: QueueActions; sendNowKey: string }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<{ index: number; words: string }>();
-  const shown = open ? queued : queued.slice(0, 1);
   const save = () => {
     if (editing && editing.words.trim()) actions.edit(editing.index, editing.words.trim());
     setEditing(undefined);
   };
+  if (queued.length > 1 && !open)
+    return (
+      <button type="button" className="queue-stack stacked msgin" aria-expanded={false} title="Show every queued order" onClick={() => setOpen(true)}>
+        <span className="queue-count">{queued.length} queued</span>
+        <span className="queue-next ellipsis">
+          <span className="dim2">Next:</span> {queued[0]}
+        </span>
+        <Stroke d={ICON.down} size={13} width={2.4} />
+      </button>
+    );
   return (
-    <div className={`queue-stack msgin${open ? " open" : ""}${queued.length > 1 && !open ? " stacked" : ""}`} aria-label="Queued orders">
-      {shown.map((words, i) => (
+    <div className="queue-stack msgin" aria-label="Queued orders">
+      {queued.length > 1 && (
+        <button type="button" className="queue-head" aria-expanded onClick={() => setOpen(false)}>
+          <span className="queue-count">{queued.length} queued</span>
+          <span className="grow" />
+          <span className="dim2">Fold</span>
+          <span style={{ transform: "rotate(180deg)", display: "grid" }}>
+            <Stroke d={ICON.down} size={13} width={2.4} />
+          </span>
+        </button>
+      )}
+      {queued.map((words, i) => (
         <div key={i} className="queue-row">
           <span className="queue-tag">{i === 0 ? "Next" : `#${i + 1}`}</span>
           {editing?.index === i ? (
@@ -831,23 +855,21 @@ function QueueStack({ queued, actions, sendNowKey }: { queued: string[]; actions
               }}
             />
           ) : (
-            <button type="button" className="queue-words ellipsis" title="Click to change it" onClick={() => setEditing({ index: i, words })}>
-              {words}
+            <span className="queue-words ellipsis">{words}</span>
+          )}
+          {editing?.index !== i && (
+            <button type="button" className="queue-icon" aria-label="Change this order" title="Change this order" onClick={() => setEditing({ index: i, words })}>
+              <Stroke d={PENCIL} size={13} width={2} />
             </button>
           )}
-          <button type="button" className="queue-act" title={`Stop the foreman and send this now (${sendNowKey} sends the box now)`} onClick={() => actions.sendNow(i)}>
+          <button type="button" className="queue-act" title={`Stop the foreman and send this one now. ${sendNowKey} does the same from the box.`} onClick={() => actions.sendNow(i)}>
             Send now
           </button>
-          <button type="button" className="side-icon small" aria-label="Remove from the queue" title="Remove from the queue" onClick={() => actions.remove(i)}>
-            <Stroke d="M6 6l12 12M18 6L6 18" size={10} width={2.4} />
+          <button type="button" className="queue-icon" aria-label="Remove from the queue" title="Remove from the queue" onClick={() => actions.remove(i)}>
+            <Stroke d="M6 6l12 12M18 6L6 18" size={11} width={2.4} />
           </button>
         </div>
       ))}
-      {queued.length > 1 && (
-        <button type="button" className="queue-more" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? "Fold the queue" : `+${queued.length - 1} more queued`}
-        </button>
-      )}
     </div>
   );
 }
