@@ -115,9 +115,10 @@ export function HelperAvatar({ badge, status, rage, size = 18, look }: { badge: 
 }
 
 /** The foreman's face: the angry factory, ringed in their agent's colour. */
-export function ForemanAvatar({ provider, size = 32 }: { provider: Provider; size?: number }) {
+/** The factory face; with a heat (0 calm to 3 boiling) it reddens and glows to match the floor. */
+export function ForemanAvatar({ provider, size = 32, heat }: { provider: Provider; size?: number; heat?: number }) {
   return (
-    <span className="avatar foreman" style={{ width: size, height: size, borderColor: `${AGENT_MARK[provider].color}88` }} aria-hidden>
+    <span className={`avatar foreman${heat == null ? "" : ` heat-${heat}`}`} style={{ width: size, height: size, borderColor: `${AGENT_MARK[provider].color}88` }} aria-hidden>
       <img src={MARK} alt="" width={size} height={size} draggable={false} />
     </span>
   );

@@ -1709,7 +1709,7 @@ export default function App() {
               <div className="main-row">
                 <div className="chat-col">
                   {!selected.fresh && (
-                    <Chat project={selected} accent={accent} shakeClass="" stopAbove={composerHeight + CHAT_GAP} onOpenHelper={(id) => openHelper(selected.id, id)} onDownload={(top, path) => void download(selected.id, top, path)} onToast={showToast} face={bots.find((b) => b.id === (selected.bot ?? selected.team?.pm))?.look} />
+                    <Chat project={selected} accent={accent} shakeClass="" stopAbove={composerHeight + CHAT_GAP} onOpenHelper={(id) => openHelper(selected.id, id)} onDownload={(top, path) => void download(selected.id, top, path)} onToast={showToast} heat={level} face={bots.find((b) => b.id === (selected.bot ?? selected.team?.pm))?.look} />
                   )}
                   <Composer
                     key={selected.id}
