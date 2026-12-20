@@ -935,7 +935,7 @@ export default function App() {
       if (!p) return;
       try {
         const changed = await gitChanged(folder, checkpoint, remoteOf(p.machine));
-        if (changed.files.length) dispatch({ type: "changed", projectId, replyId, changed });
+        if (changed.files.length) dispatch({ type: "changed", projectId, replyId, changed: { ...changed, before: checkpoint } });
       } catch {
         // Only a convenience: the chat already shows what the crew did.
       }

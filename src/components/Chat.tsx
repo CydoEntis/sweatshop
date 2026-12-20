@@ -9,6 +9,7 @@ import type { Order, Project, Provider, Reply } from "../lib/types";
 import { BotPortrait } from "./BotPortrait";
 import { ForemanAvatar, HelperAvatar, ICON, Stroke } from "./Icons";
 import { skillsOf, TAG_COLOR, type Bot, type BotLook } from "../lib/bots";
+import { ChangedFiles, LineCounts, totals } from "./Diff";
 import { Markdown } from "./Markdown";
 import { helperTag } from "../lib/names";
 
@@ -130,31 +131,6 @@ function OrderBubble({ m, onEdit, onToast }: { m: Order; onEdit: (text: string) 
   );
 }
 
-/** Files a shift changed. On another machine each one can be copied to this computer. */
-function ChangedFiles({ changed, project, onDownload }: { changed: NonNullable<Reply["changed"]>; project: Project; onDownload: (top: string, path: string) => void }) {
-  return (
-    <div className="reply-more changed-list">
-      {changed.files.map((f) => (
-        <div key={f.path} className="changed-row">
-          <span className={`mono small ellipsis grow${f.gone ? " gone" : ""}`} title={f.path}>
-            {f.path}
-          </span>
-          {f.gone ? (
-            <span className="tiny dim">deleted</span>
-          ) : (
-            project.machine && (
-              <button type="button" className="link-btn small" title={`Copy ${f.path} to this computer`} onClick={() => onDownload(changed.top, f.path)}>
-                Download
-              </button>
-            )
-          )}
-        </div>
-      ))}
-      {changed.more && <span className="tiny dim">Only the first {changed.files.length} are listed.</span>}
-    </div>
-  );
-}
-
 type Section = "tools" | "crew" | "files";
 
 /** The foreman's answer: the words first, then one quiet line that opens the details. */
@@ -181,7 +157,8 @@ function ReplyBlock({
   /** How hot the floor is, 0 to 3: the factory face reddens with it. */
   heat: number;
 }) {
-  const [open, setOpen] = useState<Section>();
+  // Until the boss picks a section, the changed files show: they're the shift's real output.
+  const [picked, setPicked] = useState<Section | null>();
   const textBox = useRef<HTMLDivElement>(null);
   const live = !m.done;
   // A question block shows as a picker over the message box; here only its question stays.
@@ -195,21 +172,23 @@ function ReplyBlock({
   const failed = count("failed");
   const working = count("working");
   const files = m.changed && !m.scrapped ? m.changed.files.length : 0;
+  const open = picked === undefined ? (files > 0 ? "files" : undefined) : (picked ?? undefined);
+  const sum = m.changed && totals(m.changed);
+  const actions = m.done && words.trim() && (
+    <MessageActions
+      items={[
+        { label: "Copy", title: "Copy this reply as Markdown", run: () => copyText(words.trim(), onToast, "Reply") },
+        // A selection inside the reply quotes just that part.
+        { label: "Quote", title: "Quote this reply (or the part you selected) in the message box", run: () => onQuote(quoteOf(selectedIn(textBox.current) || words)) },
+      ]}
+    />
+  );
   const alone = m.done && crew.length === 0 && m.asked;
   if (live && !m.text && !crew.length && !m.tools.length) return <Working accent={accent} provider={m.provider ?? project.provider} face={face} heat={heat} text="Reading your order…" />;
-  const toggle = (s: Section) => setOpen(open === s ? undefined : s);
+  const toggle = (s: Section) => setPicked(open === s ? null : s);
   const crewWord = `${crew.length} ${crew.some((h) => h.look) ? "bot" : "helper"}${crew.length === 1 ? "" : "s"}${working ? ` · ${working} working` : failed ? ` · ${failed} failed` : ""}`;
   return (
     <div className="reply">
-      {m.done && words.trim() && (
-        <MessageActions
-          items={[
-            { label: "Copy", title: "Copy this reply as Markdown", run: () => copyText(words.trim(), onToast, "Reply") },
-            // A selection inside the reply quotes just that part.
-            { label: "Quote", title: "Quote this reply (or the part you selected) in the message box", run: () => onQuote(quoteOf(selectedIn(textBox.current) || words)) },
-          ]}
-        />
-      )}
       <Face provider={m.provider ?? project.provider} face={face} heat={heat} />
       <div className="reply-body">
         {(m.cut || m.scrapped || live) && (
@@ -232,7 +211,7 @@ function ReplyBlock({
         )}
         {m.error && <div className="reply-error mono">{m.error}</div>}
         {alone && <div className="alone">Asked for {m.asked} helpers. Hired nobody and did it alone.</div>}
-        {(m.tools.length > 0 || (crew.length > 0 && !live) || files > 0) && (
+        {(m.tools.length > 0 || (crew.length > 0 && !live) || files > 0 || actions) && (
           <div className="reply-foot">
             {/* While the shift runs, the crew lives in the helpers bar on the message box. */}
             {crew.length > 0 && !live && (
@@ -244,6 +223,12 @@ function ReplyBlock({
               <button type="button" className={open === "files" ? "on" : ""} aria-expanded={open === "files"} onClick={() => toggle("files")}>
                 {files}
                 {m.changed?.more ? "+" : ""} file{files === 1 ? "" : "s"} changed
+                {sum && (
+                  <>
+                    {" "}
+                    <LineCounts added={sum.added} removed={sum.removed} bar={false} />
+                  </>
+                )}
               </button>
             )}
             {m.tools.length > 0 && (
@@ -251,6 +236,8 @@ function ReplyBlock({
                 {m.tools.length} tool call{m.tools.length === 1 ? "" : "s"}
               </button>
             )}
+            {/* Copy and Quote sit at the end of this line, where the old Copy link was. */}
+            {actions}
           </div>
         )}
         {open === "tools" && (

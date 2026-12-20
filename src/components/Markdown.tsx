@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { highlightHtml } from "../lib/highlight";
 import { parseMarkdown, type Block, type Inline } from "../lib/markdown";
 
 /** How long a copy button says "Copied". */
@@ -182,7 +183,8 @@ function CodeBlock({ lang, text }: { lang: string; text: string }) {
           {copied === "yes" ? "Copied" : copied === "no" ? "Couldn't copy" : "Copy"}
         </button>
       </div>
-      <pre className="mono">{text}</pre>
+      {/* highlightHtml escapes the code: only its own token spans are markup. */}
+      <pre className="mono" dangerouslySetInnerHTML={{ __html: highlightHtml(text, lang) }} />
     </div>
   );
 }

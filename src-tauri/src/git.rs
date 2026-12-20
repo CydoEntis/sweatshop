@@ -20,6 +20,8 @@ const MAX_BRANCHES_LISTED: usize = 40;
 const REMOTE_GIT_LIMIT: Duration = Duration::from_secs(300);
 /// The most changed files listed after an order.
 const MAX_CHANGED: usize = 300;
+/// The most of one file's diff sent to the chat; past this it's cut, since nobody reads more inline.
+const MAX_DIFF_BYTES: usize = 256 * 1024;
 
 /// Runs git in the place's folder, on whichever machine it lives.
 async fn git(place: &Place, args: &[&str], index: Option<&str>) -> Result<String, String> {
@@ -435,14 +437,53 @@ pub struct Changed {
     files: Vec<ChangedFile>,
     /// More files changed than are listed.
     more: bool,
+    /// The files as the order left them, so each file's diff can be shown later even after
+    /// more work changes them again.
+    after: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ChangedFile {
     path: String,
     /// Deleted by the order, so there is nothing to download.
     gone: bool,
+    /// Made by the order.
+    new: bool,
+    /// Lines added and removed; None for a binary file.
+    added: Option<u32>,
+    removed: Option<u32>,
+}
+
+/// Lines added and removed per path, from `git diff --numstat -z` (renames are off, so each
+/// entry is "added<TAB>removed<TAB>path"). A binary file shows "-" for both.
+fn line_counts(numstat: &str) -> std::collections::HashMap<&str, (Option<u32>, Option<u32>)> {
+    numstat
+        .split('\0')
+        .filter_map(|entry| {
+            let mut parts = entry.trim_start_matches('\n').splitn(3, '\t');
+            let (added, removed, path) = (parts.next()?, parts.next()?, parts.next()?);
+            Some((path, (added.parse().ok(), removed.parse().ok())))
+        })
+        .collect()
+}
+
+/// The files from `git diff --name-status -z`, with their line counts.
+fn changed_files(name_status: &str, numstat: &str) -> Vec<ChangedFile> {
+    let counts = line_counts(numstat);
+    let mut fields = name_status.split('\0').filter(|f| !f.is_empty());
+    let mut files = Vec::new();
+    while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
+        let (added, removed) = counts.get(path).copied().unwrap_or((None, None));
+        files.push(ChangedFile {
+            path: path.to_owned(),
+            gone: status.starts_with('D'),
+            new: status.starts_with('A'),
+            added,
+            removed,
+        });
+    }
+    files
 }
 
 /// The files an order changed: everything that differs from the checkpoint taken before it.
@@ -463,21 +504,99 @@ pub async fn git_changed(
         None,
     )
     .await?;
-    let mut fields = listed.split('\0').filter(|f| !f.is_empty());
-    let mut files = Vec::new();
-    while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
-        files.push(ChangedFile {
-            path: path.to_owned(),
-            gone: status.starts_with('D'),
-        });
-    }
+    let numstat = git(
+        &top,
+        &["diff", "--numstat", "--no-renames", "-z", &tree, &now],
+        None,
+    )
+    .await?;
+    let mut files = changed_files(&listed, &numstat);
     let more = files.len() > MAX_CHANGED;
     files.truncate(MAX_CHANGED);
     Ok(Changed {
         top: top.shown(),
         files,
         more,
+        after: now,
     })
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileDiff {
+    /// The unified diff, from its first "@@" line.
+    text: String,
+    binary: bool,
+    /// The diff was longer than MAX_DIFF_BYTES and ends early.
+    cut: bool,
+}
+
+/// Keeps the hunks of a `git diff` and drops the header above the first "@@".
+fn hunks_only(diff: &str) -> (String, bool) {
+    let binary = diff.lines().any(|l| l.starts_with("Binary files "));
+    let start = diff.find("\n@@").map(|i| i + 1).unwrap_or(diff.len());
+    (diff[start..].to_owned(), binary)
+}
+
+/// Cuts text at the last whole line under `max` bytes.
+fn cut_lines(text: String, max: usize) -> (String, bool) {
+    if text.len() <= max {
+        return (text, false);
+    }
+    let mut end = max;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    let end = text[..end].rfind('\n').map(|i| i + 1).unwrap_or(end);
+    (text[..end].to_owned(), true)
+}
+
+/// One file's changes between two checkpoints, for the chat to show line by line.
+#[tauri::command]
+pub async fn git_file_diff(
+    folder: String,
+    from: String,
+    to: String,
+    path: String,
+    machine: Option<Machine>,
+) -> Result<FileDiff, String> {
+    check_tree(&from)?;
+    check_tree(&to)?;
+    if !safe_relative(&path) {
+        return Err("that path isn't inside the project".into());
+    }
+    let top = top_level(&Place::open(&folder, machine)?)
+        .await
+        .ok_or("this folder isn't a git repository any more")?;
+    // No external diff tools or text converters: the repository's settings must not run programs.
+    let diff = git(
+        &top,
+        &[
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "-U3",
+            &from,
+            &to,
+            "--",
+            &path,
+        ],
+        None,
+    )
+    .await
+    .map_err(|e| {
+        if e.contains("bad object") || e.contains("unknown revision") || e.contains("bad revision")
+        {
+            "This change is no longer in the repository: git has cleaned it up.".to_owned()
+        } else {
+            e
+        }
+    })?;
+    let (text, binary) = hunks_only(&diff);
+    let (text, cut) = cut_lines(text, MAX_DIFF_BYTES);
+    Ok(FileDiff { text, binary, cut })
 }
 
 #[cfg(test)]
@@ -517,6 +636,52 @@ mod tests {
         let (restore, remove) = changes("M\0src/a.ts\0A\0new.txt\0D\0gone.md\0");
         assert_eq!(restore, vec!["src/a.ts", "gone.md"]);
         assert_eq!(remove, vec!["new.txt"]);
+    }
+
+    #[test]
+    fn changed_files_carry_their_line_counts() {
+        let files = changed_files(
+            "M\0src/a.ts\0A\0logo.png\0D\0old.md\0",
+            "3\t1\tsrc/a.ts\0-\t-\tlogo.png\0\x30\t9\told.md\0",
+        );
+        assert_eq!(
+            files,
+            vec![
+                ChangedFile {
+                    path: "src/a.ts".into(),
+                    gone: false,
+                    new: false,
+                    added: Some(3),
+                    removed: Some(1)
+                },
+                ChangedFile {
+                    path: "logo.png".into(),
+                    gone: false,
+                    new: true,
+                    added: None,
+                    removed: None
+                },
+                ChangedFile {
+                    path: "old.md".into(),
+                    gone: true,
+                    new: false,
+                    added: Some(0),
+                    removed: Some(9)
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_diff_keeps_its_hunks_and_is_cut_on_a_line() {
+        let (text, binary) =
+            hunks_only("diff --git a/x b/x\nindex 1..2\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n");
+        assert_eq!(text, "@@ -1 +1 @@\n-a\n+b\n");
+        assert!(!binary);
+        assert!(hunks_only("diff --git a/p b/p\nBinary files a/p and b/p differ\n").1);
+        let (cut, was_cut) = cut_lines("one\ntwo\nthree\n".into(), 9);
+        assert_eq!(cut, "one\ntwo\n");
+        assert!(was_cut);
     }
 
     #[test]

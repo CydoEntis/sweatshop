@@ -130,7 +130,14 @@ export type Reply = {
   startedAt?: number;
   endedAt?: number;
   /** The files the shift changed, from the repository's top folder. */
-  changed?: { top: string; files: { path: string; gone: boolean }[]; more: boolean };
+  changed?: {
+    top: string;
+    files: { path: string; gone: boolean; new?: boolean; added?: number | null; removed?: number | null }[];
+    more: boolean;
+    /** The checkpoints before and after the order, to show each file's diff. Older replies lack them. */
+    before?: string;
+    after?: string;
+  };
   /** How many of the foreman job's recorded events this reply has taken in, so a reopened window
    * asks the background service only for the rest. */
   seen?: number;

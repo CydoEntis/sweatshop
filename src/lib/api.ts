@@ -81,9 +81,14 @@ export const gitCheckpoint = (folder: string, machine?: Remote) => invoke<string
 export type Scrapped = { restored: number; removed: number; backup: string };
 export const gitScrap = (folder: string, tree: string, machine?: Remote) => invoke<Scrapped>("git_scrap", { folder, tree, machine });
 
-export type Changed = { top: string; files: { path: string; gone: boolean }[]; more: boolean };
+export type ChangedFile = { path: string; gone: boolean; new?: boolean; added?: number | null; removed?: number | null };
+/** `after` is the checkpoint of the files as the order left them; replies saved before it existed lack it. */
+export type Changed = { top: string; files: ChangedFile[]; more: boolean; after?: string };
 /** The files an order changed, from the checkpoint taken before it. */
 export const gitChanged = (folder: string, tree: string, machine?: Remote) => invoke<Changed>("git_changed", { folder, tree, machine });
+export type FileDiff = { text: string; binary: boolean; cut: boolean };
+/** One file's changes between two checkpoints. */
+export const gitFileDiff = (folder: string, from: string, to: string, path: string, machine?: Remote) => invoke<FileDiff>("git_file_diff", { folder, from, to, path, machine });
 
 export type GhRepo = { fullName: string; description: string | null; private: boolean; pushedAt: string | null };
 export type GhRepos = { state: "ok"; repos: GhRepo[] } | { state: "missing" } | { state: "signedOut"; detail: string };

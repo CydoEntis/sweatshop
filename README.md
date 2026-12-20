@@ -62,6 +62,13 @@ Hugging Face the first time and kept after that. Yelling heats the floor like Ca
 and an order you mostly yelled comes out in capitals. Settings → General turns the mic button
 and the capitals off.
 
+## What changed
+
+When the project is a git repository, each reply lists the files its order changed, with a
+coloured badge for the file type and the lines added and removed. Click a file to see its diff,
+with syntax highlighting; it compares the files just before the order with how the order left
+them, so later work doesn't change it. Code blocks in replies are highlighted the same way.
+
 ## Notifications
 
 When an order ends in a project or bot chat you aren't looking at, it gets a dot in the sidebar

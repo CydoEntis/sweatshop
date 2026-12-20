@@ -52,6 +52,7 @@ pub fn run() {
             git::git_checkpoint,
             git::git_scrap,
             git::git_changed,
+            git::git_file_diff,
             git::scratch_dir,
             bots::bot_home,
             remote::ssh_hosts,
