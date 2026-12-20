@@ -6,7 +6,7 @@ import { Markdown } from "../chat/Markdown";
 import { messageLevel, messagePoints, readMessage } from "../rage/heat";
 import { LEVELS } from "../rage/rage";
 import { PasteBox, Rounds } from "./JobCard";
-import { approveTo, cardState, fileGroups, prLink, sendBackTo, type FloorJob } from "./line";
+import { approveTo, cardState, fileGroups, jobLabel, prLink, sendBackTo, type FloorJob } from "./line";
 
 const DRAWER_FILE_KEY = "issue.md";
 
@@ -161,10 +161,10 @@ export function JobDrawer({ job, act, onClose, shake }: { job: FloorJob; act: (a
   useEffect(() => box.current?.focus(), []);
   return (
     <div className="fx-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <aside ref={box} tabIndex={-1} className="fx-drawer" role="dialog" aria-label={`${j?.ticket.key ?? "Job"} details`}>
+      <aside ref={box} tabIndex={-1} className="fx-drawer" role="dialog" aria-label={`${jobLabel(v)} details`}>
         <header className="fx-drawer-head">
           <div className="row gap8">
-            <span className="mono fx-id">{j?.ticket.key}</span>
+            <span className="mono fx-id">{jobLabel(v)}</span>
             <span className="fx-repo">
               <i style={{ background: folderColor(job.repo.name) }} />
               {job.repo.name}

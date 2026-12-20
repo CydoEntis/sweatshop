@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json};
 
 use crate::agents::claude;
 use crate::agents::events::Effort;
+use crate::factory::browse;
 use crate::factory::config::{self, Config};
 use crate::factory::driver;
 use crate::factory::git;
@@ -385,6 +386,23 @@ pub async fn factory_line(repo: String) -> Result<line::LineView, String> {
 #[tauri::command]
 pub async fn factory_line_save(repo: String, line: line::Line) -> Result<(), String> {
     line::save(factory_repo(&repo)?, &line)
+}
+
+/// The repo's open tickets to pick from. Only GitHub issues for now.
+#[tauri::command]
+pub async fn factory_tickets(repo: String, query: browse::Query) -> Result<browse::Page, String> {
+    browse::github(factory_repo(&repo)?, &query).await
+}
+
+#[tauri::command]
+pub async fn factory_ticket_labels(repo: String) -> Result<Vec<browse::Label>, String> {
+    browse::github_labels(factory_repo(&repo)?).await
+}
+
+/// One ticket's text, to read before handing it in.
+#[tauri::command]
+pub async fn factory_ticket_text(repo: String, key: String) -> Result<String, String> {
+    browse::github_text(factory_repo(&repo)?, &key).await
 }
 
 /// Takes a repo off the floor. Its `.factory` files and jobs stay where they are.

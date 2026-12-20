@@ -142,7 +142,7 @@ const MULT_MAX = 3;
 export const MULT_WINDOW_MS = 2 * 60 * 1000;
 
 export function shipBonuses(v: JobView): { label: string; points: number }[] {
-  const key = v.job?.ticket.key ?? "a job";
+  const key = v.job ? jobLabel(v) : "a job";
   const clean = (v.job?.rounds.length ?? 0) <= 1;
   return [{ label: `Shipped ${key}`, points: SHIP_POINTS }, ...(clean ? [{ label: "Clean inspection", points: CLEAN_BONUS }] : [])];
 }
@@ -193,4 +193,14 @@ export function fileGroups(files: string[]): { name: string; files: string[] }[]
     { name: "05 Sign-off", files: files.filter((f) => f === "decision.md") },
   ];
   return groups.filter((g) => g.files.length);
+}
+
+/** How a ticket's id reads: `#93` for a GitHub issue, `ENG-412` for the rest. */
+export const ticketLabel = (source: string | undefined, key: string | undefined) => (key ? (source === "github" ? `#${key}` : key) : "?");
+
+export const jobLabel = (v: JobView) => ticketLabel(v.job?.ticket.source, v.job?.ticket.key);
+
+/** Where a listed ticket already is on the line, if it is: the newest job for it in that repo. */
+export function onLine(jobs: FloorJob[], repo: string, source: string, key: string): FloorJob | undefined {
+  return jobs.filter(({ view, repo: r }) => r.settings.path === repo && view.job?.ticket.source === source && view.job.ticket.key === key).at(-1);
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FactoryJob, JobView, RepoView } from "../../shared/api";
-import { approveTo, cardState, changes, chipName, fileGroups, nextMult, prLink, sendBackTo, shipBonuses, shippedSince, tally, waitReason, type FloorJob } from "./line";
+import { approveTo, cardState, changes, chipName, fileGroups, onLine, ticketLabel, nextMult, prLink, sendBackTo, shipBonuses, shippedSince, tally, waitReason, type FloorJob } from "./line";
 
 function view(job: Partial<FactoryJob>, more: Partial<JobView> = {}): JobView {
   return {
@@ -133,5 +133,19 @@ describe("job files", () => {
     const groups = fileGroups(["issue.md", "intake.md", "spec.md", "spec.superseded.md", "round-2/build.md", "round-1/build.md", "round-1/checks.md", "round-1/review-code.md", "feedback.md", "decision.md"]);
     expect(groups.map((g) => g.name)).toEqual(["Ticket", "01 Intake", "02 Blueprint", "03 Assembly", "04 Inspection", "Your notes", "05 Sign-off"]);
     expect(groups[3]?.files).toEqual(["round-1/build.md", "round-1/checks.md", "round-2/build.md"]);
+  });
+});
+
+describe("tickets", () => {
+  it("read as their tracker writes them", () => {
+    expect(ticketLabel("github", "93")).toBe("#93");
+    expect(ticketLabel("linear", "ENG-4")).toBe("ENG-4");
+  });
+
+  it("are found on the line by source and key", () => {
+    const job = on(view({ ticket: { source: "github", key: "93", url: null } }));
+    expect(onLine([job], "/r", "github", "93")).toBe(job);
+    expect(onLine([job], "/r", "github", "94")).toBeUndefined();
+    expect(onLine([job], "/other", "github", "93")).toBeUndefined();
   });
 });

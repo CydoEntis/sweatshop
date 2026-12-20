@@ -3,7 +3,7 @@ import { errorText, factoryAct, factoryFloor, type FactoryAct, type FloorView } 
 import { reportError } from "../../shared/problems";
 import type { Feat } from "../achievements/achievements";
 import type { Bonus } from "../rage/score";
-import { allJobs, changes, nextMult, shipBonuses, shippedSince, waitReason, type FloorJob } from "./line";
+import { allJobs, changes, jobLabel, nextMult, shipBonuses, shippedSince, waitReason, type FloorJob } from "./line";
 
 /** How often the floor is read: often while it's on screen, now and then for the sidebar. */
 const LOOKING_MS = 2000;
@@ -57,12 +57,12 @@ export function useFactory({ looking, award, feat, notifyFactory, showToast }: D
       run.current = { mult, at: now };
       const items = shipBonuses(v);
       award(items, mult);
-      setBurst((b) => ({ n: (b?.n ?? 0) + 1, key: v.job?.ticket.key ?? "", points: items.reduce((s, i) => s + i.points, 0) * mult, mult, clean: items.length > 1 }));
+      setBurst((b) => ({ n: (b?.n ?? 0) + 1, key: jobLabel(v), points: items.reduce((s, i) => s + i.points, 0) * mult, mult, clean: items.length > 1 }));
       feat({ type: "factory", what: "shipped" });
     }
     if (!looking) {
-      for (const { view: v, repo } of c.waiting) notifyFactory(v.dir, `${v.job?.ticket.key} waits on you`, `${waitReason(v)} · ${repo.name}. ${v.job?.title ?? ""}`);
-      for (const { view: v, repo } of c.unread) notifyFactory(v.dir, `Couldn't read ${v.job?.ticket.key}`, `Paste the ticket's text to go on · ${repo.name}`);
+      for (const { view: v, repo } of c.waiting) notifyFactory(v.dir, `${jobLabel(v)} waits on you`, `${waitReason(v)} · ${repo.name}. ${v.job?.title ?? ""}`);
+      for (const { view: v, repo } of c.unread) notifyFactory(v.dir, `Couldn't read ${jobLabel(v)}`, `Paste the ticket's text to go on · ${repo.name}`);
     }
     if (c.sentBack.length) setSentBack((all) => ({ ...all, ...Object.fromEntries(c.sentBack.map((j) => [j.view.dir, Date.now()])) }));
     if (c.lineCleared) feat({ type: "factory", what: "lineClear" });

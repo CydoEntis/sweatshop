@@ -3,6 +3,7 @@
 //! files are Maiker Factory's, so a repository set up for that plugin works here unchanged;
 //! Sweatshop's background service runs the line itself instead of an agent following a script.
 
+pub mod browse;
 pub mod config;
 pub mod driver;
 pub mod forge;

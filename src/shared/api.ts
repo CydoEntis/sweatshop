@@ -231,6 +231,23 @@ export type LineView = { line: Line; builtIn: { name: string; instructions: stri
 export const factoryLine = (repo: string) => invoke<LineView>("factory_line", { repo });
 export const factoryLineSave = (repo: string, line: Line) => invoke<void>("factory_line_save", { repo, line });
 
+/** A ticket to pick from, before it's handed in. Only GitHub issues for now. */
+export type ListedTicket = {
+  source: string;
+  key: string;
+  title: string;
+  labels: { name: string; color: string | null }[];
+  assignees: string[];
+  author: string | null;
+  comments: number;
+  updated: string | null;
+  url: string | null;
+};
+export type TicketQuery = { search?: string; mine?: boolean; label?: string };
+export const factoryTickets = (repo: string, query: TicketQuery) => invoke<{ tickets: ListedTicket[]; more: boolean }>("factory_tickets", { repo, query });
+export const factoryTicketLabels = (repo: string) => invoke<{ name: string; color: string | null }[]>("factory_ticket_labels", { repo });
+export const factoryTicketText = (repo: string, key: string) => invoke<string>("factory_ticket_text", { repo, key });
+
 export const factoryFloor = () => invoke<FloorView>("factory_floor");
 export const factoryFile = (job: string, name: string) => invoke<string>("factory_file", { job, name });
 export const factoryAct = <T = { ok: true }>(act: FactoryAct) => invoke<T>("factory_act", { act });

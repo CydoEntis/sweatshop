@@ -2,7 +2,7 @@ import { useState } from "react";
 import { compactNumber, folderColor, minSec, shortAgo } from "../../shared/format";
 import { AgentLogo, ICON, Stroke } from "../../shared/ui/Icons";
 import { Dots } from "../../shared/ui/Dots";
-import { approveTo, cardState, chipName, GATE, prLink, sendBackTo, type CardState, type FloorJob } from "./line";
+import { approveTo, cardState, chipName, GATE, jobLabel, prLink, sendBackTo, type CardState, type FloorJob } from "./line";
 import type { FactoryAct } from "../../shared/api";
 import { SENT_BACK_MS } from "./useFactory";
 
@@ -27,7 +27,7 @@ function CardTop({ job, many }: { job: FloorJob; many: boolean }) {
   const risk = j?.risk ? RISK[j.risk] : undefined;
   return (
     <div className="fx-card-top">
-      <span className="mono fx-id">{j?.ticket.key ?? "?"}</span>
+      <span className="mono fx-id">{jobLabel(job.view)}</span>
       {many && (
         <span className="fx-repo ellipsis">
           <i style={{ background: folderColor(job.repo.name) }} />
@@ -136,7 +136,7 @@ export function ShippedRow({ job, now, acts }: { job: FloorJob; now: number; act
     <div className={`fx-shipped${state.kind === "closed" ? " closed" : ""}`} onClick={() => acts.open(job.view.dir)}>
       <div className="row gap6">
         <Stroke d={state.kind === "closed" ? ICON.close : ICON.tick} size={12} width={2.8} />
-        <span className="mono fx-id">{j?.ticket.key}</span>
+        <span className="mono fx-id">{jobLabel(job.view)}</span>
         <span className="grow" />
         {finished && <span className="tiny faint">{shortAgo(now - finished * 1000)}</span>}
       </div>
@@ -157,9 +157,9 @@ export function JobCard({ job, active, held, many, dense, now, sentBackAt, acts 
   const j = job.view.job;
   const fresh = sentBackAt !== undefined && now - sentBackAt < SENT_BACK_MS;
   const kind = fresh ? "sentBack" : state.kind;
-  const title = state.kind === "reading" ? `Reading ${j?.ticket.key ?? "the ticket"}…` : state.kind === "unread" ? "Couldn't read the ticket" : (j?.title ?? "A broken job");
+  const title = state.kind === "reading" ? `Reading ${jobLabel(job.view)}…` : state.kind === "unread" ? "Couldn't read the ticket" : (j?.title ?? "A broken job");
   return (
-    <article className={`fx-card is-${kind}${dense ? " dense" : ""}`} aria-label={`${j?.ticket.key ?? "Job"}: ${title}`}>
+    <article className={`fx-card is-${kind}${dense ? " dense" : ""}`} aria-label={`${jobLabel(job.view)}: ${title}`}>
       <CardTop job={job} many={many} />
       <button type="button" className={`fx-title clamp2${state.kind === "reading" ? " muted" : ""}`} onClick={() => acts.open(job.view.dir)}>
         {title}
