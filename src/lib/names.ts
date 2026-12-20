@@ -34,4 +34,4 @@ export const helperName = (taken: Iterable<string> = []) => pickName(HELPERS, ta
 export const helperTag = (badge: string) => (/^\d+$/.test(badge) ? `#${badge}` : badge);
 
 /** How to call whoever runs the order: "Foreman Rosa", or a team PM bot by its own name. */
-export const bossTag = (badge: string, team: boolean) => (team ? badge : `Foreman ${badge}`);
+export const bossTag = (badge: string, team: boolean) => (team ? badge : "Foreman");

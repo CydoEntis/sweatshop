@@ -281,6 +281,15 @@ export function lastOrder(project: Project): Order | undefined {
 }
 
 /** The sidebar's headline for a project: the boss's own name for it, else what they last asked for. */
+/**
+ * Who runs a project, as the boss reads it: a bot or a team's PM by name, otherwise just "the
+ * foreman". A foreman's badge stays inside the app, to tell one foreman's work from the next.
+ */
+export function bossName(p: Project, capital = false): string {
+  if ((p.bot || p.team) && p.foreman) return p.foreman.badge;
+  return capital ? "The foreman" : "the foreman";
+}
+
 export function sessionTitle(p: Project): string {
   // A bot's chat is the bot's name, from its first hello.
   if (p.renamed || p.bot) return p.name;

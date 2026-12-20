@@ -429,7 +429,7 @@ export function Composer(props: {
         ? `Talk to ${project.foreman.badge}, or type / for skills…`
         : project.team
           ? `Give ${project.foreman.badge} (PM) an order, or type / for skills…`
-        : `Give Foreman ${project.foreman.badge} an order, or type / for skills…`
+        : "Give the foreman an order, or type / for skills…"
     : "Waiting for the new foreman…";
 
   return (
@@ -497,7 +497,6 @@ export function Composer(props: {
             <Dock
               shift={shift}
               folder={project.folder}
-              foreman={shift.who}
               rage={accent}
               now={props.now}
               depts={project.depts}

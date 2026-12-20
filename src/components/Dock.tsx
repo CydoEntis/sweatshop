@@ -67,7 +67,6 @@ export function HelperRow({
 export function Dock({
   shift,
   folder,
-  foreman,
   rage,
   now,
   depts,
@@ -79,7 +78,6 @@ export function Dock({
 }: {
   shift: Reply;
   folder: string;
-  foreman: string;
   rage: string;
   now: number;
   depts: boolean;
@@ -116,7 +114,7 @@ export function Dock({
     <div className="dock" role="region" aria-label="Helpers">
       <button type="button" className="dock-head" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span className="disp it dock-title">{crew.some((h) => h.look) ? "Team" : "Helpers"}</span>
-        <span className="dim ellipsis" title={`Foreman ${foreman}'s crew`}>
+        <span className="dim ellipsis" title="The foreman's crew">
           {summary}
         </span>
         {warned && <span className="tag warn">LAST WARNING</span>}

@@ -102,7 +102,7 @@ export function HelperSession({
           <div className="col gap2 grow minw0">
             <span className="disp session-task">{helper.task}</span>
             <span className="mono small dim">
-              {helperTag(helper.badge)} · {department(helper.task)} · {helper.look ? `on ${helper.boss}'s team` : `hired by Foreman ${helper.boss}`}
+              {helperTag(helper.badge)} · {department(helper.task)} · {helper.look ? `on ${helper.boss}'s team` : "hired by the foreman"}
             </span>
           </div>
           <button type="button" className="close bordered" aria-label="Close" onClick={onClose}>

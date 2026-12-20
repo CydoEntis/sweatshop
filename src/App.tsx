@@ -21,11 +21,11 @@ import { PROVIDERS } from "./components/Icons";
 import { BannerWord, BonusPops, EmptyFloor, POP_STAGGER_MS, ShoutWord, type Banner, type Pops, type Shout } from "./components/Overlays";
 import { EFFORTS, modelLabel, modelName } from "./lib/models";
 import { Sidebar } from "./components/Sidebar";
-import { PaneHead, TitleBar } from "./components/TopBar";
+import { PaneHead, ScoreCard, TitleBar } from "./components/TopBar";
 import { agentSkills, botHome, downloadFile, errorText, gitChanged, gitCheckpoint, gitClone, gitInfo, gitPrepare, gitScrap, followJob, remoteOf, runForeman, scratchDir, sendFiles, stopJob } from "./lib/api";
 import { burnRate, canSlip, currentShift, findHelper, projectTokens } from "./lib/crew";
 import { foremanName, helperTag } from "./lib/names";
-import { card, floorReducer, freshProject, isBlankDraft, isBusy, lastOrder, newId, projectLabel, recapOf, restore, runningReply, shiftCount, sys } from "./lib/floor";
+import { bossName, card, floorReducer, freshProject, isBlankDraft, isBusy, lastOrder, newId, projectLabel, recapOf, restore, runningReply, shiftCount, sys } from "./lib/floor";
 import { clock, folderName, parentFolder } from "./lib/format";
 import { Fx, LOW_EFFECTS, prefersReducedMotion, RUSH_PER_KEY, rushNow } from "./lib/fx";
 import { matches } from "./lib/keys";
@@ -184,7 +184,7 @@ export default function App() {
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const rootRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
-  const scoreRef = useRef<HTMLDivElement>(null);
+  const scoreRef = useRef<HTMLSpanElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fxRef = useRef<Fx | null>(null);
   const countRaf = useRef(0);
@@ -481,7 +481,7 @@ export default function App() {
       if (!r.earned.length) return;
       setUnlocks((q) => [...q, ...r.earned]);
       sfx("trophy");
-      awardRef.current(r.earned.map((a) => ({ label: `🏆 ${a.name}`, points: TIER_POINTS[a.tier] })));
+      awardRef.current(r.earned.map((a) => ({ label: a.name, points: TIER_POINTS[a.tier] })));
     },
     // Stable, so the many callbacks that count things don't need it in their dependencies.
     [sfx],
@@ -630,7 +630,7 @@ export default function App() {
       dispatch({
         type: "say",
         projectId,
-        message: sys(`Foreman ${p.foreman.badge} switched to ${PROVIDERS[provider].label} · ${name}.${recap ? " They get a recap of this chat with your next order." : ""}`),
+        message: sys(`${bossName(p, true)} switched to ${PROVIDERS[provider].label} · ${name}.${recap ? " They get a recap of this chat with your next order." : ""}`),
       });
     },
     [patch, latest],
@@ -731,7 +731,7 @@ export default function App() {
       const recap = recapOf(p.messages);
       dispatch({ type: "foreman", projectId, foreman: { ...p.foreman, badge, sessionId: undefined, handover: recap || undefined, handoverPending: Boolean(recap), recap: true, shouts: 0 } });
       const names = team ? team.bots.map((id) => botsRef.current.find((b) => b.id === id)?.name).filter(Boolean).join(", ") : "";
-      const line = pm ? `${pm.name} is PM now, with ${names}.` : `Back to the standard crew: Foreman ${badge}.`;
+      const line = pm ? `${pm.name} is PM now, with ${names}.` : "Back to the standard crew.";
       dispatch({ type: "say", projectId, message: sys(`${line}${recap ? " They get a recap of this chat with your next order." : ""}`) });
     },
     [latest, patch, showToast],
@@ -1103,7 +1103,7 @@ export default function App() {
       if (after?.warned && done && !done.cut) {
         patch(projectId, { warned: false });
         if (done.error || done.crew.some((h) => h.outcome === "failed")) setTimeout(() => void fireRef.current(projectId, { auto: true }), AUTO_FIRE_MS);
-        else dispatch({ type: "say", projectId, message: card("Warning lifted", `That shift had no failures, so Foreman ${done.who} keeps the job.`, "#6FD6A8") });
+        else dispatch({ type: "say", projectId, message: card("Warning lifted", "That shift had no failures, so the foreman keeps the job.", "#6FD6A8") });
       }
       return text;
     },
@@ -1179,9 +1179,9 @@ export default function App() {
       dispatch({
         type: "say",
         projectId: p.id,
-        message: sys(`${p.bot || p.team ? "" : "Foreman "}${p.foreman?.badge}${p.team ? " (PM)" : ""} clocked in on ${PROVIDERS[p.provider].label} ${modelName(p)}${effort ? `, ${effort} reasoning` : ""}`),
+        message: sys(`${bossName(p, true)}${p.team ? " (PM)" : ""} clocked in on ${PROVIDERS[p.provider].label} ${modelName(p)}${effort ? `, ${effort} reasoning` : ""}`),
       });
-      bannerWord("TIME TO CLOCK IN", p.team ? `${p.foreman?.badge} and the team are on the floor` : `${p.bot ? "" : "Foreman "}${p.foreman?.badge} is on the floor`);
+      bannerWord("TIME TO CLOCK IN", p.team ? `${p.foreman?.badge} and the team are on the floor` : `${bossName(p, true)} is on the floor`);
       return folder;
     },
     [bannerWord, patch, showToast],
@@ -1430,7 +1430,7 @@ export default function App() {
       const old = p.foreman;
       const next = foremanName([old.badge, ...p.fired]);
       const why = opts.auto ? "Last warning ignored. Firing" : opts.clean ? "Clean house: firing" : "Firing";
-      dispatch({ type: "say", projectId, message: sys(`${why} Foreman ${old.badge} · ${clock()}`) });
+      dispatch({ type: "say", projectId, message: sys(`${why} ${bossName(p)} · ${clock()}`) });
       if (opts.auto) shoutWord("YOU WERE WARNED", "#FF9F1C");
 
       const running = runningReply(p);
@@ -1461,8 +1461,8 @@ export default function App() {
 
       await sleep(NEW_FOREMAN_MS);
       dispatch({ type: "foreman", projectId, foreman: { badge: next, handover: note || undefined, handoverPending: Boolean(note), shouts: 0 } });
-      dispatch({ type: "say", projectId, message: sys(`Foreman ${next} walked onto the floor · ${clock()}`) });
-      if (note) dispatch({ type: "say", projectId, message: sys(`Foreman ${next} has the handover note. It goes in with your next order.`) });
+      dispatch({ type: "say", projectId, message: sys(`A new foreman walked onto the floor · ${clock()}`) });
+      if (note) dispatch({ type: "say", projectId, message: sys("The new foreman has the handover note. It goes in with your next order.") });
       sfx("ding");
       setBusyFiring((b) => ({ ...b, [projectId]: false }));
     },
@@ -1549,10 +1549,10 @@ export default function App() {
           addHeat(p.id, cost);
           return review(p.id);
         case "warning":
-          if (p.warned) return showToast(`Foreman ${p.foreman?.badge} is already on a last warning.`);
+          if (p.warned) return showToast(`${bossName(p, true)} is already on a last warning.`);
           addHeat(p.id, cost);
           patch(p.id, { warned: true });
-          dispatch({ type: "say", projectId: p.id, message: card("/warning", `You warned Foreman ${p.foreman?.badge}. If anything fails in the next shift, they get fired automatically.`, "#FF9F1C") });
+          dispatch({ type: "say", projectId: p.id, message: card("/warning", `You warned ${bossName(p)}. If anything fails in the next shift, they get fired automatically.`, "#FF9F1C") });
           shoutWord("LAST WARNING", "#FF9F1C");
           return quakeBox(2);
         case "departments": {
@@ -1669,7 +1669,7 @@ export default function App() {
   const openSession = session && latest(session.projectId);
   const sessionHelper = openSession && session ? findHelper(openSession, session.helperId) : undefined;
   const moodShort = !selected?.foreman ? "foreman on the way" : boiling || heat >= 95 ? "has left their body" : selected.warned ? "updating their resume" : LEVELS[level].mood.replace(/^is /, "");
-  const mood = selected?.foreman ? `${selected.bot || selected.team ? "" : "Foreman "}${selected.foreman.badge} ${moodShort.startsWith("has") ? moodShort : `is ${moodShort}`}` : "";
+  const mood = selected?.foreman ? `${bossName(selected, true)} ${moodShort.startsWith("has") ? moodShort : `is ${moodShort}`}` : "";
   const reporting = Boolean(selected && (reportUntil[selected.id] ?? 0) > now);
 
 
@@ -1697,7 +1697,7 @@ export default function App() {
     if (!p.fresh) {
       items.push({ label: floorOpen ? "Close the floor" : "Open the floor", onPick: () => setFloorOpen(!floorOpen) });
       if (!p.bot) items.push({ label: p.team ? "Change crew…" : "Put a bot team on it…", onPick: () => setModal("crew") });
-      if (p.foreman) items.push({ label: p.bot || p.team ? `Fire ${p.foreman.badge}` : `Fire Foreman ${p.foreman.badge}`, danger: true, onPick: () => setModal("fire") });
+      if (p.foreman) items.push({ label: `Fire ${bossName(p)}`, danger: true, onPick: () => setModal("fire") });
     }
     items.push("gap", close);
     return items;
@@ -1706,27 +1706,25 @@ export default function App() {
     <div ref={rootRef} className={`app${quaking && !reduced ? " boil" : ""}${reduced ? " still" : ""}`} style={{ borderTop: `${TOP_BAR[stage]} solid ${accent}` }} onKeyDown={onRootKey}>
       <BotDefs />
       <div className="vignette" aria-hidden style={{ boxShadow: VIGNETTE[stage] }} />
-      <TitleBar
-        level={level}
-        accent={accent}
-        headBg={HEAD_BG[stage]}
-        score={stats.score}
-        shown={shown}
-        bump={bump}
-        streak={stats.streak}
-        streakSince={stats.lastReplyAt}
-        now={now}
-        sound={settings.sound}
-        scoreRef={scoreRef}
-        onSound={() => setSettings((s) => ({ ...s, sound: !s.sound }))}
-        onSettings={() => openSettings("general")}
-        trophies={{ got: Object.keys(progress.unlocked).length, total: ACHIEVEMENTS.length }}
-        onTrophies={openTrophies}
-      />
+      <TitleBar level={level} headBg={HEAD_BG[stage]} />
       <div className="body">
           <Sidebar
             update={updates.offer && { version: updates.offer.version, onOpen: () => openSettings("updates") }}
-            trophies={{ got: Object.keys(progress.unlocked).length, total: ACHIEVEMENTS.length, onOpen: openTrophies }}
+            score={
+              <ScoreCard
+                accent={accent}
+                score={stats.score}
+                shown={shown}
+                bump={bump}
+                streak={stats.streak}
+                streakSince={stats.lastReplyAt}
+                now={now}
+                scoreRef={scoreRef}
+                trophies={{ got: Object.keys(progress.unlocked).length, total: ACHIEVEMENTS.length }}
+                onOpen={openTrophies}
+              />
+            }
+            sound={{ on: settings.sound, onToggle: () => setSettings((s) => ({ ...s, sound: !s.sound })) }}
             projects={floor.projects}
             selectedId={floor.selectedId}
             heats={heats}
@@ -1774,9 +1772,7 @@ export default function App() {
                 moodShort={moodShort}
                 tokens={totals.total}
                 wasted={totals.wasted}
-                canFire={Boolean(selected.foreman && !busyFiring[selected.id])}
                 onTokens={() => setModal("tokens")}
-                onFire={() => setModal("fire")}
               />
             )}
             {selected ? (
@@ -1889,7 +1885,7 @@ export default function App() {
       )}
       {modal === "fire" && selected?.foreman && (
         <Confirm
-          title={selected.bot || selected.team ? `Fire ${selected.foreman.badge}?` : `Fire Foreman ${selected.foreman.badge}?`}
+          title={`Fire ${bossName(selected)}?`}
           text={
             selected.bot
               ? "They go to the Fired pile in the Break Room and can't chat until you rehire them. Their notes and this chat stay."
@@ -1907,7 +1903,7 @@ export default function App() {
       {modal === "clean" && selected?.foreman && (
         <Confirm
           title="Clean house?"
-          text={`Foreman ${selected.foreman.badge} and the whole crew get pink slips. The foreman writes a handover note first, so the new foreman starts with what matters.`}
+          text={`${bossName(selected, true)} and the whole crew get pink slips. The foreman writes a handover note first, so the new foreman starts with what matters.`}
           color="#FF1F3D"
           keep="Not today"
           go="Everybody out"

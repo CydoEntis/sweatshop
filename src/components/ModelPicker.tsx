@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { codexModels, errorText, type CodexModel } from "../lib/api";
 import { isMac } from "../lib/keys";
 import { CLAUDE_MODELS, codexEfforts, EFFORTS, modelKey, type ModelChoice } from "../lib/models";
+import { bossName } from "../lib/floor";
 import { loadFavModels, saveFavModels } from "../lib/storage";
 import type { Effort, Project, Provider } from "../lib/types";
 import { AgentLogo, ICON, PROVIDERS, Stroke } from "./Icons";
@@ -148,7 +149,7 @@ export function ModelPicker({
     ? undefined
     : busy
       ? `Mid-order. Switch to ${PROVIDERS[hiModel.provider].label} once the foreman's done.`
-      : `Switches Foreman ${project.foreman.badge} to ${PROVIDERS[hiModel.provider].label}, with a recap of this chat.`;
+      : `Switches ${bossName(project)} to ${PROVIDERS[hiModel.provider].label}, with a recap of this chat.`;
 
   return (
     <div className="pop-menu model-picker pi" role="dialog" aria-label="Agent, model and reasoning" data-menu>

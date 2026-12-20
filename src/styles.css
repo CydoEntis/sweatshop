@@ -244,12 +244,6 @@ button:disabled {
   color: var(--bad);
 }
 
-.vr {
-  width: 1px;
-  height: 30px;
-  background: var(--line);
-  flex: none;
-}
 
 /* ——— Frame ——— */
 
@@ -382,21 +376,6 @@ button:disabled {
   font-weight: 650;
 }
 
-.fire-chip {
-  height: 20px;
-  padding: 0 7px;
-  border-radius: 5px;
-  background: #ff1f3d26;
-  color: #ff6b57;
-  font-size: 11px;
-  font-weight: 800;
-  white-space: nowrap;
-  flex: none;
-}
-.fire-chip:hover:not(:disabled) {
-  background: #ff1f3d;
-  color: var(--c-0a0908, #0a0908);
-}
 
 .tok {
   white-space: nowrap;
@@ -416,18 +395,6 @@ button:disabled {
   font-size: 11px;
 }
 
-.rank {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 3px 8px 3px 4px;
-  margin-left: -4px;
-  border-radius: 10px;
-  text-align: left;
-}
-.rank:hover {
-  background: color-mix(in srgb, var(--c-ffffff, #ffffff) 5%, transparent);
-}
 .rank-trophies {
   display: inline-flex;
   align-items: center;
@@ -479,47 +446,6 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
-.streak {
-  display: grid;
-  grid-template-columns: auto;
-  justify-items: center;
-  width: 52px;
-}
-.mult {
-  font-family: "Inter Variable", Inter, system-ui, sans-serif;
-  font-style: italic;
-  font-weight: 900;
-  line-height: 0.9;
-  transition:
-    color 0.3s,
-    font-size 0.2s;
-}
-.mult.ma {
-  animation: ma 0.5s cubic-bezier(0.2, 1.3, 0.4, 1);
-}
-.mult.mb {
-  animation: mb 0.5s cubic-bezier(0.2, 1.3, 0.4, 1);
-}
-.streak-bar {
-  width: 40px;
-  height: 2px;
-  background: var(--line);
-  border-radius: 2px;
-  overflow: hidden;
-  margin-top: 3px;
-}
-.streak-bar > span {
-  display: block;
-  height: 100%;
-  transition: width 0.2s linear;
-}
-.streak-word {
-  font-size: 8px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  margin-top: 2px;
-  white-space: nowrap;
-}
 
 .icon-btn {
   width: 32px;
@@ -5453,21 +5379,6 @@ button.trow:hover {
 .ach-next {
   margin-right: 28px;
 }
-.side-trophies {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: 32px;
-  padding: 0 9px;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #f5c542;
-  flex: none;
-}
-.side-trophies:hover {
-  background: var(--c-17130f, #17130f);
-}
 
 /* ——— No borders: areas are told apart by shade. Rails var(--c-0c0a08, #0c0a08), panels var(--c-15110e, #15110e)–var(--c-17130f, #17130f),
    controls var(--c-1c1814, #1c1814), pressed var(--c-221c17, #221c17)–var(--c-2a231d, #2a231d); selected is a fill, status a faint wash. ——— */
@@ -6312,5 +6223,52 @@ button.trow:hover {
 /* The note under the box is small and dim; its menu reads like every other menu. */
 .crew-note-wrap .pop-menu {
   font-size: 14px;
+  color: var(--ink);
+}
+
+/* ——— Your score, at the foot of the sidebar ——— */
+.score-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0 2px;
+  padding: 9px 10px 9px 8px;
+  border-radius: 10px;
+  text-align: left;
+  background: var(--c-15110e, #15110e);
+  box-shadow: inset 0 0 0 1px var(--c-221c17, #221c17);
+}
+.score-card:hover {
+  background: var(--c-1c1814, #1c1814);
+}
+.rank-hex {
+  flex: none;
+}
+.score-card .score {
+  font-size: 17px;
+  min-width: 0;
+}
+.score-card .xp {
+  width: auto;
+  min-width: 40px;
+}
+.streak-pill {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--c-221c17, #221c17);
+  font: italic 900 11px/1.4 "Inter Variable", Inter, sans-serif;
+}
+.streak-pill.ma {
+  animation: ma 0.5s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+.streak-pill.mb {
+  animation: mb 0.5s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+.side-sound {
+  flex: none;
+  color: var(--dim);
+}
+.side-sound[aria-pressed="true"] {
   color: var(--ink);
 }

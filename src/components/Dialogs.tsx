@@ -151,7 +151,7 @@ export function TokensDialog({ projects, stats, onOpenHelper, onClose }: { proje
               <div key={p.id} className="trow proj-cols">
                 <span className="strong ellipsis">{p.name}</span>
                 <span className="dim2 ellipsis">
-                  {p.foreman?.badge ?? "–"} <span className="dim">{PROVIDERS[p.provider].label}</span>
+                  {p.bot || p.team ? (p.foreman?.badge ?? "–") : "Foreman"} <span className="dim">{PROVIDERS[p.provider].label}</span>
                 </span>
                 <span className="mono">{p.messages.filter((m) => m.kind === "reply" && !m.handover).length}</span>
                 <span className="mono">{helpers}</span>

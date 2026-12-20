@@ -77,7 +77,8 @@ export function Sidebar({
   access,
   onAddMachine,
   onSettings,
-  trophies,
+  score,
+  sound,
   update,
   bots,
   unread,
@@ -103,7 +104,9 @@ export function Sidebar({
   access: Access;
   onAddMachine: () => void;
   onSettings: () => void;
-  trophies: { got: number; total: number; onOpen: () => void };
+  /** Your score, rank and achievements, above Settings. */
+  score: ReactNode;
+  sound: { on: boolean; onToggle: () => void };
   /** A newer Sweatshop, waiting to be installed from Settings. */
   update?: { version: string; onOpen: () => void };
   /** Projects and bot chats that finished or need the boss since they last looked. */
@@ -279,7 +282,7 @@ export function Sidebar({
 
         </>
       )}
-      <SideFoot projects={work} machines={machines} filter={shownFilter} onFilter={setFilter} onAddMachine={onAddMachine} onSettings={onSettings} update={update} trophies={trophies} />
+      <SideFoot projects={work} machines={machines} filter={shownFilter} onFilter={setFilter} onAddMachine={onAddMachine} onSettings={onSettings} update={update} score={score} sound={sound} />
 
       {hovered && hover && <HoverCard project={hovered} heat={heats[hovered.id] ?? 0} now={now} access={access} top={hover.top} left={hover.left} />}
     </aside>
@@ -477,7 +480,7 @@ function HoverCard({ project: p, heat, now, access, top, left }: { project: Proj
     { key: "Machine", value: p.machine ? `${p.machine.name} (${p.machine.host})` : "This PC" },
     {
       key: "Foreman",
-      value: <span style={{ color: PROVIDERS[p.provider].color }}>{[p.foreman?.badge, PROVIDERS[p.provider].label, modelName(p), effort].filter(Boolean).join(" · ")}</span>,
+      value: <span style={{ color: PROVIDERS[p.provider].color }}>{[p.bot || p.team ? p.foreman?.badge : undefined, PROVIDERS[p.provider].label, modelName(p), effort].filter(Boolean).join(" · ")}</span>,
     },
     { key: "Access", value: <span className={access.danger ? "err" : ""}>{access.name}</span> },
     { key: "Orders", value: orders ? `${orders}${last ? ` · last “${last}”` : ""}` : "none yet" },
@@ -532,7 +535,8 @@ function SideFoot({
   onAddMachine,
   onSettings,
   update,
-  trophies,
+  score,
+  sound,
 }: {
   projects: Project[];
   machines: Machine[];
@@ -541,7 +545,9 @@ function SideFoot({
   onAddMachine: () => void;
   onSettings: () => void;
   update?: { version: string; onOpen: () => void };
-  trophies: { got: number; total: number; onOpen: () => void };
+  /** Your score, rank and achievements, above Settings. */
+  score: ReactNode;
+  sound: { on: boolean; onToggle: () => void };
 }) {
   const [open, setOpen] = useState(false);
   const foot = useRef<HTMLDivElement>(null);
@@ -616,14 +622,14 @@ function SideFoot({
           <Stroke d={ICON.chevron} size={9} width={3.2} />
         </span>
       </button>
+      {score}
       <div className="side-bottom">
         <button type="button" className="side-settings" onClick={onSettings}>
           <Stroke d={ICON.gear} size={15} />
           Settings
         </button>
-        <button type="button" className="side-trophies" title="Achievements" aria-label={`Achievements: ${trophies.got} of ${trophies.total}`} onClick={trophies.onOpen}>
-          🏆 <span className="mono">{trophies.got}</span>
-          <span className="dim2 mono">/ {trophies.total}</span>
+        <button type="button" className="icon-btn ghost side-sound" aria-pressed={sound.on} aria-label={sound.on ? "Sound on" : "Sound off"} title={sound.on ? "Sound on" : "Sound off"} onClick={sound.onToggle}>
+          <Stroke d={sound.on ? ICON.soundOn : ICON.soundOff} size={16} />
         </button>
         {update && (
           <button type="button" className="side-update" title={`Sweatshop ${update.version} is out. Install it from Settings.`} onClick={update.onOpen}>

@@ -152,7 +152,7 @@ function ReplyBlock({
   const toggle = (s: Section) => setOpen(open === s ? undefined : s);
   const crewWord = `${crew.length} ${crew.some((h) => h.look) ? "bot" : "helper"}${crew.length === 1 ? "" : "s"}${working ? ` · ${working} working` : failed ? ` · ${failed} failed` : ""}`;
   return (
-    <div className="reply" title={`Foreman ${m.who}`}>
+    <div className="reply">
       <Face provider={m.provider ?? project.provider} face={face} heat={heat} />
       <div className="reply-body">
         {(m.cut || m.scrapped || live) && (
@@ -365,17 +365,14 @@ export const Chat = memo(function Chat({
                     Fired
                   </span>
                   <span>
-                    Foreman {m.who} got a pink slip and left · {m.at}
+                    The foreman got a pink slip and left · {m.at}
                   </span>
                 </div>
               )}
               {m.kind === "handover" && (
                 <div className="handover">
                   <div className="handover-head">
-                    <span className="strong">{m.mode === "sent" ? `Handover note from Foreman ${m.from}` : `Foreman ${m.to} got the handover note`}</span>
-                    <span className="mono dim">
-                      {m.from} → {m.to}
-                    </span>
+                    <span className="strong">{m.mode === "sent" ? "Handover note from the old foreman" : "The new foreman got the handover note"}</span>
                   </div>
                   <div className="handover-text">
                     <Markdown text={m.text} onCopied={onToast} />

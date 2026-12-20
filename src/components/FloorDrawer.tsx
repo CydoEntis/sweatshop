@@ -1,4 +1,5 @@
 import { burnRate, canSlip, elapsed, grade, GRADE_COLOR, verdict, wasted, wasteReason } from "../lib/crew";
+import { bossName } from "../lib/floor";
 import { compactNumber, shortPaths } from "../lib/format";
 import { department } from "../lib/skills";
 import type { Helper, Project, Reply } from "../lib/types";
@@ -156,7 +157,7 @@ export function FloorDrawer({
         <div className="foreman-node" style={{ boxShadow: `0 0 0 1.5px ${rage}55, 0 0 30px ${rage}22` }}>
           {face ? <BotPortrait look={face} size={46} /> : <ForemanAvatar provider={project.provider} size={46} />}
           <div className="col gap2">
-            <span className="disp it" style={{ color: rage }} title={project.foreman ? `Foreman ${project.foreman.badge}` : undefined}>
+            <span className="disp it" style={{ color: rage }} title={bossName(project, true)}>
               {status}
             </span>
             <span className="mono tiny dim2" title={project.foreman ? mood : undefined}>

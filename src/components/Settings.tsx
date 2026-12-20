@@ -8,6 +8,7 @@ import { DEFAULT_KEYS } from "../lib/storage";
 import type { Bot } from "../lib/bots";
 import type { Keys, Machine, Notify, PermissionMode, Provider, Settings, ToastKind, ToastSpot, UpdateChannel } from "../lib/types";
 import { BotPortrait } from "./BotPortrait";
+import { ICON as GLYPHS, Stroke } from "./Icons";
 import { MARK } from "./Brand";
 import type { Updates } from "../lib/useUpdates";
 import { Modal } from "./Dialogs";
@@ -87,7 +88,7 @@ export function SettingsDialog(props: Props) {
           ))}
           <span className="grow" />
           <button type="button" className="set-trophies" onClick={props.onTrophies}>
-            <span aria-hidden>🏆</span>
+            <Stroke d={GLYPHS.award} size={18} width={2} />
             <span className="col grow">
               <span className="strong">Achievements</span>
               <span className="mono small">
