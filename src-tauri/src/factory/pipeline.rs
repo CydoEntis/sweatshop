@@ -1,22 +1,29 @@
-//! Who works each station: Sweatshop's built-in agents, or the repo's own, named in
-//! `.factory/pipeline.json` as Maiker Factory reads it. Stations can't be added; a repo swaps
-//! an agent or adds reviewers that join when intake flags their area.
+//! Who works each station: Sweatshop's built-in agents, instructions written in Sweatshop, or
+//! the repo's own agent files, named in `.factory/pipeline.json`. Stations can't be added; a
+//! repo swaps an agent or adds reviewers that join when intake flags their area. Files written
+//! for Maiker Factory (`maiker:` names) still read.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
 use crate::factory::config::FOLDER;
 use crate::factory::job::{GATE, plain_name};
 
-const PIPELINE_FILE: &str = "pipeline.json";
+pub const PIPELINE_FILE: &str = "pipeline.json";
 const STAGES: [&str; 5] = ["intake", "spec", "build", "review", "approve"];
+/// The prefix of a built-in agent's name.
+pub const BUILT_IN_PREFIX: &str = "sweatshop:";
+const OLD_BUILT_IN_PREFIX: &str = "maiker:";
+/// The prefix of instructions written in Sweatshop, kept in `.factory/agents/`.
+pub const CUSTOM_PREFIX: &str = "custom:";
+pub const CUSTOM_FOLDER: &str = "agents";
 /// The reviewer every round needs; it has no `when`.
 pub const CODE_REVIEWER: &str = "code";
 const MAX_AGENT_NAME: usize = 64;
 
-const BUILT_IN: [(&str, &str); 7] = [
+pub const BUILT_IN: [(&str, &str); 7] = [
     ("intake", include_str!("stations/intake.md")),
     ("spec-writer", include_str!("stations/spec-writer.md")),
     ("builder", include_str!("stations/builder.md")),
@@ -76,48 +83,67 @@ fn reviewer_name(agent: &str) -> String {
     name.strip_suffix("-reviewer").unwrap_or(name).to_owned()
 }
 
-fn built_in(name: &str) -> Option<Agent> {
-    let bare = name.strip_prefix("maiker:").unwrap_or(name);
+/// The built-in agent a name means, without its prefix: `sweatshop:builder` -> builder.
+pub fn built_in_name(name: &str) -> Option<&'static str> {
+    let bare = name
+        .strip_prefix(BUILT_IN_PREFIX)
+        .or_else(|| name.strip_prefix(OLD_BUILT_IN_PREFIX))
+        .unwrap_or(name);
     let bare = if bare == "reviewer-code" {
         "code-reviewer"
     } else {
         bare
     };
+    BUILT_IN.iter().find(|(n, _)| *n == bare).map(|(n, _)| *n)
+}
+
+fn built_in(name: &str) -> Option<Agent> {
+    let bare = built_in_name(name)?;
     BUILT_IN
         .iter()
         .find(|(n, _)| *n == bare)
         .map(|(n, text)| Agent {
-            name: format!("maiker:{n}"),
+            name: format!("{BUILT_IN_PREFIX}{n}"),
             instructions: (*text).to_owned(),
         })
 }
 
-fn without_front_matter(text: &str) -> &str {
+/// A name the repo's agent files can have: no paths, nothing odd.
+pub fn file_name_ok(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= MAX_AGENT_NAME
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+}
+
+/// Where an agent's file is: `.factory/agents/` for instructions written in Sweatshop,
+/// `.claude/agents/` for the repo's own.
+pub fn agent_path(repo: &Path, name: &str) -> Option<PathBuf> {
+    let (folder, file) = match name.strip_prefix(CUSTOM_PREFIX) {
+        Some(file) => (repo.join(FOLDER).join(CUSTOM_FOLDER), file),
+        None => (repo.join(".claude").join("agents"), name),
+    };
+    file_name_ok(file).then(|| folder.join(format!("{file}.md")))
+}
+
+pub fn without_front_matter(text: &str) -> &str {
     let Some(rest) = text.strip_prefix("---") else {
         return text;
     };
     rest.split_once("\n---").map_or(text, |(_, body)| body)
 }
 
-/// A built-in agent, or the repo's own agent file in `.claude/agents/`.
+/// A built-in agent, instructions written in Sweatshop, or the repo's own agent file.
 fn agent(repo: &Path, name: &str) -> Result<Agent, String> {
     if let Some(found) = built_in(name) {
         return Ok(found);
     }
-    let plain = !name.is_empty()
-        && name.len() <= MAX_AGENT_NAME
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'));
-    if !plain {
+    let Some(path) = agent_path(repo, name) else {
         return Err(format!(
-            "the pipeline names agent {name:?}; Sweatshop runs its own agents and the repo's files in .claude/agents"
+            "the pipeline names agent {name:?}; Sweatshop runs its own agents, ones written in it, and the repo's files in .claude/agents"
         ));
-    }
-    let path = repo
-        .join(".claude")
-        .join("agents")
-        .join(format!("{name}.md"));
+    };
     let text = fs::read_to_string(&path).map_err(|_| {
         format!(
             "the pipeline names agent {name:?} but {} isn't there",
@@ -132,20 +158,25 @@ fn agent(repo: &Path, name: &str) -> Result<Agent, String> {
 
 fn default_stages() -> Value {
     serde_json::json!({
-        "intake": { "agent": "maiker:intake" },
-        "spec": { "agent": "maiker:spec-writer" },
-        "build": { "agent": "maiker:builder" },
+        "intake": { "agent": "sweatshop:intake" },
+        "spec": { "agent": "sweatshop:spec-writer" },
+        "build": { "agent": "sweatshop:builder" },
         "review": [
-            { "agent": "maiker:code-reviewer" },
-            { "agent": "maiker:reviewer-security", "when": "security" },
-            { "agent": "maiker:reviewer-ui", "when": "ui" },
+            { "agent": "sweatshop:code-reviewer" },
+            { "agent": "sweatshop:reviewer-security", "when": "security" },
+            { "agent": "sweatshop:reviewer-ui", "when": "ui" },
         ],
-        "approve": { "agent": "maiker:approver" },
+        "approve": { "agent": "sweatshop:approver" },
     })
 }
 
-pub fn load(repo: &Path) -> Result<Pipeline, String> {
-    let path = repo.join(FOLDER).join(PIPELINE_FILE);
+pub fn pipeline_path(repo: &Path) -> PathBuf {
+    repo.join(FOLDER).join(PIPELINE_FILE)
+}
+
+/// The stations as `pipeline.json` names them, over the defaults.
+pub fn stages(repo: &Path) -> Result<Value, String> {
+    let path = pipeline_path(repo);
     let mut stages = default_stages();
     if let Ok(text) = fs::read_to_string(&path) {
         let given: Value = serde_json::from_str(&text)
@@ -163,6 +194,19 @@ pub fn load(repo: &Path) -> Result<Pipeline, String> {
             stages[stage] = value.clone();
         }
     }
+    Ok(stages)
+}
+
+/// A reviewer's name: the one given, or one made from its agent's.
+pub fn reviewer_name_of(entry: &Value, agent_name: &str) -> String {
+    entry["name"]
+        .as_str()
+        .map_or_else(|| reviewer_name(agent_name), str::to_owned)
+}
+
+pub fn load(repo: &Path) -> Result<Pipeline, String> {
+    let path = pipeline_path(repo);
+    let stages = stages(repo)?;
     let bad = || {
         format!(
             "{}: each station needs an \"agent\", and review a list of them",
@@ -175,9 +219,7 @@ pub fn load(repo: &Path) -> Result<Pipeline, String> {
     let mut review: Vec<Reviewer> = Vec::new();
     for entry in stages["review"].as_array().ok_or_else(bad)? {
         let agent_name = entry["agent"].as_str().ok_or_else(bad)?;
-        let name = entry["name"]
-            .as_str()
-            .map_or_else(|| reviewer_name(agent_name), str::to_owned);
+        let name = reviewer_name_of(entry, agent_name);
         if !plain_name(&name) || name == GATE || review.iter().any(|r| r.name == name) {
             return Err(format!(
                 "{}: reviewer name {name:?} is invalid or used twice; set \"name\"",

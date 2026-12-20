@@ -1014,3 +1014,94 @@ button.fx-title:hover {
 .fx-setup-grid .seg button {
   white-space: nowrap;
 }
+
+/* ——— Setup: tabs, the stations and the rules ——— */
+.fx-setup-tabs {
+  align-self: flex-start;
+  margin-top: 10px;
+  background: var(--c-0e0c0a, #0e0c0a);
+}
+.fx-setup-grid[hidden] {
+  display: none;
+}
+.fx-line {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fx-station,
+.fx-station-group {
+  display: flex;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--c-1a1612, #1a1612);
+}
+.fx-station-group {
+  flex-direction: column;
+  gap: 8px;
+}
+.fx-station-name {
+  width: 230px;
+  flex: none;
+}
+.fx-reviewer {
+  padding: 10px 12px;
+  background: var(--c-110f0d, #110f0d);
+  align-items: flex-start;
+}
+.fx-reviewer .fx-station-name {
+  width: 216px;
+}
+.fx-area {
+  width: 96px;
+  height: 26px;
+}
+.fx-source {
+  align-items: center;
+}
+.icon-btn.on {
+  color: var(--ink);
+  background: var(--c-221e1a, #221e1a);
+}
+.fx-instructions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.fx-instructions pre,
+.fx-instructions textarea {
+  width: 100%;
+  box-sizing: border-box;
+  height: 220px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 11.5px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.fx-instructions pre {
+  border-radius: 8px;
+  background: var(--c-0e0c0a, #0e0c0a);
+  color: var(--dim);
+}
+.fx-add-reviewer {
+  align-self: flex-start;
+}
+.fx-footer {
+  height: 64px;
+  padding: 8px 10px;
+  resize: vertical;
+}
+/* Every tab keeps the dialog the same height, so switching doesn't make it jump. */
+.fx-setup-body {
+  min-height: 560px;
+}
+/* The dialog scrolls as a whole; its parts keep their height instead of squeezing under the foot. */
+.fx-setup-body,
+.fx-setup-foot {
+  flex: none;
+}

@@ -15,6 +15,7 @@ use crate::factory::config::{self, Config};
 use crate::factory::driver;
 use crate::factory::git;
 use crate::factory::job::{self, Job, Stage};
+use crate::factory::line;
 use crate::factory::pipeline;
 use crate::factory::settings::{self, Floor, JobNotes, RepoSettings};
 use crate::factory::tickets::{self, tracker_read_tools};
@@ -60,6 +61,10 @@ pub struct ConfigView {
     concurrency: usize,
     pause_all: bool,
     protected_paths: Vec<String>,
+    round_cap: u32,
+    check_timeout_s: u64,
+    branch: String,
+    pr_footer: Option<String>,
 }
 
 impl From<Config> for ConfigView {
@@ -73,6 +78,10 @@ impl From<Config> for ConfigView {
             concurrency: c.concurrency,
             pause_all: c.pause_all,
             protected_paths: c.protected_paths,
+            round_cap: c.round_cap,
+            check_timeout_s: c.check_timeout_s,
+            branch: c.branch,
+            pr_footer: c.pr_footer,
         }
     }
 }
@@ -285,6 +294,9 @@ pub struct Setup {
     pause_all: bool,
     protected_paths: Vec<String>,
     pr_footer: Option<String>,
+    round_cap: u32,
+    check_timeout_s: u64,
+    branch: String,
     provider: Provider,
     model: Option<String>,
     effort: Option<Effort>,
@@ -337,6 +349,9 @@ pub async fn factory_setup(app: tauri::AppHandle, setup: Setup) -> Result<(), St
     );
     values.insert("protected_paths".into(), json!(setup.protected_paths));
     values.insert("pr_footer".into(), text_or_null(&setup.pr_footer));
+    values.insert("round_cap".into(), json!(setup.round_cap));
+    values.insert("check_timeout_s".into(), json!(setup.check_timeout_s));
+    values.insert("branch".into(), json!(setup.branch));
     config::write_local(repo, &values)?;
     let settings = RepoSettings {
         path: setup.repo.clone(),
@@ -346,6 +361,30 @@ pub async fn factory_setup(app: tauri::AppHandle, setup: Setup) -> Result<(), St
         allow: setup.allow,
     };
     settings::save_repo(&data_folder(&app)?, settings)
+}
+
+/// A factory repo's folder, refusing one that has no factory settings.
+fn factory_repo(repo: &str) -> Result<&Path, String> {
+    let root = Path::new(repo);
+    match config::read_layers(root)? {
+        Some(_) => Ok(root),
+        None => Err(format!("{repo} has no factory yet: set it up first")),
+    }
+}
+
+/// Who works each station, for the setup screen. A repo with no factory yet shows the defaults.
+#[tauri::command]
+pub async fn factory_line(repo: String) -> Result<line::LineView, String> {
+    let root = Path::new(&repo);
+    if !root.is_dir() {
+        return Err(format!("{repo} isn't a folder"));
+    }
+    line::view(root)
+}
+
+#[tauri::command]
+pub async fn factory_line_save(repo: String, line: line::Line) -> Result<(), String> {
+    line::save(factory_repo(&repo)?, &line)
 }
 
 /// Takes a repo off the floor. Its `.factory` files and jobs stay where they are.

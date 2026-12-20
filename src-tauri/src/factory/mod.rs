@@ -9,6 +9,7 @@ pub mod forge;
 pub mod gate;
 pub mod git;
 pub mod job;
+pub mod line;
 pub mod pipeline;
 pub mod prompts;
 pub mod runner;

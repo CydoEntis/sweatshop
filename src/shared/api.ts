@@ -179,6 +179,11 @@ export type FactoryConfig = {
   concurrency: number;
   pauseAll: boolean;
   protectedPaths: string[];
+  /** Send-backs before a job waits for you. */
+  roundCap: number;
+  checkTimeoutS: number;
+  branch: string;
+  prFooter: string | null;
 };
 export type RepoView = { settings: RepoSettings; name: string; config: FactoryConfig | null; web: string | null; problem: string | null; jobs: JobView[] };
 export type FloorView = {
@@ -208,12 +213,23 @@ export type FactorySetup = {
   pauseAll: boolean;
   protectedPaths: string[];
   prFooter: string | null;
+  roundCap: number;
+  checkTimeoutS: number;
+  branch: string;
   provider: Provider;
   model: string | null;
   effort: Effort | null;
   allow: string[];
 };
 export type Suggested = { checks: string[]; prepare: string[]; base: string | null };
+
+/** Where a station's instructions come from: Sweatshop's own, written here, or the repo's agent file. */
+export type Pick = { kind: "builtIn"; name: string } | { kind: "custom"; text: string } | { kind: "repo"; name: string };
+export type LineReviewer = { name: string; when: string | null; pick: Pick };
+export type Line = { intake: Pick; spec: Pick; build: Pick; review: LineReviewer[]; approve: Pick };
+export type LineView = { line: Line; builtIn: { name: string; instructions: string }[]; repoAgents: string[] };
+export const factoryLine = (repo: string) => invoke<LineView>("factory_line", { repo });
+export const factoryLineSave = (repo: string, line: Line) => invoke<void>("factory_line_save", { repo, line });
 
 export const factoryFloor = () => invoke<FloorView>("factory_floor");
 export const factoryFile = (job: string, name: string) => invoke<string>("factory_file", { job, name });

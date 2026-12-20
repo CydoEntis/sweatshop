@@ -172,11 +172,19 @@ everything else. Codex stations run read-only, except the builder, which writes 
 Each station is told what it needs in its message, so reviewers never see the builder's report.
 Sweatshop commits the builder's work itself.
 
-**Files.** The rules and files are Maiker Factory's, so a repo set up for that plugin works here and
-its board can read Sweatshop's jobs: settings in `.factory/local.json` (never committed: setup adds
-the factory's paths to git's own exclude list) or a team's `.factory/config.json`, the line's agents
-in `.factory/pipeline.json`, and one folder per job in `.factory/jobs/` with its `job.json` and each
-station's report. Which repos have a factory, the agent that works them, and the floor's pause live in
+**Changing the line.** Factory setup has three tabs. Basics: the repo, where tickets come from, the
+checks, the agent, jobs at once, when to wait for you, the budget and protected folders. Stations:
+who works each station, as Sweatshop's built-in agent, instructions you write there (start from the
+built-in ones with Customise), or one of the repo's agent files in `.claude/agents/`; and the
+reviewers, where you can add your own that join when intake flags their area. Rules: how many times
+a job is sent back before it waits for you, how long checks may run, branch names and a pull request
+footer. Nobody edits the files by hand.
+
+**Files.** Settings are in `.factory/local.json` (never committed: setup adds the factory's paths to
+git's own exclude list) or a team's `.factory/config.json`; the line in `.factory/pipeline.json` and
+instructions written in Sweatshop in `.factory/agents/`, both of which a team can commit; and one
+folder per job in `.factory/jobs/` with its `job.json` and each station's report. Repos set up for
+Maiker Factory still read. Which repos have a factory, the agent that works them, and the floor's pause live in
 Sweatshop's data folder (`factory/`). A usage limit pauses the whole floor for 20 minutes; a job that
 breaks stops alone until you try it again.
 

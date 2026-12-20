@@ -116,6 +116,7 @@ export const ICON = {
   shield: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
   screen: "M3 5h18v11H3zM8 20h8M12 16v4",
   plus: "M12 5v14M5 12h14",
+  pencil: "M4 20h4L19 9l-4-4L4 16zM14 6l4 4",
   bot: "M5 9h14v10H5zM12 5v4M12 3.5h.01M9 13h.01M15 13h.01M9.5 16h5",
 };
 

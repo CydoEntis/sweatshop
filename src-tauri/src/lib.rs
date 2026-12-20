@@ -40,6 +40,8 @@ pub fn run() {
             factory::window::factory_suggest,
             factory::window::factory_tracker_check,
             factory::window::factory_parse,
+            factory::window::factory_line,
+            factory::window::factory_line_save,
             agents::codex::codex_models,
             agents::claude::claude_models,
             agents::codex::codex_skills,
