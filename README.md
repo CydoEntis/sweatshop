@@ -106,11 +106,13 @@ releases.
 
 ## Bots
 
-The sidebar's **Bots** tab lists your bots (bench, for hire, fired), with a dot on the ones working
+The sidebar's **Bots** tab lists your bots (on the bench, idle, fired), with a dot on the ones working
 right now; right-click one to edit, bench, fire or rehire it. A bot is a saved character: a look, a
-personality, which agent it runs on, and a record (orders, tokens burned, times fired). Eight
-starter bots come with it, **Build a bot** makes your own, and the hard-hat button opens the Hiring
-Hall. Projects stay on the standard crew unless you pick a bot team.
+personality, which agent it runs on, and a record (orders, tokens burned, times fired, its last 8
+jobs). Eight starter bots come with it, **Build a bot** makes your own, and the hard-hat button
+opens the Break Room: every bot grouped by where it is (on the clock, on the bench, idle, fired),
+and for the one you pick, what it's doing now, what it's good at, its ratings and its recent work.
+Projects stay on the standard crew unless you pick a bot team.
 
 **Chat** opens a conversation with the bot. It runs in the bot's own folder in Sweatshop's data
 folder, so a chat can't touch your projects. The first message of each session tells the agent who
