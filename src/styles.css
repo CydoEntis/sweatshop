@@ -5828,3 +5828,45 @@ button.trow:hover {
 .side-tabs .tip-ok:hover {
   color: var(--ink);
 }
+
+/* ——— A bot's hello at the top of its chat ——— */
+.bot-hello {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  margin: 8px 0 22px;
+  padding: 18px;
+  border-radius: 16px;
+  background: #15110e;
+}
+.bot-hello .bot-portrait {
+  flex: none;
+}
+.bot-hello-text {
+  min-width: 0;
+}
+.bot-hello-name {
+  font-size: 22px;
+  color: var(--ink);
+}
+.bot-hello-good {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bot-hello-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #221c17;
+  color: var(--ink2);
+  font-size: 12px;
+}
+.bot-hello-say {
+  margin: 6px 0 2px;
+  padding: 10px 14px;
+  border-radius: 4px 14px 14px 14px;
+  background: #1f1a15;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+}

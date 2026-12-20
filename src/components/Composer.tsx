@@ -166,7 +166,8 @@ export function Composer(props: {
   const list: Opt[] = [...sweat.map((skill) => ({ kind: "sweat" as const, skill })), ...agentOpts.slice(0, AGENT_SHOWN).map((skill) => ({ kind: "agent" as const, skill }))];
   const menuOpen = list.length > 0 || (draft === "/" && Boolean(props.agentSkills.error || props.agentSkills.loading));
   const sendLabel = props.sendKey === "modEnter" ? showCombo("Mod+Enter") : "Enter";
-  const fresh = project.fresh;
+  // A bot's chat has no folder or branch to pick, so it opens as a chat, not as the new-project box.
+  const fresh = project.fresh && !project.bot;
   // A fired foreman's finished crew stays on the Floor, not over the new foreman's message box.
   const ownShift = shift && (!shift.done || shift.who === project.foreman?.badge);
   const showDock = !fresh && ownShift && shift.crew.some((h) => h.status !== "slipped");
