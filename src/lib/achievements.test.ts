@@ -83,4 +83,23 @@ describe("achievements", () => {
     expect(p.counts.boils).toBe(0);
     expect(p.unlocked["first-order"]).toBe(1);
   });
+
+  it("counts days in a row, and starts over after a day off", () => {
+    let p: Progress = NO_PROGRESS;
+    const day = (d: number) => new Date(2026, 0, d, 12);
+    for (const d of [1, 1, 2, 3]) p = record(p, order(), day(d)).progress;
+    expect(p.dayRun).toBe(3);
+    p = record(p, order(), day(5)).progress;
+    expect(p.dayRun).toBe(1);
+    // Across a month's end too.
+    p = record(record(p, order(), new Date(2026, 0, 31, 9)).progress, order(), new Date(2026, 1, 1, 9)).progress;
+    expect(p.dayRun).toBe(2);
+  });
+
+  it("earns Flawless Tyranny only for ten perfect UNHINGED shifts in a row", () => {
+    const perfect: Feat = { type: "shiftDone", helpers: 8, failed: 0, level: 3 };
+    expect(run(Array(10).fill(perfect)).got).toContain("flawless-tyranny");
+    const broken = [...Array(9).fill(perfect), { ...perfect, failed: 1 }, perfect];
+    expect(run(broken).got).not.toContain("flawless-tyranny");
+  });
 });

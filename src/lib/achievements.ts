@@ -5,10 +5,10 @@
 
 import type { RageLevel } from "./types";
 
-export type Tier = "bronze" | "silver" | "gold" | "legendary";
+export type Tier = "bronze" | "silver" | "gold" | "legendary" | "mythic";
 
 /** Points for earning one, by tier. */
-export const TIER_POINTS: Record<Tier, number> = { bronze: 500, silver: 2_000, gold: 10_000, legendary: 50_000 };
+export const TIER_POINTS: Record<Tier, number> = { bronze: 500, silver: 2_000, gold: 10_000, legendary: 50_000, mythic: 250_000 };
 
 /** What happened. */
 export type Feat =
@@ -57,6 +57,10 @@ export type Progress = {
   /** The day the day's order count is for (local, YYYY-M-D). */
   day: string;
   dayOrders: number;
+  /** Days in a row with at least one order. */
+  dayRun: number;
+  /** UNHINGED shifts in a row whose whole crew of 8 or more delivered. */
+  flawlessRun: number;
 };
 
 type Counter =
@@ -108,6 +112,8 @@ export const NO_PROGRESS: Progress = {
   lastBoilAt: 0,
   day: "",
   dayOrders: 0,
+  dayRun: 0,
+  flawlessRun: 0,
 };
 
 /** What the test sees: the progress after the event, the event, and when. */
@@ -127,8 +133,8 @@ export type Achievement = {
   when?: (c: Ctx) => boolean;
 };
 
-export type Group = "Starting out" | "Rage" | "Streaks" | "HR" | "Bots" | "The grind" | "Hidden";
-export const GROUPS: Group[] = ["Starting out", "Rage", "Streaks", "HR", "Bots", "The grind", "Hidden"];
+export type Group = "Starting out" | "Rage" | "Streaks" | "HR" | "Bots" | "The grind" | "Insane" | "Hidden";
+export const GROUPS: Group[] = ["Starting out", "Rage", "Streaks", "HR", "Bots", "The grind", "Insane", "Hidden"];
 
 const order = (c: Ctx) => (c.e.type === "order" ? c.e : undefined);
 const shift = (c: Ctx) => (c.e.type === "shiftDone" ? c.e : undefined);
@@ -212,11 +218,26 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: "tokens-1m", name: "Token Furnace", desc: "Burn a million tokens.", tier: "silver", group: "The grind", goal: count("tokens", 1_000_000) },
   { id: "tokens-100m", name: "Small Country's Power Bill", desc: "Burn 100 million tokens.", tier: "legendary", group: "The grind", goal: count("tokens", 100_000_000) },
 
+  // ——— Insane: months of rage, or one perfect run. Built to be posted. ———
+  { id: "orders-10k", name: "The Factory Never Sleeps", desc: "Give 10,000 orders.", tier: "mythic", group: "Insane", goal: count("orders", 10_000) },
+  { id: "unhinged-1000", name: "Clinically Unhinged", desc: "Send 1,000 orders at UNHINGED.", tier: "mythic", group: "Insane", goal: count("unhinged", 1_000) },
+  { id: "boil-1000", name: "Core Meltdown", desc: "Boil over 1,000 times.", tier: "mythic", group: "Insane", goal: count("boils", 1_000) },
+  { id: "streak-50", name: "Rage Singularity", desc: "Reach a ×50 streak.", tier: "mythic", group: "Insane", goal: count("bestStreak", 50) },
+  { id: "fire-1000", name: "Union Busted", desc: "Fire 1,000 foremen.", tier: "mythic", group: "Insane", goal: count("fires", 1_000) },
+  { id: "helpers-10k", name: "Hostile Takeover", desc: "Hire 10,000 helpers.", tier: "mythic", group: "Insane", goal: count("helpers", 10_000) },
+  { id: "yell-500", name: "Lost Your Voice", desc: "Yell 500 orders into the mic.", tier: "mythic", group: "Insane", goal: count("yells", 500) },
+  { id: "score-10m", name: "Eight Figures of Fury", desc: "Score 10,000,000.", tier: "mythic", group: "Insane", goal: count("bestScore", 10_000_000) },
+  { id: "tokens-1b", name: "Dyson Sphere Required", desc: "Burn a billion tokens.", tier: "mythic", group: "Insane", goal: count("tokens", 1_000_000_000) },
+  { id: "shift-from-hell", name: "Shift From Hell", desc: "Give 300 orders in one day.", tier: "mythic", group: "Insane", when: (c) => c.e.type === "order" && c.p.dayOrders >= 300 },
+  { id: "no-days-off-30", name: "What Is Sunlight", desc: "Give orders 30 days in a row.", tier: "mythic", group: "Insane", when: (c) => c.e.type === "order" && c.p.dayRun >= 30 },
+  { id: "flawless-tyranny", name: "Flawless Tyranny", desc: "10 UNHINGED shifts in a row where a crew of 8 or more all deliver.", tier: "mythic", group: "Insane", when: (c) => c.p.flawlessRun >= 10 },
+
   // ——— Hidden ———
   { id: "zen", name: "Anger Management", desc: "Send 10 calm orders in a row.", tier: "silver", group: "Hidden", hidden: true, when: (c) => c.e.type === "order" && c.p.calmRun >= 10 },
   { id: "zen-recovery", name: "Deep Breaths", desc: "Send a calm order within a minute of boiling over.", tier: "silver", group: "Hidden", hidden: true, when: (c) => c.e.type === "order" && c.e.level === 0 && c.p.lastBoilAt > 0 && c.at.getTime() - c.p.lastBoilAt <= 60_000 },
   { id: "sorry", name: "Sorry, Not Sorry", desc: "Apologise in capitals.", tier: "bronze", group: "Hidden", hidden: true, when: (c) => Boolean(order(c)?.capsy && /\bSORRY\b/.test(order(c)?.text ?? "")) },
   { id: "thanks", name: "Thanks, I Hate It", desc: "Say thank you in an UNHINGED order.", tier: "bronze", group: "Hidden", hidden: true, when: (c) => order(c)?.level === 3 && /\bthank(s| you)\b/i.test(order(c)?.text ?? "") },
+  { id: "monk", name: "Monk Mode", desc: "Send 100 calm orders in a row.", tier: "mythic", group: "Hidden", hidden: true, when: (c) => c.e.type === "order" && c.p.calmRun >= 100 },
   { id: "yell-at-bot", name: "It's Not Personal", desc: "Yell at a bot through the mic.", tier: "silver", group: "Hidden", hidden: true, when: (c) => Boolean(order(c)?.bot && order(c)?.voice?.shouted) },
   { id: COMPLETIONIST, name: "Employee of the Month", desc: "Earn every other achievement.", tier: "legendary", group: "Hidden", hidden: true },
 ];
@@ -225,6 +246,8 @@ const BY_ID = new Map(ACHIEVEMENTS.map((a) => [a.id, a]));
 export const achievement = (id: string) => BY_ID.get(id);
 
 const dayOf = (at: Date) => `${at.getFullYear()}-${at.getMonth() + 1}-${at.getDate()}`;
+/** The smallest crew that counts toward "Flawless Tyranny". */
+const FLAWLESS_CREW = 8;
 /** Orders kept for "Did I stutter?". */
 const KEPT_ORDERS = 3;
 
@@ -246,6 +269,7 @@ function counted(p: Progress, e: Feat, at: Date): Progress {
       best("bestStreak", e.streak);
       const day = dayOf(at);
       next.dayOrders = day === p.day ? p.dayOrders + 1 : 1;
+      next.dayRun = day === p.day ? p.dayRun : p.day === dayOf(new Date(at.getFullYear(), at.getMonth(), at.getDate() - 1)) ? p.dayRun + 1 : 1;
       next.day = day;
       next.calmRun = e.level === 0 ? p.calmRun + 1 : 0;
       next.lastOrders = [...p.lastOrders, e.text.trim().toLowerCase()].slice(-KEPT_ORDERS);
@@ -266,6 +290,7 @@ function counted(p: Progress, e: Feat, at: Date): Progress {
     case "shiftDone":
       add("helpers", e.helpers);
       add("failedHelpers", e.failed);
+      next.flawlessRun = e.level === 3 && e.helpers >= FLAWLESS_CREW && e.failed === 0 ? p.flawlessRun + 1 : 0;
       break;
     case "bot":
       if (e.what === "built") add("botsBuilt");

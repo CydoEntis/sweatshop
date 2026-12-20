@@ -42,10 +42,22 @@ export function BannerWord({ banner, color }: { banner: Banner; color: string })
 
 /** Fighting-game style bonuses, one line each, then the total. */
 export function BonusPops({ pops, color }: { pops: Pops; color: string }) {
+  const steps = pops.items.length;
   return (
     <div key={pops.n} className="pops" aria-hidden>
-      <div className="big disp pop-total" style={{ color, textShadow: `0 2px 0 #0A0908, 0 0 16px ${color}` }}>
-        {pops.mult > 1 && <span className="small">×{pops.mult}</span>}+{withCommas(pops.total)}
+      {pops.items.map((b, i) => (
+        <div key={i} className="pi pop-line" style={{ animationDelay: `${i * POP_STAGGER_MS}ms` }}>
+          <span className="dim">{b.label}</span>
+          <span className="disp it strong">+{withCommas(b.points)}</span>
+        </div>
+      ))}
+      {pops.mult > 1 && (
+        <div className="pi pop-mult disp it" style={{ animationDelay: `${steps * POP_STAGGER_MS}ms`, color }}>
+          ×{pops.mult} streak
+        </div>
+      )}
+      <div className="big disp it pop-total" style={{ animationDelay: `${(steps + 1) * POP_STAGGER_MS}ms`, color, textShadow: `0 2px 0 #0A0908, 0 0 16px ${color}` }}>
+        +{withCommas(pops.total)}
       </div>
     </div>
   );

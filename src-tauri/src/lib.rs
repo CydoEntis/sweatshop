@@ -14,6 +14,7 @@ mod programs;
 mod remote;
 mod service;
 mod service_client;
+mod share;
 mod updates;
 mod validate;
 mod voice;
@@ -59,6 +60,8 @@ pub fn run() {
             files::save_paste,
             files::download_file,
             images::image_preview,
+            share::open_share,
+            share::save_card,
             updates::update_check,
             updates::update_install
         ])

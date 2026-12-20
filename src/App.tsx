@@ -1195,9 +1195,9 @@ export default function App() {
     [bannerWord, patch, showToast],
   );
 
-  const send = useCallback(
-    async (out: Outgoing): Promise<boolean> => {
-      const start = floorRef.current.projects.find((x) => x.id === floorRef.current.selectedId);
+  const sendNow = useCallback(
+    async (out: Outgoing, projectId: string): Promise<boolean> => {
+      const start = floorRef.current.projects.find((x) => x.id === projectId);
       if (!start?.foreman || isBusy(start) || busyFiring[start.id]) return false;
       const words = out.words.trim();
       if (!words) return false;
@@ -1317,6 +1317,42 @@ export default function App() {
     [award, boil, busyFiring, clockIn, latest, listChanged, quakeBox, runOrder, setHeat, shoutWord, showToast],
   );
 
+  // ——— Orders sent while the foreman is busy wait their turn ———
+  const [queue, setQueue] = useState<Record<string, Outgoing[]>>({});
+  const draining = useRef(new Set<string>());
+
+  /** Sends an order to the open project, or queues it behind the one the foreman is on. */
+  const send = useCallback(
+    async (out: Outgoing): Promise<boolean> => {
+      const id = floorRef.current.selectedId;
+      const p = floorRef.current.projects.find((x) => x.id === id);
+      if (!id || !p?.foreman || !out.words.trim()) return false;
+      if (isBusy(p) || busyFiring[id] || (queue[id]?.length ?? 0) > 0) {
+        setQueue((q) => ({ ...q, [id]: [...(q[id] ?? []), out] }));
+        return true;
+      }
+      return sendNow(out, id);
+    },
+    [busyFiring, queue, sendNow],
+  );
+
+  // The next queued order goes as soon as its project's foreman is free.
+  useEffect(() => {
+    for (const [id, waiting] of Object.entries(queue)) {
+      const p = floor.projects.find((x) => x.id === id);
+      if (!p || draining.current.has(id)) continue;
+      const next = waiting[0];
+      if (!next || !p.foreman) {
+        setQueue(({ [id]: _gone, ...rest }) => rest);
+        continue;
+      }
+      if (isBusy(p) || busyFiring[id]) continue;
+      draining.current.add(id);
+      setQueue((q) => ({ ...q, [id]: (q[id] ?? []).slice(1) }));
+      void sendNow(next, id).finally(() => draining.current.delete(id));
+    }
+  }, [floor.projects, queue, busyFiring, sendNow]);
+
   // ——— Files in and out ———
 
   /** Puts files from this computer in the project folder and returns a line telling the foreman. */
@@ -1367,6 +1403,8 @@ export default function App() {
         return;
       }
       if (stopping[projectId]) return;
+      // Shut up means stop: whatever was queued behind this order is dropped too.
+      setQueue(({ [projectId]: _dropped, ...rest }) => rest);
       const working = running.crew.filter((h) => h.status === "working").length;
       setStopping((s) => ({ ...s, [projectId]: true }));
       addHeat(projectId, SHUT_UP_HEAT);
@@ -1763,6 +1801,7 @@ export default function App() {
                 streakSince={stats.lastReplyAt}
                 now={now}
                 scoreRef={scoreRef}
+                pops={pops && !reduced && settings.popups && <BonusPops pops={pops} color={accent} />}
                 trophies={{ got: Object.keys(progress.unlocked).length, total: ACHIEVEMENTS.length }}
                 onOpen={openTrophies}
               />
@@ -1879,13 +1918,14 @@ export default function App() {
                     btw={btws[selected.id]}
                     onBtw={(question) => void askBtw(selected.id, question)}
                     onCloseBtw={() => closeBtw(selected.id)}
+                    queued={(queue[selected.id] ?? []).map((o) => o.words)}
+                    onUnqueue={(i) => setQueue((q) => ({ ...q, [selected.id]: (q[selected.id] ?? []).filter((_, j) => j !== i) }))}
                     ask={asking && { id: asking.reply.id, ask: asking.ask, who: bossName(selected), onAnswer: (text) => void send({ words: text, keys: [], mods: NO_MODS, images: [] }), onDismiss: () => setAskAway((a) => ({ ...a, [selected.id]: asking.reply.id })) }}
                     sendKey={settings.keys.send}
                     shutUpKey={settings.keys.shutUp}
                     voice={settings.voice.on ? { key: settings.keys.voice, shoutCaps: settings.voice.shoutCaps } : undefined}
                     onShout={onAngryKey}
                   />
-                  {pops && !reduced && settings.popups && <BonusPops pops={pops} color={accent} />}
                 </div>
                 {floorOpen && !selected.fresh && (
                   <FloorDrawer

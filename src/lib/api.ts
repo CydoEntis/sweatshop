@@ -119,6 +119,11 @@ export const sendFiles = (paths: string[], folder: string, machine?: Remote) => 
 /** Keeps a pasted picture as a file, so it can go with an order. */
 export const savePaste = (bytes: Uint8Array) => invoke<string>("save_paste", bytes);
 
+/** Opens a site's "write a post" page in the browser; the app opens only those. */
+export const openShare = (url: string) => invoke<void>("open_share", { url });
+/** Saves an achievement card (a PNG) at a path the boss picked. */
+export const saveCard = (bytes: Uint8Array, path: string) => invoke<void>("save_card", bytes, { headers: { path } });
+
 export const downloadFile = (top: string, path: string, to: string, machine?: Remote) => invoke<void>("download_file", { top, path, to, machine });
 
 export const imagePreview = (path: string) => invoke<string>("image_preview", { path });

@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import { sessionTitle } from "../lib/floor";
 import { compactNumber, withCommas } from "../lib/format";
 import { isMac, showCombo } from "../lib/keys";
@@ -45,6 +45,8 @@ export function ScoreCard(props: {
   scoreRef: RefObject<HTMLSpanElement | null>;
   trophies: { got: number; total: number };
   onOpen: () => void;
+  /** The points just earned, popping up over the card. */
+  pops?: ReactNode;
 }) {
   const { accent } = props;
   const rank = rankFor(props.score);
@@ -52,6 +54,8 @@ export function ScoreCard(props: {
   const live = props.streak >= 2 && left > 0;
   const tip = `Your score from every project and bot. ${rank.name} is rank ${rank.level}${rank.next ? `; the next rank comes at ${withCommas(rank.next)}` : ""}. ${props.trophies.got} of ${props.trophies.total} achievements unlocked.`;
   return (
+    <div className="score-slot">
+      {props.pops}
     <button type="button" className="score-card" title={tip} aria-label={`${tip} Open achievements.`} onClick={props.onOpen}>
       <svg className="rank-hex" width="28" height="30" viewBox="0 0 30 32" aria-hidden>
         <path d="M15 1l13 7v16l-13 7L2 24V8z" fill="#F2C94C22" stroke="#F2C94C" strokeWidth="2" />
@@ -84,6 +88,7 @@ export function ScoreCard(props: {
         </span>
       </span>
     </button>
+    </div>
   );
 }
 

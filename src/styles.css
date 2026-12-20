@@ -2653,16 +2653,23 @@ button.trow:hover {
   font-weight: 600;
 }
 
+/* Points pop up over the score card at the foot of the sidebar, then land in it. */
+.score-slot {
+  position: relative;
+}
+.score-slot .score-card {
+  width: 100%;
+}
 .pops {
   position: absolute;
-  right: 22px;
-  top: 16px;
+  right: 10px;
+  bottom: calc(100% + 4px);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
   pointer-events: none;
-  /* Under a helper's session panel: bonuses never cover text being read. */
+  /* Under dialogs and a helper's session panel: bonuses never cover text being read. */
   z-index: 24;
   animation: popout 0.4s ease-in 2.4s forwards;
 }
@@ -6692,4 +6699,90 @@ button.trow:hover {
   flex: none;
   background: var(--c-2a231d, #2a231d);
   color: var(--orange);
+}
+.pop-mult {
+  font-size: 13px;
+  font-weight: 900;
+  text-shadow: 0 2px 0 var(--c-0a0908, #0a0908);
+}
+
+/* ——— Orders waiting their turn, over the message box ——— */
+.queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--c-15110d, #15110d);
+  box-shadow: inset 0 0 0 1px var(--c-221c17, #221c17);
+}
+.queue-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 4px 3px 8px;
+  font-size: 13px;
+  color: var(--ink2);
+}
+.queue-tag {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--orange);
+}
+.queue-btn {
+  margin-right: 6px;
+}
+
+/* ——— Sharing an achievement ——— */
+.share-wrap {
+  position: relative;
+  flex: none;
+}
+.share-btn {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--tier);
+  background: color-mix(in srgb, var(--tier) 14%, transparent);
+}
+.share-btn:hover {
+  background: color-mix(in srgb, var(--tier) 24%, transparent);
+}
+.share-menu {
+  right: 0;
+  top: calc(100% + 6px);
+  width: 250px;
+  z-index: 80;
+}
+.share-note {
+  padding: 6px 8px 2px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.unlocked.tier-mythic {
+  animation:
+    unlock-drop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both,
+    mythic-glow 2.4s ease-in-out 0.5s infinite;
+}
+@keyframes mythic-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 18px #c77dff66;
+  }
+  50% {
+    box-shadow: 0 0 34px #ff2a1f88;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .unlocked.tier-mythic {
+    animation: none;
+  }
+}
+.still .unlocked.tier-mythic {
+  animation: none;
 }

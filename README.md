@@ -44,11 +44,13 @@ orders right after a reply build a streak multiplier, and ranks run from "Mildly
 
 ### Achievements
 
-69 of them, from "Clocked In" to the hidden ones, in bronze, silver, gold and legendary. They
+82 of them, from "Clocked In" to the hidden ones, in bronze, silver, gold, legendary and
+mythic. The mythic ones take months, or one perfect run. They
 count orders, rage levels, boils, streaks, shut-ups, firings, bots, the mic and the hour you rage
 at. Each one adds points to your score when it drops in. Click the score card at the foot of the
 sidebar to see them all, with progress bars for the ones you're working toward. Progress is kept on this
-computer.
+computer. Share an earned one from its card: copy or save it as a picture, copy the words, or
+start a post on X, Bluesky or Reddit.
 
 ### Voice orders
 

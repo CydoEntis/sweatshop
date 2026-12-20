@@ -108,6 +108,9 @@ export function Composer(props: {
   onCloseBtw: () => void;
   /** The foreman's question waiting on the boss, shown as a picker over the box. */
   ask?: { id: string; ask: Ask; who: string; onAnswer: (text: string) => void; onDismiss: () => void } | false;
+  /** Orders waiting for the foreman to finish, oldest first. */
+  queued: string[];
+  onUnqueue: (index: number) => void;
   sendKey: Keys["send"];
   shutUpKey: string;
   /** Voice orders, when they're on: the shortcut and whether a yell comes out in capitals. */
@@ -447,6 +450,19 @@ export function Composer(props: {
         )}
         {props.btw && <BtwCard btw={props.btw} onClose={props.onCloseBtw} onToast={props.onToast} />}
         {props.ask && !busy && <AskCard key={props.ask.id} ask={props.ask.ask} who={props.ask.who} onAnswer={props.ask.onAnswer} onDismiss={props.ask.onDismiss} />}
+        {props.queued.length > 0 && (
+          <div className="queue-list msgin" aria-label="Queued orders">
+            {props.queued.map((words, i) => (
+              <div key={i} className="queue-row">
+                <span className="queue-tag">{i === 0 ? "Next" : `#${i + 1}`}</span>
+                <span className="ellipsis grow">{words}</span>
+                <button type="button" className="side-icon small" aria-label="Remove from the queue" title="Remove from the queue" onClick={() => props.onUnqueue(i)}>
+                  <Stroke d="M6 6l12 12M18 6L6 18" size={10} width={2.4} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
         {!fresh && <Tips project={project} busy={busy} focused={focused} crewHired={Boolean(showDock && shift?.crew.length)} shutUpKey={props.shutUpKey} voice={Boolean(props.voice)} />}
         <div ref={props.boxRef} className={`box ${props.boxClass}${dragging ? " dropping" : ""}`} style={{ borderColor: raging ? CAPS_BORDER : ["#463D33", "#FF9F1CB3", "#FF5A1F", "#FF1F3D"][level], boxShadow: raging ? `${GLOW[level]}, ${CAPS_GLOW}` : GLOW[level] }}>
           {dragging && (
@@ -620,6 +636,11 @@ export function Composer(props: {
               <button type="button" className={`floor-btn${props.floorOpen ? " on" : ""}`} aria-pressed={props.floorOpen} title="Open the floor: watch the foreman and crew" onClick={props.onToggleFloor}>
                 <Stroke d={ICON.floor} size={15} width={2.2} />
                 Floor
+              </button>
+            )}
+            {busy && draft.trim() && (
+              <button type="button" className="send-btn ready queue-btn" aria-label={`Queue it (${sendLabel})`} title={`Queue it: sent when the foreman is done (${sendLabel})`} onClick={() => submit()}>
+                <Stroke d={ICON.send} size={17} width={2.4} />
               </button>
             )}
             {busy ? (
