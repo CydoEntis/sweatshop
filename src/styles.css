@@ -590,9 +590,10 @@ button:disabled {
   font-size: 14.5px;
   padding: 3px 6px;
   margin: 0 0 2px -6px;
-  border-radius: 6px;
-  border: 1px solid color-mix(in srgb, var(--c-fff8ee, #fff8ee) 40%, transparent);
-  background: var(--c-0a0908, #0a0908);
+  border: 0;
+  border-bottom: 1.5px solid var(--orange);
+  border-radius: 6px 6px 0 0;
+  background: var(--c-0e0c0a, #0e0c0a);
   color: var(--ink);
   outline: none;
 }
@@ -604,18 +605,31 @@ button:disabled {
   background: var(--c-2a231d, #2a231d);
 }
 
+/* Text boxes are a dark well with a line under them, not a boxed outline. */
 .field {
   width: 100%;
-  height: 32px;
-  background: var(--c-0a0908, #0a0908);
-  border-radius: 7px;
-  padding: 0 9px;
-  font-size: 12px;
+  height: 34px;
+  background: var(--c-0e0c0a, #0e0c0a);
+  border: 0;
+  border-bottom: 1.5px solid var(--c-3a322a, #3a322a);
+  border-radius: 6px 6px 0 0;
+  padding: 0 10px;
+  font-size: 12.5px;
   margin: 2px 0;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.field:hover {
+  border-bottom-color: var(--c-5a4f43, #5a4f43);
 }
 .field:focus {
-  border-color: var(--orange);
+  border-bottom-color: var(--orange);
+  background: var(--c-110f0d, #110f0d);
   outline: none;
+}
+.field::placeholder {
+  color: var(--dim2);
 }
 
 .check {
@@ -5392,80 +5406,32 @@ button.trow:hover {
 .bots-faces .bot-portrait + .bot-portrait {
   margin-left: -8px;
 }
-.spot-row {
-  align-items: center;
-  gap: 20px;
-}
+/* A little window with the six places a card can show up; the picked one is lit. */
 .spot-pick {
-  position: relative;
-  width: 210px;
-  height: 120px;
-  border-radius: 12px;
-  background: var(--c-0f0c0a, #0f0c0a);
   flex: none;
-}
-.spot-box {
-  position: absolute;
-  left: 36px;
-  right: 12px;
-  top: 12px;
-  bottom: 12px;
-  border-radius: 6px;
-  background: var(--c-15110e, #15110e);
-}
-.spot-box::after {
-  /* The message box, so the bottom spots read as "above it". */
-  content: "";
-  position: absolute;
-  left: 30%;
-  right: 30%;
-  bottom: 8px;
-  height: 8px;
-  border-radius: 4px;
-  background: var(--c-2a231d, #2a231d);
+  display: grid;
+  grid-template-columns: repeat(3, 30px);
+  grid-template-rows: repeat(2, 12px);
+  justify-content: space-between;
+  align-content: space-between;
+  width: 150px;
+  height: 78px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--c-0a0908, #0a0908);
+  box-shadow: inset 0 0 0 1px var(--c-26211c, #26211c);
 }
 .spot {
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--c-3a322b, #3a322b);
+  border-radius: 4px;
+  background: var(--c-332c25, #332c25);
+  transition: background 0.15s;
 }
 .spot:hover {
   background: var(--c-5a4e44, #5a4e44);
 }
 .spot.on {
-  width: 50px;
-  height: 16px;
-  border-radius: 5px;
-  background: #f5c542;
-}
-.spot-tl,
-.spot-tc,
-.spot-tr {
-  top: 20px;
-}
-.spot-bl,
-.spot-bc,
-.spot-br {
-  bottom: 30px;
-}
-.spot-tl,
-.spot-bl {
-  left: 44px;
-}
-.spot-tr,
-.spot-br {
-  right: 20px;
-}
-.spot-tc,
-.spot-bc {
-  left: calc(50% + 12px);
-  transform: translateX(-50%);
-}
-.spot-name {
-  font-size: 22px;
-  color: var(--ink);
+  background: var(--orange);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--orange) 50%, transparent);
 }
 .ach-group .small {
   font-weight: 500;
@@ -5505,7 +5471,6 @@ button.trow:hover {
 .account,
 .crew-pick,
 .update-offer,
-.field,
 .tabs,
 .perm {
   background: var(--c-1c1814, #1c1814);
@@ -6064,4 +6029,31 @@ button.trow:hover {
 }
 .app.still .wave-dots span {
   animation: none;
+}
+
+/* ——— The window's own title bar buttons ——— */
+.top.mac {
+  padding-left: 84px;
+}
+.win-controls {
+  align-self: stretch;
+  display: flex;
+  margin: 0 -12px 0 2px;
+}
+.win-btn {
+  width: 46px;
+  display: grid;
+  place-items: center;
+  color: var(--dim);
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+.win-btn:hover {
+  background: var(--c-221c17, #221c17);
+  color: var(--ink);
+}
+.win-btn.win-close:hover {
+  background: #e81123;
+  color: #fff;
 }

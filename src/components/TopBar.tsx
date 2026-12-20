@@ -5,6 +5,8 @@ import { LEVELS } from "../lib/rage";
 import type { Project, RageLevel } from "../lib/types";
 import { MARK } from "./Brand";
 import { AgentLogo, ICON, PROVIDERS, Stroke } from "./Icons";
+import { WindowControls } from "./WindowControls";
+import { isMac } from "../lib/keys";
 
 export function TopBar(props: {
   project?: Project;
@@ -38,7 +40,8 @@ export function TopBar(props: {
   const live = props.streak >= 2 && left > 0;
 
   return (
-    <header className="top" style={{ background: props.headBg }}>
+    // The top bar is the window's title bar: drag it to move the window, double-click to maximise.
+    <header className={`top${isMac ? " mac" : ""}`} style={{ background: props.headBg }} data-tauri-drag-region="deep">
       <div className="brand">
         {/* The same factory as the app icon; it glows and shakes as the floor heats up. */}
         <img className={`brand-face lv${props.level}`} src={MARK} alt="" title={`The floor is ${LEVELS[props.level].name.toLowerCase()}`} draggable={false} />
@@ -147,6 +150,7 @@ export function TopBar(props: {
           </div>
         )}
       </div>
+      <WindowControls />
     </header>
   );
 }

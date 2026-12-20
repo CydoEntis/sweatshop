@@ -265,19 +265,13 @@ function NotificationsTab({ settings, onChange, onPreview }: Props) {
   const spot = SPOTS.find((s) => s.id === n.spot) ?? SPOTS[2]!;
   return (
     <div className="col gap8">
-      <div className="set-row spot-row">
+      <Row title="Where cards show up" desc={`Now: ${spot.name}. Bottom spots sit above the message box, so they never cover what you're typing.`}>
         <div className="spot-pick" role="radiogroup" aria-label="Where notifications show up">
-          <span className="spot-box" aria-hidden />
           {SPOTS.map((s) => (
-            <button key={s.id} type="button" role="radio" aria-checked={n.spot === s.id} aria-label={s.name} className={`spot spot-${s.id}${n.spot === s.id ? " on" : ""}`} onClick={() => set({ spot: s.id })} />
+            <button key={s.id} type="button" role="radio" aria-checked={n.spot === s.id} aria-label={s.name} title={s.name} className={`spot${n.spot === s.id ? " on" : ""}`} onClick={() => set({ spot: s.id })} />
           ))}
         </div>
-        <span className="col gap2 grow">
-          <span className="set-label">Where they show up</span>
-          <span className="disp it spot-name">{spot.name}</span>
-          <span className="small dim">Click a spot on the little window. Bottom spots sit above the message box, so they never cover what you're typing.</span>
-        </span>
-      </div>
+      </Row>
       <Row title="Cards in the window" desc="Off hides every card below, but the dots in the sidebar stay.">
         <Switch on={n.inApp} label="Cards in the window" onChange={() => set({ inApp: !n.inApp })} />
       </Row>
