@@ -445,7 +445,6 @@
   animation: sos 4.2s steps(1, end) infinite;
 }
 .ico,
-.ico14,
 .ico18 {
   display: grid;
   place-items: center;
@@ -453,9 +452,6 @@
 }
 .ico {
   width: 18px;
-}
-.ico14 {
-  width: 14px;
 }
 .ico18 {
   width: 20px;

@@ -213,10 +213,6 @@ button:disabled {
 .w52 {
   width: 52px;
 }
-.w86 {
-  width: 86px;
-  flex: none;
-}
 
 .scrolly {
   overflow-y: auto;

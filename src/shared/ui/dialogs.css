@@ -39,8 +39,7 @@
 }
 .btn-quiet,
 .btn-light,
-.btn-danger,
-.btn-outline {
+.btn-danger {
   height: 44px;
   padding: 0 18px;
   border-radius: 12px;
@@ -64,15 +63,6 @@
   color: var(--c-0a0908, #0a0908);
 }
 .btn-danger {
-  color: var(--c-0a0908, #0a0908);
-}
-.btn-outline {
-  border: 1.5px solid var(--orange);
-  color: var(--orange);
-  padding: 10px 22px;
-}
-.btn-outline:hover {
-  background: var(--orange);
   color: var(--c-0a0908, #0a0908);
 }
 
@@ -138,9 +128,6 @@
   align-items: center;
   padding: 6px 4px;
   font-size: 13px;
-}
-.cmd-yellow {
-  color: var(--yellow);
 }
 .scale-row {
   display: grid;

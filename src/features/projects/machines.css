@@ -60,23 +60,6 @@
   border-radius: 8px;
   background: color-mix(in srgb, var(--c-ffffff, #ffffff) 2%, transparent);
 }
-.changed-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 4px 0 4px 12px;
-}
-.changed-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  color: var(--ink2);
-}
-.changed-row .gone {
-  text-decoration: line-through;
-  color: var(--dim);
-}
 .box.dropping {
   border-style: dashed;
 }

@@ -22,12 +22,6 @@
 .seg-wide button {
   padding: 7px 8px;
 }
-.note-box {
-  padding: 8px 10px;
-  border-radius: 9px;
-  background: #ff9f1c14;
-  color: var(--orange);
-}
 .key-row {
   display: flex;
   align-items: center;
