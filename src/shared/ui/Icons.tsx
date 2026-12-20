@@ -118,6 +118,12 @@ export const ICON = {
   plus: "M12 5v14M5 12h14",
   pencil: "M4 20h4L19 9l-4-4L4 16zM14 6l4 4",
   bot: "M5 9h14v10H5zM12 5v4M12 3.5h.01M9 13h.01M15 13h.01M9.5 16h5",
+  pull: "M6 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 7v14M18 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 17V10a3 3 0 0 0-3-3h-4M13 4l-2.5 3L13 10",
+  draft: "M6 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 7v14M18 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 7v.01M18 11v.01",
+  ticket: "M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4zM9 6v12",
+  eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+  left: "M15 6l-6 6 6 6",
+  chat: "M4 5h16v11H8l-4 4z",
 };
 
 /** A filled folder in the project's own colour; an empty name is the grey of a chat with no folder. */

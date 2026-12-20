@@ -227,7 +227,7 @@ export type Project = {
 export type SandboxMode = "off" | "agent" | "docker";
 
 /** How much of the fire, shaking and stamping to show. "off" is the same as reduced motion. */
-export type EffectsLevel = "off" | "low" | "full";
+export type EffectsLevel = "off" | "low" | "medium" | "high" | "extreme";
 
 /** Shortcuts as "Mod+N" (Ctrl, or Cmd on a Mac), "Escape", "Alt+Shift+F". */
 export type Keys = {

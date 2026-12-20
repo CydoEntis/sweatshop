@@ -1,6 +1,7 @@
 import { useEffect, useRef, type RefObject } from "react";
 import type { Settings } from "../../shared/types";
-import { Fx, LOW_EFFECTS } from "./fx";
+import { effectsOf } from "./effects";
+import { Fx } from "./fx";
 import type { Heat } from "./useHeat";
 import type { Stage } from "./useStage";
 
@@ -20,7 +21,8 @@ export function useFire({ stage, heat, settingsRef, reduced }: { stage: Stage; h
         return r?.w ? r : null;
       },
       typing: rush,
-      intensity: () => (settingsRef.current.effects === "low" ? LOW_EFFECTS : 1),
+      flames: () => effectsOf(settingsRef.current.effects, false).flames,
+      embers: () => effectsOf(settingsRef.current.effects, false).embers,
     });
     fxRef.current = fx;
     fx.start();

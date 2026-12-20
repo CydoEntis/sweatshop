@@ -8,9 +8,10 @@ import { reportError } from "../../shared/problems";
 const COPIED_MS = 1200;
 
 /** An agent's Markdown, drawn as real headings, lists, tables and code. Links copy their address: the app never navigates away. */
-export function Markdown({ text, onCopied }: { text: string; onCopied?: (what: string) => void }) {
+/** `numbered` puts line numbers beside code blocks, for pages that show a whole ticket or pull request. */
+export function Markdown({ text, onCopied, numbered }: { text: string; onCopied?: (what: string) => void; numbered?: boolean }) {
   return (
-    <div className="md">
+    <div className={`md${numbered ? " numbered" : ""}`}>
       <Blocks blocks={parseMarkdown(text)} onCopied={onCopied} />
     </div>
   );
@@ -180,8 +181,14 @@ function CodeBlock({ lang, text }: { lang: string; text: string }) {
           {copied === "yes" ? "Copied" : copied === "no" ? "Couldn't copy" : "Copy"}
         </button>
       </div>
-      {/* highlightHtml escapes the code: only its own token spans are markup. */}
-      <pre className="mono" dangerouslySetInnerHTML={{ __html: highlightHtml(text, lang) }} />
+      <div className="md-pre-body">
+        {/* Shown only where the page asks for line numbers (.md.numbered). */}
+        <span className="md-gutter mono" aria-hidden>
+          {text.replace(/\n$/, "").split("\n").map((_, i) => `${i + 1}\n`)}
+        </span>
+        {/* highlightHtml escapes the code: only its own token spans are markup. */}
+        <pre className="mono" dangerouslySetInnerHTML={{ __html: highlightHtml(text, lang) }} />
+      </div>
     </div>
   );
 }

@@ -40,7 +40,11 @@ Your own words are never changed, so file names and code survive. The screen fol
 level: the line along the top thickens and reddens, the message box glows and shakes, a burner grows into
 flames and embers. Hitting 100 is the boiling point. Every order earns itemised points, angry
 orders right after a reply build a streak multiplier, and ranks run from "Mildly peeved" to
-"Final boss". All motion switches off under the system's reduced-motion setting.
+"Final boss". How much of this you see is one setting, in the title bar and in Settings → Look &
+effects: Off (base colours only), Low (a first tint), Medium (up to orange, gentle flames, points),
+High (everything, the default) or Extreme (taller flames, more embers, longer shakes, a burning
+window edge). Rage scores the same at every level. All motion switches off under the system's
+reduced-motion setting.
 
 ### Achievements
 
@@ -145,9 +149,9 @@ between orders gives the new one a recap of the chat.
 ## Factory
 
 The factory turns tickets into draft pull requests with nobody typing. The engine runs in the
-background service, so it keeps working with the window closed; the sidebar's Factory tab shows the
-floor: one lane per station, a card per job, and what's waiting on you. Hand in tickets with
-**Tickets**, open a card for its plan, reports and each station's run, and approve or send back
+background service, so it keeps working with the window closed; Factory in the sidebar shows the
+floor: one lane per station, a card per job, and what's waiting on you. Pick tickets on the
+**Tickets** page or paste ids with **Paste ids**, open a card for its plan, reports and each station's run, and approve or send back
 from there. A daily token budget (the last 24 hours, for the whole floor) holds every job once it's
 spent.
 
@@ -164,8 +168,12 @@ pasted text, and Linear or Plane tickets read by the agent through your own conn
 tracker in Claude Code (its MCP server). A ticket the agent can't read waits for you to paste its
 text.
 
-**Picking tickets.** The factory can list a repo's open tickets to pick from: GitHub issues through
-`gh`, ticket files, and Linear or Plane once you add a key in Settings → Models & keys. A key is tried
+**Picking tickets.** The Tickets page lists the open tickets of the repo they'd go into, from every
+tracker it can read: GitHub issues through `gh`, ticket files, and Linear or Plane once you add a key
+in Settings → Machines & accounts. Press + (or X) to add tickets to a batch, worked in the order
+picked, then hand the batch in; open one to read it in full, send it straight in (F), or put it in a
+chat on its repo as an order to edit and send ("Work on it"). Tickets already on the line show where
+they are. A key is tried
 before it's saved, and is kept only in this computer's secure store (Credential Manager on Windows,
 the Keychain on a Mac, the desktop keyring on Linux); with no secure store it isn't kept at all. The
 key is sent only to the tracker it belongs to, never shown again, and never written to a file or log.
@@ -173,9 +181,11 @@ Sweatshop only reads: it never changes, comments on or closes a ticket. A picked
 ticket starts its job with the text already read. Plane needs its address, workspace and project id
 in Factory setup; Linear can be narrowed to one team.
 
-**Pull requests.** Each GitHub project can list its open pull requests through your own `gh`,
-with their checks, review state and size; the factory's own are linked to the job that opened them.
-A project on another machine lists the same way, by its `origin`. Sweatshop only lists them: it
+**Pull requests.** The Pull requests page lists every GitHub project's pull requests through your
+own `gh`, with their checks, review state and size; the factory's own are linked to the job that
+opened them. Scope it to all projects, the factory, or one repo; each project's open count shows on
+its sidebar row and in its top bar, red when a check fails. A project on another machine lists the
+same way, by its `origin`. Sweatshop only lists them: it
 never merges, approves, comments or closes.
 
 **What each station may do.** Nobody is watching to approve anything, so each station gets only the

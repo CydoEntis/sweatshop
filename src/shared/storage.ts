@@ -1,3 +1,4 @@
+import { effectsLevel } from "../features/rage/effects";
 import { restoreProgress, type Progress } from "../features/achievements/achievements";
 import type { Board } from "../features/achievements/brag";
 import { readRoster, STARTER_BOTS, type Bot } from "../features/bots/bots";
@@ -43,7 +44,7 @@ export const DEFAULT_KEYS: Keys = { palette: "Mod+K", newProject: "Mod+N", shutU
 const DEFAULT_SETTINGS: Settings = {
   permissionMode: "acceptEdits",
   sound: false,
-  effects: "full",
+  effects: "high",
   shake: true,
   words: true,
   popups: true,
@@ -132,6 +133,7 @@ export function loadSettings(): Settings {
     sideView: { ...DEFAULT_SIDE_VIEW, ...saved.sideView },
     machines: saved.machines ?? [],
     sandbox: sandboxMode(saved.sandbox),
+    effects: effectsLevel(saved.effects),
   };
 }
 

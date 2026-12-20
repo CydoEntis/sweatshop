@@ -390,22 +390,45 @@ pub async fn factory_line_save(repo: String, line: line::Line) -> Result<(), Str
 
 /// The repo's open tickets to pick from, from the tracker its factory settings name.
 #[tauri::command]
-pub async fn factory_tickets(repo: String, query: browse::Query) -> Result<browse::Page, String> {
+pub async fn factory_tickets(
+    repo: String,
+    query: browse::Query,
+    source: Option<String>,
+) -> Result<browse::Page, String> {
     let root = factory_repo(&repo)?;
-    browse::list(root, &config::load(root)?, query).await
+    browse::list(root, &from(config::load(root)?, source)?, query).await
 }
 
 #[tauri::command]
-pub async fn factory_ticket_labels(repo: String) -> Result<Vec<browse::Label>, String> {
+pub async fn factory_ticket_labels(
+    repo: String,
+    source: Option<String>,
+) -> Result<Vec<browse::Label>, String> {
     let root = factory_repo(&repo)?;
-    browse::labels(root, &config::load(root)?).await
+    browse::labels(root, &from(config::load(root)?, source)?).await
 }
 
 /// One ticket's text, to read before handing it in.
 #[tauri::command]
-pub async fn factory_ticket_text(repo: String, key: String) -> Result<String, String> {
+pub async fn factory_ticket_text(
+    repo: String,
+    key: String,
+    source: Option<String>,
+) -> Result<String, String> {
     let root = factory_repo(&repo)?;
-    browse::text(root, &config::load(root)?, &key).await
+    browse::text(root, &from(config::load(root)?, source)?, &key).await
+}
+
+/// The repo's settings, reading tickets from `source` instead of its own tracker: the Tickets
+/// page lists every source the repo can reach, not only the one it hands in from.
+fn from(mut cfg: Config, source: Option<String>) -> Result<Config, String> {
+    if let Some(source) = source {
+        if !browse::SOURCES.contains(&source.as_str()) {
+            return Err(format!("unknown ticket source: {source}"));
+        }
+        cfg.tracker = source;
+    }
+    Ok(cfg)
 }
 
 /// Which trackers have a key saved; never the keys.

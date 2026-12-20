@@ -5,7 +5,6 @@ import { accountState, HOW_TO } from "../models/accounts";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import { Row, Seg } from "./controls";
 import { ErrorNote } from "../../shared/ui/ErrorNote";
-import { TrackerKeys } from "./TrackerKeys";
 
 const AGENTS: { id: Provider; name: string }[] = [
   { id: "claude", name: "Claude Code" },
@@ -29,8 +28,6 @@ export function Accounts({ agent, onAgent }: { agent: Provider; onAgent: (agent:
       <Row title="New projects start with" desc="The foreman's agent on a new project. You can switch it per project in the model menu.">
         <Seg label="New projects start with" value={agent} options={AGENTS} onPick={onAgent} />
       </Row>
-      <h4 className="set-label">Ticket trackers</h4>
-      <TrackerKeys />
     </div>
   );
 }

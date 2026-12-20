@@ -33,7 +33,7 @@ export function OrderBubble({ m, onEdit, onToast }: { m: Order; onEdit: (text: s
         </div>
       </span>
       <div className="order-meta" title={detail || undefined}>
-        <span style={{ color: level.color }} className="strong">
+        <span style={{ color: level.color }} className="strong order-level">
           {level.name} · +{withCommas(m.points)}
         </span>
         {m.added.length > 0 && (

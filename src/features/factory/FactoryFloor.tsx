@@ -41,6 +41,10 @@ export type FloorProps = {
   folders: string[];
   agent: Provider;
   shake: () => void;
+  /** The factory's own pull requests, with their open count; red when one fails its checks. */
+  pulls: { open: number; failing: boolean; onOpen: () => void };
+  /** The Tickets page, to pick tickets to hand in. */
+  onTickets: () => void;
 };
 
 function Budget({ spent, budget }: { spent: number; budget: number | null }) {
@@ -255,7 +259,15 @@ export function FactoryFloor(p: FloorProps) {
               <button type="button" className="icon-btn" title="Factory setup" aria-label="Factory setup" onClick={() => p.onSetup({ repo: p.repo || undefined })}>
                 <Stroke d={ICON.gear} size={15} width={2} />
               </button>
-              <button type="button" className="btn-cream" onClick={openHandIn}>
+              <button type="button" className={`pane-prs${p.pulls.failing ? " bad" : ""}`} title="The factory's pull requests" onClick={p.pulls.onOpen}>
+                <Stroke d={ICON.pull} size={13} width={2.2} />
+                PRs
+                {p.pulls.open > 0 && <span className="pane-prs-n">{p.pulls.open}</span>}
+              </button>
+              <button type="button" className="pg-btn" title="Paste ticket ids or links" onClick={openHandIn}>
+                Paste ids
+              </button>
+              <button type="button" className="btn-cream" onClick={p.onTickets}>
                 <Stroke d={ICON.plus} size={13} width={2.6} />
                 Tickets
               </button>

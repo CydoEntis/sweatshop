@@ -38,6 +38,8 @@ export function ProjectCard({
   onHoverIn,
   onHoverOut,
   unread,
+  pulls,
+  onPulls,
 }: {
   project: Project;
   bucket: SideBucket;
@@ -59,6 +61,9 @@ export function ProjectCard({
   onMenu: (at: MenuAt) => void;
   onHoverIn: (el: HTMLElement) => void;
   onHoverOut: () => void;
+  /** Its repo's open pull requests, red when one fails its checks. */
+  pulls?: { open: number; failing: boolean };
+  onPulls?: () => void;
 }) {
   const rage = LEVELS[levelForHeat(heat)].color;
   const crew = liveCrew(p);
@@ -92,7 +97,7 @@ export function ProjectCard({
       )}
       <button
         type="button"
-        className="sc-meta"
+        className={`sc-meta${pulls?.open ? " has-prs" : ""}`}
         aria-expanded={hasCrew ? expanded : undefined}
         title={hasCrew ? (expanded ? "Hide the helpers" : "Show the helpers") : undefined}
         onClick={hasCrew ? onToggle : onSelect}
@@ -100,6 +105,12 @@ export function ProjectCard({
         <CardWhere project={p} showMachine={showMachine} />
         {hasCrew && <CrewDots crew={crew} rage={rage} />}
       </button>
+      {pulls && pulls.open > 0 && onPulls && (
+        <button type="button" className={`sc-prs${pulls.failing ? " bad" : ""}`} title={`${pulls.open} open pull request${pulls.open === 1 ? "" : "s"}${pulls.failing ? ", some failing" : ""}`} onClick={onPulls}>
+          <Stroke d={ICON.pull} size={11} width={2.2} />
+          {pulls.open}
+        </button>
+      )}
       {expanded && <CrewRows crew={crew} all={allRows} rage={rage} now={now} onAll={onAllRows} onOpen={onOpenHelper} />}
     </div>
   );

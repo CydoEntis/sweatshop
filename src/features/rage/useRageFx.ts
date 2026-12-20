@@ -3,6 +3,7 @@ import type { RageLevel, Settings } from "../../shared/types";
 import type { Sound } from "../../shared/sound";
 import type { Banner, Shout } from "./Overlays";
 import { nextShowing, useBlip } from "../../shared/useBlip";
+import { effectsOf } from "./effects";
 
 const SHOUT_MS = 1400;
 const BANNER_MS = 1400;
@@ -19,7 +20,8 @@ export function useRageFx({ sfx, settingsRef, reduced }: { sfx: (sound: Sound) =
   const [quaking, showQuake] = useBlip(false);
   const [boxShake, showBoxShake] = useBlip("");
   const [jolt, showJolt] = useBlip("");
-  const shakes = useCallback(() => settingsRef.current.shake, [settingsRef]);
+  const shakes = useCallback(() => settingsRef.current.shake && effectsOf(settingsRef.current.effects, reduced).shake, [reduced, settingsRef]);
+  const longer = useCallback((ms: number) => ms * effectsOf(settingsRef.current.effects, reduced).shakeScale, [reduced, settingsRef]);
 
   const shoutWord = useCallback(
     (text: string, color: string, boxed = true, size?: number) => {
@@ -39,14 +41,14 @@ export function useRageFx({ sfx, settingsRef, reduced }: { sfx: (sound: Sound) =
 
   const quakeBox = useCallback(
     (level: RageLevel) => {
-      if (shakes()) showBoxShake(`s${Math.max(1, level)}`, BOX_SHAKE_MS[level]);
+      if (shakes()) showBoxShake(`s${Math.max(1, level)}`, longer(BOX_SHAKE_MS[level]));
     },
-    [shakes, showBoxShake],
+    [longer, shakes, showBoxShake],
   );
 
   const quakeAll = useCallback(() => {
-    if (shakes()) showQuake(true, QUAKE_MS);
-  }, [shakes, showQuake]);
+    if (shakes()) showQuake(true, longer(QUAKE_MS));
+  }, [longer, shakes, showQuake]);
 
   const flashOnce = useCallback(() => {
     if (!reduced) showFlash(true, FLASH_MS);

@@ -1,3 +1,5 @@
+import { GithubAccount } from "./GithubAccount";
+import { TrackerKeys } from "./TrackerKeys";
 import type { Settings, ToastKind } from "../../shared/types";
 import { Modal } from "../../shared/ui/Dialogs";
 import { ICON as GLYPHS, Stroke } from "../../shared/ui/Icons";
@@ -32,13 +34,13 @@ const ICON: Record<SettingsTab, string> = {
 
 export const SETTINGS_TABS: { id: SettingsTab; label: string; blurb: string }[] = [
   { id: "general", label: "General", blurb: "How Sweatshop sounds and behaves." },
-  { id: "models", label: "Models & keys", blurb: "The agents on this computer, who they're signed in as, and keys for ticket trackers." },
+  { id: "models", label: "Models", blurb: "The agents on this computer and who they're signed in as." },
   { id: "permissions", label: "Permissions", blurb: "What the foreman and crew may do without asking." },
   { id: "bots", label: "Bots", blurb: "Named characters for your chats and bot teams." },
   { id: "notifications", label: "Notifications", blurb: "What pops up, where, and for how long." },
   { id: "effects", label: "Look & effects", blurb: "Theme, UI size, fire, shakes and stamped words." },
   { id: "keys", label: "Shortcuts", blurb: "Keys for the things you do all day." },
-  { id: "machines", label: "Machines", blurb: "Other computers your projects can run on, over ssh." },
+  { id: "machines", label: "Machines & accounts", blurb: "Other computers your projects can run on, over ssh, and the accounts tickets and pull requests come from." },
   { id: "updates", label: "Updates", blurb: "Your version, where updates come from, and the log for reporting problems." },
 ];
 
@@ -133,7 +135,14 @@ function TabBody(props: Props) {
     case "keys":
       return <Shortcuts keys={settings.keys} onKeys={(keys) => patch({ keys })} />;
     case "machines":
-      return <Machines machines={settings.machines} onMachines={(machines) => patch({ machines })} />;
+      return (
+        <div className="col gap16">
+          <Machines machines={settings.machines} onMachines={(machines) => patch({ machines })} />
+          <h4 className="set-label">Accounts</h4>
+          <GithubAccount />
+          <TrackerKeys />
+        </div>
+      );
     case "updates":
       return <UpdatesPanel updates={props.updates} working={props.working} channel={settings.updateChannel} onChannel={(updateChannel) => patch({ updateChannel })} />;
   }

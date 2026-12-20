@@ -27,3 +27,85 @@
 .still .rage-on {
   animation: none;
 }
+
+/* ——— The effects level in the title bar ——— */
+.fx-switch-box {
+  position: relative;
+  margin-left: 18px;
+}
+.fx-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--dim);
+}
+.fx-switch:hover,
+.fx-switch[aria-expanded="true"] {
+  color: var(--ink);
+  background: var(--panel2);
+}
+.fx-switch-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+.fx-switch-bars i {
+  width: 3px;
+  border-radius: 1px;
+  background: var(--line2);
+}
+.fx-switch-bars i:nth-child(1) {
+  height: 4px;
+}
+.fx-switch-bars i:nth-child(2) {
+  height: 7px;
+}
+.fx-switch-bars i:nth-child(3) {
+  height: 10px;
+}
+.fx-switch-bars i:nth-child(4) {
+  height: 12px;
+}
+.fx-switch-bars i.on {
+  background: var(--orange);
+}
+.fx-switch.lv4 .fx-switch-bars i.on {
+  background: var(--red);
+}
+.fx-switch-menu {
+  top: 34px;
+  left: 0;
+  width: 320px;
+}
+.fx-switch-note {
+  padding: 6px 6px 2px;
+}
+
+/* Extreme: the window's edge burns while the heat is high. */
+.app.burning .vignette {
+  animation: edge-burn 1.1s ease-in-out infinite alternate;
+}
+@keyframes edge-burn {
+  from {
+    filter: brightness(1);
+  }
+  to {
+    filter: brightness(1.8);
+  }
+}
+/* Off: an order's rage word loses its heat colour (it's set inline, so only !important reaches it). */
+.app.fx-off .order-meta .order-level {
+  color: var(--dim2) !important;
+}
+/* A narrow window keeps the bars and drops the word, so the search box keeps its room. */
+@media (max-width: 1240px) {
+  .fx-switch-name {
+    display: none;
+  }
+}

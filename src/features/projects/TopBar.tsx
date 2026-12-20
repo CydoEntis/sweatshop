@@ -4,7 +4,8 @@ import { compactNumber, withCommas } from "../../shared/format";
 import { isMac, showCombo } from "../../shared/keys";
 import { LEVELS } from "../rage/rage";
 import { multiplier, rankFor, STREAK_WINDOW_MS } from "../rage/score";
-import type { Project, RageLevel } from "../../shared/types";
+import type { EffectsLevel, Project, RageLevel } from "../../shared/types";
+import { EffectsSwitch } from "../rage/EffectsSwitch";
 import { MARK, WORDMARK } from "../../shared/ui/Brand";
 import { AgentLogo, ICON, PROVIDERS, Stroke } from "../../shared/ui/Icons";
 import { WindowControls } from "../../shared/ui/WindowControls";
@@ -12,7 +13,7 @@ import { SandboxBadge } from "../sandbox/SandboxBadge";
 import type { Guarded } from "../sandbox/sandbox";
 
 /** The window's title bar: the brand, the way into the command palette, and the window's own buttons. Drag it to move the window. */
-export function TitleBar({ level, palette }: { level: RageLevel; palette: { keys: string; onOpen: () => void } }) {
+export function TitleBar({ level, palette, effects }: { level: RageLevel; palette: { keys: string; onOpen: () => void }; effects: { level: EffectsLevel; onLevel: (level: EffectsLevel) => void } }) {
   return (
     // Drag it to move the window, double-click to maximise.
     <header className={`top${isMac ? " mac" : ""}`} data-tauri-drag-region="deep">
@@ -21,6 +22,7 @@ export function TitleBar({ level, palette }: { level: RageLevel; palette: { keys
         <img className={`brand-face lv${level}`} src={MARK} alt="" title={`The floor is ${LEVELS[level].name.toLowerCase()}`} draggable={false} />
         <img className="logo-word" src={WORDMARK} alt="Sweatshop" draggable={false} />
       </div>
+      <EffectsSwitch level={effects.level} onLevel={effects.onLevel} />
       <span className="grow" />
       <button type="button" className="palette-open" title="Jump to a project or bot, or run an action" onClick={palette.onOpen}>
         <Stroke d={ICON.search} size={13} width={2.2} />
@@ -100,7 +102,7 @@ function RankHex({ level }: { level: number }) {
 }
 
 /** The head of the pane: which project or bot this chat is, what runs it, and what it has cost. */
-export function PaneHead(props: { project: Project; accent: string; mood: string; moodShort: string; tokens: number; wasted: number; guard: Guarded; onTokens: () => void }) {
+export function PaneHead(props: { project: Project; accent: string; mood: string; moodShort: string; tokens: number; wasted: number; guard: Guarded; onTokens: () => void; pulls?: { open: number; failing: boolean }; onPulls?: () => void }) {
   const { project, accent } = props;
   return (
     <div className="pane-head">
@@ -126,6 +128,13 @@ export function PaneHead(props: { project: Project; accent: string; mood: string
       </div>
       <span className="grow" />
       <SandboxBadge guard={props.guard} />
+      {props.pulls && props.pulls.open > 0 && props.onPulls && (
+        <button type="button" className={`pane-prs${props.pulls.failing ? " bad" : ""}`} title={props.pulls.failing ? "Open pull requests, some failing their checks" : "Open pull requests"} onClick={props.onPulls}>
+          <Stroke d={ICON.pull} size={13} width={2.2} />
+          PRs
+          <span className="pane-prs-n">{props.pulls.open}</span>
+        </button>
+      )}
       <button type="button" className="tok" title="Token breakdown" onClick={props.onTokens}>
         <span className="mono strong">
           {compactNumber(props.tokens)} <span className="dim normal">tok</span>

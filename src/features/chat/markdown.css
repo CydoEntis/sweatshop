@@ -160,7 +160,29 @@
 .md-copy.ok {
   color: #6fd6a8;
 }
+.md-pre-body {
+  display: flex;
+}
+.md-gutter {
+  display: none;
+  flex: none;
+  padding: 10px 10px 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre;
+  text-align: right;
+  color: var(--faint);
+  user-select: none;
+}
+.md.numbered .md-gutter {
+  display: block;
+}
+.md.numbered .md-pre pre {
+  padding-left: 4px;
+}
 .md-pre pre {
+  flex: 1;
+  min-width: 0;
   margin: 0;
   padding: 10px 12px;
   overflow-x: auto;

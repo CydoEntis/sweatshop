@@ -130,6 +130,8 @@ export const savePaste = (bytes: Uint8Array) => invoke<string>("save_paste", byt
 
 /** Opens a site's "write a post" page in the browser; the app opens only those. */
 export const openShare = (url: string) => invoke<void>("open_share", { url });
+/** Opens an https page (a pull request, a ticket) in the browser. */
+export const openWeb = (url: string) => invoke<void>("open_web", { url });
 /** Saves an achievement card (a PNG) at a path the boss picked. */
 export const saveCard = (bytes: Uint8Array, path: string) => invoke<void>("save_card", bytes, { headers: { path } });
 
@@ -238,7 +240,7 @@ export type LineView = { line: Line; builtIn: { name: string; instructions: stri
 export const factoryLine = (repo: string) => invoke<LineView>("factory_line", { repo });
 export const factoryLineSave = (repo: string, line: Line) => invoke<void>("factory_line_save", { repo, line });
 
-/** A ticket to pick from, before it's handed in. Only GitHub issues for now. */
+/** A ticket to pick from, before it's handed in. */
 export type ListedTicket = {
   source: string;
   /** `93` for a GitHub issue, `ENG-412` for the rest. */
@@ -259,13 +261,17 @@ export type PickedTicket = { source: string; key: string; url: string | null; ti
 /** The trackers Sweatshop can keep a key for, in the system's secure store. */
 export type KeyedTracker = "linear" | "plane";
 export type TicketQuery = { search?: string; mine?: boolean; label?: string };
-export const factoryTickets = (repo: string, query: TicketQuery) => invoke<{ tickets: ListedTicket[]; more: boolean }>("factory_tickets", { repo, query });
-export const factoryTicketLabels = (repo: string) => invoke<{ name: string; color: string | null }[]>("factory_ticket_labels", { repo });
-export const factoryTicketText = (repo: string, key: string) => invoke<string>("factory_ticket_text", { repo, key });
+/** Where tickets are listed from; a repo's own tracker when not given. */
+export type TicketSource = "github" | "linear" | "plane" | "files";
+export const factoryTickets = (repo: string, query: TicketQuery, source?: TicketSource) =>
+  invoke<{ tickets: ListedTicket[]; more: boolean }>("factory_tickets", { repo, query, source });
+export const factoryTicketLabels = (repo: string, source?: TicketSource) => invoke<{ name: string; color: string | null }[]>("factory_ticket_labels", { repo, source });
+export const factoryTicketText = (repo: string, key: string, source?: TicketSource) => invoke<string>("factory_ticket_text", { repo, key, source });
 /** One open pull request, as `gh` reads it. Sweatshop only lists them; it never merges. */
 export type Pull = {
   number: number;
   title: string;
+  state: "open" | "merged" | "closed";
   branch: string;
   base: string;
   author: string | null;
@@ -283,7 +289,14 @@ export type Pull = {
 };
 /** `repo` is `owner/name`. */
 export type PullPage = { repo: string; pulls: Pull[]; more: boolean };
-export const pullRequests = (folder: string, query: { search?: string; mine?: boolean }, machine?: Remote) => invoke<PullPage>("pull_requests", { folder, machine, query });
+export type PullState = "open" | "merged" | "closed" | "all";
+export const pullRequests = (folder: string, query: { search?: string; mine?: boolean; state?: PullState }, machine?: Remote) => invoke<PullPage>("pull_requests", { folder, machine, query });
+/** What a pull request's preview shows beyond the list: its description, files and failing checks. */
+export type PullDetail = { body: string; files: { path: string; additions: number; deletions: number }[]; failing: string[] };
+export const pullDetail = (folder: string, number: number, machine?: Remote) => invoke<PullDetail>("pull_detail", { folder, machine, number });
+/** Whether `gh` is installed, and who it's signed in as. */
+export type GithubAccount = { installed: boolean; login: string | null; problem: string | null };
+export const githubAccount = () => invoke<GithubAccount>("github_account");
 
 /** Whether Claude Code can sandbox commands on this computer, and why not when it can't. */
 export type SandboxSupport = { available: boolean; why: string | null };

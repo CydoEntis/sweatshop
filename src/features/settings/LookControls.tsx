@@ -1,13 +1,10 @@
 import { CHAT_SIZES, FONTS, THEMES, UI_SCALES, themeShades, type ThemeId } from "./theme";
-import type { EffectsLevel, Settings } from "../../shared/types";
+import type { Settings } from "../../shared/types";
+import { EFFECT_LEVELS } from "../rage/effects";
 import { Select } from "../../shared/ui/Select";
 import { Row } from "./controls";
 
-export const EFFECTS: { id: EffectsLevel; name: string; desc: string }[] = [
-  { id: "off", name: "Off", desc: "No fire, shaking or flying points. The score still counts." },
-  { id: "low", name: "Low", desc: "A smaller fire and gentler shakes." },
-  { id: "full", name: "Full", desc: "Everything, at full heat." },
-];
+export const EFFECTS = EFFECT_LEVELS;
 
 /** The shades each theme's swatch shows: background, raised panel and text. */
 const SWATCH = ["0a0908", "1c1814", "f5efe6"] as const;

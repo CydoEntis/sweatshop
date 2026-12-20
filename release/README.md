@@ -89,8 +89,12 @@ sending adds more:
 
 The screen follows: the top line reddens, the box glows and shakes, and a burner grows into flames.
 Hit 100 and the floor boils over. Every order earns itemised points, and angry orders right after a
-reply build a streak multiplier. Ranks run from *Mildly peeved* to *Final boss*. Everything that
-moves switches off under your system's reduced-motion setting.
+reply build a streak multiplier. Ranks run from *Mildly peeved* to *Final boss*.
+
+**Effects levels.** Pick how loud it looks from the title bar or Settings: **Off** (base colours
+only), **Low**, **Medium** (gentle flames), **High** (everything, the default) or **Extreme** (taller
+flames, more embers, longer shakes and a burning window edge). Rage scores the same at every level.
+Everything that moves switches off under your system's reduced-motion setting.
 
 **Voice orders.** Press the mic button (Ctrl+Shift+M) and talk. Your speech is written down **on
 your own computer** by Whisper. The model, about 80 MB, is downloaded once from Hugging Face, and
@@ -145,14 +149,31 @@ works through them in the background, even with the window closed:
 - The branch is pushed and a draft pull request opened with your own `gh` login. **Sweatshop never
   merges.**
 - **Tickets** come from GitHub issues, Linear, Plane, files in `.factory/tickets/`, or pasted text.
-  Linear and Plane keys are kept in your system's secure store (Credential Manager, the Keychain, or
+  Linear and Plane keys (Settings → Machines & accounts) are kept in your system's secure store (Credential Manager, the Keychain, or
   the desktop keyring), never in a file. Sweatshop only reads tickets; it never changes them.
 - **Change the line in the app:** who works each station, their instructions, extra reviewers, how
   many tries a job gets, a daily token budget, and more. You never have to edit files by hand.
 - Each station gets only the tools its job needs, because nobody is watching to approve anything.
 
-Sweatshop also lists each project's open **pull requests** with their checks and review state, and
-links the factory's own to the job that opened them.
+### Tickets
+
+![The Tickets page](img/tickets.png)
+
+The **Tickets** page lists the open tickets of the repo they'd go into, from GitHub, Linear and Plane
+together, with their labels, status, priority and who has them. Search and filter them, press **+**
+(or X) to add tickets to a batch in the order you want them worked, then hand the batch to the
+factory. Open a ticket to read it in full, send it straight in (F), or put it in a chat on its repo
+as an order to edit and send. Tickets already on the line show where they are.
+
+### Pull requests
+
+![The Pull requests page](img/pulls.png)
+
+The **Pull requests** page lists every project's pull requests through your own `gh`: checks, review
+state, size, and the factory job that opened each one. Look at all projects, just the factory's, or
+one repo, and filter to the ones that need review, fail their checks, or are drafts. Each project
+shows its open count in the sidebar and its top bar, red when a check fails. It's read-only:
+Sweatshop never merges, approves or comments.
 
 ### Achievements and the friends board
 

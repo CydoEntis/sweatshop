@@ -17,12 +17,11 @@ export type FxSource = {
   box: () => Rect | null;
   /** 0 to 1: how long the boss has kept rage typing (see `rushNow`). */
   typing: () => number;
-  /** 0 to 1: the Effects setting. */
-  intensity: () => number;
+  /** The effects level's flame height: 0 for none, 1 for the full fire, more for taller. */
+  flames: () => number;
+  /** The effects level's embers: 0 for none, 1 for the usual, more for more. */
+  embers: () => number;
 };
-
-/** The Low setting's share of the full fire. */
-export const LOW_EFFECTS = 0.45;
 /** Each angry key adds this much rush per anger point (plus one), so the fire needs a run of keys. */
 export const RUSH_PER_KEY = 0.025;
 /** Rush holds for a moment after the last key, then drains by half every RUSH_HALF_LIFE_MS. */
@@ -38,6 +37,8 @@ export function rushNow(t: { at: number; rush: number }, now: number): number {
 const GLOW_FROM = 0.08;
 const FLAMES_FROM = 0.3;
 const EMBERS_FROM_RUSH = 0.6;
+/** With more embers than usual they start earlier in the rush too. */
+const EMBERS_FROM_RUSH_MORE = 0.4;
 /** UNHINGED heat leaves a low simmer even between bursts of typing. */
 const SIMMER_HEAT = 75;
 const SIMMER = 0.2;
@@ -111,7 +112,8 @@ export class Fx {
   }
 
   sparks(x: number, y: number, strength: number) {
-    const count = Math.round((2 + strength * 2) * this.source.intensity());
+    // Sparks fly only where embers do: Medium's gentle fire has neither.
+    const count = Math.round((2 + strength * 2) * Math.min(1, this.source.embers()));
     for (let i = 0; i < count; i++) this.add(particle("spark", x, y, rand(-2.5, 2.5), -rand(1.5, 4.5), rand(0.035, 0.065), rand(1, 2.3)));
   }
 
@@ -148,7 +150,10 @@ export class Fx {
   }
 
   private burner(ctx: CanvasRenderingContext2D, b: Rect, heat: number, rush: number, height: number) {
-    const target = Math.max(rush, heat >= SIMMER_HEAT ? SIMMER : 0) * this.source.intensity();
+    const flames = this.source.flames();
+    const embers = this.source.embers();
+    // The burn stays 0 to 1; a taller fire only makes the tongues taller.
+    const target = Math.max(rush, heat >= SIMMER_HEAT ? SIMMER : 0) * Math.min(1, flames);
     // Rises slowly and settles a little faster, so it builds with the typing and never pops in.
     this.burn += (target - this.burn) * (target > this.burn ? 0.035 : 0.05);
     const j = this.burn;
@@ -156,12 +161,13 @@ export class Fx {
     shimmer(ctx, b, j);
     if (j >= FLAMES_FROM) {
       const k = (j - FLAMES_FROM) / (1 - FLAMES_FROM);
-      const tips = curtain(ctx, b, k);
+      const tips = curtain(ctx, b, k * Math.max(1, flames));
       // Now and then a cinder breaks off a tongue's tip and drifts up.
       const tip = tips[Math.floor(Math.random() * tips.length)];
-      if (tip && Math.random() < 0.15 + k * 0.5) this.add(particle("ember", tip.x, tip.y, rand(-0.4, 0.4), -rand(0.8, 2), rand(0.012, 0.022), rand(0.8, 1.8)));
+      if (tip && embers > 0 && Math.random() < (0.15 + k * 0.5) * embers) this.add(particle("ember", tip.x, tip.y, rand(-0.4, 0.4), -rand(0.8, 2), rand(0.012, 0.022), rand(0.8, 1.8)));
     }
-    if (j >= EMBERS_FROM_RUSH && Math.random() < (j - EMBERS_FROM_RUSH) * 1.1)
+    const embersFrom = embers > 1 ? EMBERS_FROM_RUSH_MORE : EMBERS_FROM_RUSH;
+    if (embers > 0 && j >= embersFrom && Math.random() < (j - embersFrom) * 1.1 * embers)
       this.add(particle("ember", b.x - 30 + Math.random() * (b.w + 60), height + 4, rand(-0.15, 0.15), -rand(0.6, 1.7), rand(0.004, 0.008), rand(1, 2.6)));
   }
 

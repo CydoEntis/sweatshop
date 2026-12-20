@@ -565,3 +565,137 @@
   color: var(--orange);
   flex: none;
 }
+
+/* ——— The sidebar's nav, and the lists the Tickets and Pull requests sections show ——— */
+.side-nav {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 10px 8px 6px;
+}
+.side-nav button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--dim);
+}
+.side-nav button:hover {
+  color: var(--ink);
+  background: var(--c-15120f, #15120f);
+}
+.side-nav button.on {
+  color: var(--ink);
+  background: var(--c-1f1a15, #1f1a15);
+}
+.side-nav .side-tab-count {
+  margin-left: auto;
+  min-width: 22px;
+  border-radius: 7px;
+  text-align: center;
+  line-height: 18px;
+  font-size: 11px;
+}
+.side-tab-count.amber {
+  background: var(--yellow);
+}
+.side-nav .unread-dot {
+  margin-left: auto;
+}
+.side-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.side-list-head {
+  margin: 0 0 4px;
+  padding: 0 10px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim2);
+}
+.side-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  text-align: left;
+  color: var(--ink2);
+}
+.side-item:hover {
+  background: var(--c-15120f, #15120f);
+}
+.side-item.on {
+  color: var(--ink);
+  background: var(--c-1f1a15, #1f1a15);
+}
+.side-item > svg {
+  flex: none;
+  color: var(--dim2);
+}
+.side-item-count {
+  flex: none;
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+  color: var(--dim2);
+}
+.side-item-count.red {
+  color: #fff;
+  background: var(--bad);
+}
+.side-item-count.copper {
+  color: var(--c-0a0908, #0a0908);
+  background: var(--orange);
+}
+.side-item-count.amber {
+  color: var(--c-0a0908, #0a0908);
+  background: var(--yellow);
+}
+.side-item-action {
+  flex: none;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--orange);
+}
+.sc-meta.has-prs {
+  padding-right: 48px;
+}
+.sc-prs {
+  position: absolute;
+  right: 8px;
+  top: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--dim);
+  background: var(--c-221d18, #221d18);
+}
+.sc-prs:hover {
+  color: var(--ink);
+}
+.sc-prs.bad {
+  color: #fff;
+  background: var(--bad);
+}
+.side-tab-count.quiet {
+  color: var(--dim);
+  background: var(--c-2a241e, #2a241e);
+}

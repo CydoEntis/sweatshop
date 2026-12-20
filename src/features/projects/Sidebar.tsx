@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { showCombo } from "../../shared/keys";
 import { ICON, Stroke } from "../../shared/ui/Icons";
 import type { Machine, Project } from "../../shared/types";
@@ -15,7 +15,8 @@ import { inFilter, liveFilter, SideFoot, type MachineFilter } from "./SideFoot";
 import { sideGroups, type SideView } from "./sideView";
 import { ViewMenu } from "./ViewMenu";
 
-type Tab = "projects" | "bots" | "factory";
+/** The sidebar's sections; Factory, Tickets and Pull requests also fill the main pane. */
+export type Section = "projects" | "bots" | "factory" | "tickets" | "pulls";
 type Flags = Record<string, boolean>;
 
 const flip = (id: string) => (flags: Flags) => ({ ...flags, [id]: !flags[id] });
@@ -44,7 +45,11 @@ export function Sidebar({
   update,
   bots,
   unread,
-  factory,
+  section,
+  onSection,
+  pages,
+  pullCounts,
+  onPulls,
 }: {
   projects: Project[];
   selectedId?: string;
@@ -78,18 +83,19 @@ export function Sidebar({
   unread: Record<string, AlertKind>;
   /** The Bots tab: the roster, each bot's chat, and the doors to the Break Room. */
   bots: BotsProps;
-  /** The Factory tab: its list, its badges, and whether the floor fills the main pane. */
-  factory: { list: ReactNode; waiting: number; running: number; showing: boolean; onTab: () => void };
+  section: Section;
+  onSection: (section: Section) => void;
+  /** Each page's own sidebar list and its badge counts. */
+  pages: {
+    factory: { list: ReactNode; waiting: number; running: number };
+    tickets: { list: ReactNode; batch: number };
+    pulls: { list: ReactNode; needs: number; failing: boolean };
+  };
+  /** Each project's open pull requests, for the badge on its row. */
+  pullCounts: Record<string, { open: number; failing: boolean }>;
+  onPulls: (projectId: string) => void;
 }) {
-  const selected = projects.find((p) => p.id === selectedId);
-  const [tab, setTab] = useState<Tab>(selected?.bot ? "bots" : "projects");
-  // Opening a bot's chat from anywhere shows the Bots tab; opening a project shows Projects.
-  useEffect(() => {
-    if (selected && !factory.showing) setTab(selected.bot ? "bots" : "projects");
-  }, [selected?.id, selected?.bot, factory.showing]); // the whole project changes on every event; only a new selection should switch tabs
-  useEffect(() => {
-    if (factory.showing) setTab("factory");
-  }, [factory.showing]);
+  const tab = section;
   const [viewing, setViewing] = useState(false);
   const [filter, setFilter] = useState<MachineFilter>("all");
   const [open, setOpen] = useState<Flags>({});
@@ -104,30 +110,25 @@ export function Sidebar({
 
   return (
     <aside className="side" aria-label="Sidebar">
-      <div className="side-tabs" role="tablist" aria-label="Sidebar">
-        <SideTab on={tab === "projects"} icon={ICON.folder} label="Projects" unread={unreadWhere(false)} onClick={() => setTab("projects")} />
-        <SideTab on={tab === "bots"} icon={ICON.bot} label="Bots" unread={unreadWhere(true)} busy={busyBots(projects, bots.roster).size} onClick={() => setTab("bots")} />
-        <SideTab
-          on={tab === "factory"}
-          icon={ICON.factory}
-          label="Factory"
-          unread={false}
-          needs={factory.waiting}
-          busy={factory.running}
-          onClick={() => {
-            setTab("factory");
-            factory.onTab();
-          }}
-        />
+      <nav className="side-nav" aria-label="Sections">
+        <NavItem on={tab === "projects"} icon={ICON.folder} label="Projects" unread={unreadWhere(false)} count={work.filter((p) => sideBucket(p) === "needs").length} tone="needs" onClick={() => onSection("projects")} />
+        <NavItem on={tab === "bots"} icon={ICON.bot} label="Bots" unread={unreadWhere(true)} count={busyBots(projects, bots.roster).size} onClick={() => onSection("bots")} />
+        <NavItem on={tab === "factory"} icon={ICON.factory} label="Factory" count={pages.factory.waiting || pages.factory.running} tone={pages.factory.waiting ? undefined : "quiet"} onClick={() => onSection("factory")} />
+        <NavItem on={tab === "tickets"} icon={ICON.ticket} label="Tickets" count={pages.tickets.batch} tone="amber" onClick={() => onSection("tickets")} />
+        <NavItem on={tab === "pulls"} icon={ICON.pull} label="Pull requests" count={pages.pulls.needs} tone={pages.pulls.failing ? "needs" : undefined} onClick={() => onSection("pulls")} />
         <Hint id="bots" ready={tab === "bots"} place="below">
           Bots are characters who remember you. Chat with one, put a few on a team, or build your own in the Break Room.
         </Hint>
         <Hint id="menu" ready={tab === "projects" && work.some((p) => p.messages.some((m) => m.kind === "reply" && m.done))} place="below">
           Right-click a project in this list to rename it, fire its foreman or close it.
         </Hint>
-      </div>
+      </nav>
       {tab === "factory" ? (
-        factory.list
+        pages.factory.list
+      ) : tab === "tickets" ? (
+        pages.tickets.list
+      ) : tab === "pulls" ? (
+        pages.pulls.list
       ) : tab === "bots" ? (
         <BotsTab projects={projects} selectedId={selectedId} {...bots} unread={unread} onHoverOut={hover.hide} />
       ) : (
@@ -169,6 +170,8 @@ export function Sidebar({
                     }}
                     onHoverIn={(el) => hover.show(p.id, el)}
                     onHoverOut={hover.hide}
+                    pulls={pullCounts[p.id]}
+                    onPulls={() => onPulls(p.id)}
                   />
                 ))}
               </SideSection>
@@ -182,14 +185,13 @@ export function Sidebar({
   );
 }
 
-/** A sidebar tab: its icon always, its name only while it's the open one. `needs` is a red count, `busy` a copper one. */
-function SideTab({ on, icon, label, unread, needs, busy, onClick }: { on: boolean; icon: string; label: string; unread: boolean; needs?: number; busy?: number; onClick: () => void }) {
+/** A section in the nav, with its badge: red needs you, amber is picked and waiting, copper is busy. */
+function NavItem({ on, icon, label, unread, count, tone, onClick }: { on: boolean; icon: string; label: string; unread?: boolean; count?: number; tone?: "needs" | "amber" | "quiet"; onClick: () => void }) {
   return (
-    <button type="button" role="tab" aria-selected={on} aria-label={label} title={label} className={on ? "on" : ""} onClick={onClick}>
-      <Stroke d={icon} size={14} width={2} />
-      {on && label}
-      {needs ? <span className="side-tab-count needs">{needs}</span> : busy ? <span className="side-tab-count">{busy}</span> : null}
-      {unread && <UnreadDot label="Unread" />}
+    <button type="button" aria-current={on ? "page" : undefined} className={on ? "on" : ""} onClick={onClick}>
+      <Stroke d={icon} size={15} width={2} />
+      {label}
+      {count ? <span className={`side-tab-count${tone ? ` ${tone}` : ""}`}>{count}</span> : unread ? <UnreadDot label="Unread" /> : null}
     </button>
   );
 }

@@ -26,12 +26,36 @@ fn share_url_ok(url: &str) -> bool {
         })
 }
 
+/// A web page to open: https only, and nothing a shell or an opener could read as more than
+/// one link.
+fn web_url_ok(url: &str) -> bool {
+    url.len() <= MAX_SHARE_URL
+        && url.starts_with("https://")
+        && url.len() > "https://".len()
+        && url.bytes().all(|b| {
+            b.is_ascii_graphic() && !matches!(b, b'"' | b'\'' | b'<' | b'>' | b'`' | b'\\')
+        })
+}
+
 /// Opens a site's "write a post" page in the default browser, with the text filled in.
 #[tauri::command]
 pub fn open_share(url: String) -> Result<(), String> {
     if !share_url_ok(&url) {
         return Err("that isn't a link Sweatshop shares to".into());
     }
+    open_in_browser(&url)
+}
+
+/// Opens a pull request, ticket or other web page in the default browser.
+#[tauri::command]
+pub fn open_web(url: String) -> Result<(), String> {
+    if !web_url_ok(&url) {
+        return Err("Sweatshop only opens https links".into());
+    }
+    open_in_browser(&url)
+}
+
+fn open_in_browser(url: &str) -> Result<(), String> {
     // No shell: the link is one argument to the system's own opener.
     #[cfg(windows)]
     let mut cmd = Command::new("explorer.exe");
@@ -39,7 +63,7 @@ pub fn open_share(url: String) -> Result<(), String> {
     let mut cmd = Command::new("open");
     #[cfg(all(unix, not(target_os = "macos")))]
     let mut cmd = Command::new("xdg-open");
-    cmd.arg(&url)
+    cmd.arg(url)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -76,6 +100,16 @@ pub fn save_card(request: Request<'_>) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_plain_https_links_open() {
+        assert!(web_url_ok("https://github.com/a/b/pull/3"));
+        assert!(!web_url_ok("http://github.com/a"));
+        assert!(!web_url_ok("https://"));
+        assert!(!web_url_ok("https://x.com/a b"));
+        assert!(!web_url_ok("https://x.com/\"&calc"));
+        assert!(!web_url_ok("file:///etc/passwd"));
+    }
 
     #[test]
     fn only_post_pages_with_escaped_text_open() {

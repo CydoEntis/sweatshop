@@ -223,6 +223,9 @@ pub async fn remove_key(tracker: Keyed) -> Result<(), String> {
 }
 
 /// The repo's open tickets that match, from its tracker.
+/// Where tickets can be listed from.
+pub const SOURCES: [&str; 4] = ["github", "linear", "plane", "files"];
+
 pub async fn list(repo: &Path, cfg: &Config, q: Query) -> Result<Page, String> {
     let q = checked(q)?;
     match cfg.tracker.as_str() {

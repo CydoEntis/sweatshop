@@ -21,19 +21,29 @@ import { HelperSession } from "../features/crew/HelperSession";
 import { useCrewActions, type FireOptions } from "../features/crew/useCrewActions";
 import { FactoryFloor } from "../features/factory/FactoryFloor";
 import { FactoryTab } from "../features/factory/FactoryTab";
+import { HandIn } from "../features/factory/HandIn";
+import { PullsPage } from "../features/pulls/PullsPage";
+import { PullsSide } from "../features/pulls/PullsSide";
+import { checkState, filterRows, inScope, type PullScope } from "../features/pulls/pulls";
+import { usePulls } from "../features/pulls/usePulls";
+import { TicketsPage } from "../features/tickets/TicketsPage";
+import { TicketsSide } from "../features/tickets/TicketsSide";
+import { NO_FILTERS, workOrder, type Filters, type Row } from "../features/tickets/tickets";
+import { useTickets } from "../features/tickets/useTickets";
 import { tally, allJobs } from "../features/factory/line";
 import { useFactory } from "../features/factory/useFactory";
 import { hints } from "../features/onboarding/hints";
 import { Welcome, type Setup } from "../features/onboarding/Welcome";
 import { CommandPalette } from "../features/palette/CommandPalette";
-import { isBusy, newId, projectLabel } from "../features/projects/floor";
-import { Sidebar } from "../features/projects/Sidebar";
+import { freshProject, isBusy, newId, projectLabel } from "../features/projects/floor";
+import { Sidebar, type Section } from "../features/projects/Sidebar";
 import { PaneHead, ScoreCard, TitleBar } from "../features/projects/TopBar";
 import { useFiles } from "../features/projects/useFiles";
 import { useFloor } from "../features/projects/useFloor";
 import { useFolders } from "../features/projects/useFolders";
 import { useOrders } from "../features/projects/useOrders";
 import { useProjectActions } from "../features/projects/useProjectActions";
+import { effectsOf } from "../features/rage/effects";
 import { levelForHeat } from "../features/rage/heat";
 import { moodOf } from "../features/rage/mood";
 import { BonusPops, EmptyFloor } from "../features/rage/Overlays";
@@ -64,6 +74,7 @@ import { clearSaves } from "../shared/saves";
 import { guardOf } from "../features/sandbox/sandbox";
 import { useSandboxSupport } from "../features/sandbox/useSandboxSupport";
 import { useContainerStatus } from "../features/sandbox/useContainerStatus";
+import { errorText, factoryTicketText, type HandedIn } from "../shared/api";
 
 const TOAST_MS = 2600;
 
@@ -141,19 +152,46 @@ export default function App() {
     setFloorOpen(false);
   }, []);
   const { bots, botsRef, findBot, addBot, recordJob, chatWithBot, saveBot, setBotStatus, forgetBot } = useBots({ floor: floorApi, feat, shoutWord: fx.shoutWord, sfx, showToast, onChatOpened });
-  /** The factory floor fills the main pane instead of a chat; picking a chat puts it away. */
-  const [factoryOpen, setFactoryOpen] = useState(false);
+  /** The sidebar's section. Factory, Tickets and Pull requests fill the main pane instead of a chat; picking a chat puts them away. */
+  const [section, setSection] = useState<Section>("projects");
+  const page = section === "factory" || section === "tickets" || section === "pulls" ? section : "chat";
+  const factoryOpen = page === "factory";
   const [factoryRepo, setFactoryRepo] = useState("");
   const [factoryJob, setFactoryJob] = useState<string>();
   const [factorySetup, setFactorySetup] = useState<{ repo?: string }>();
-  const openFactory = useCallback(
-    (repo?: string) => {
-      if (repo !== undefined) setFactoryRepo(repo);
-      setFactoryOpen(true);
+  /** Where the Pull requests page's back link goes, when it was opened from a chat or the floor. */
+  const [pullsBack, setPullsBack] = useState<{ label: string; go: () => void }>();
+  const [ticketFilters, setTicketFilters] = useState<Filters>(NO_FILTERS);
+  const [pasting, setPasting] = useState(false);
+  /** The last chat open, so going back to Projects or Bots from a page shows it again. */
+  const lastChat = useRef<string>(undefined);
+  const openPage = useCallback(
+    (to: "factory" | "tickets" | "pulls") => {
+      setSection(to);
       setModal(undefined);
+      // Nothing selected, so picking the same chat again still counts as a new pick and leaves the page.
       select(undefined);
     },
     [select],
+  );
+  const openFactory = useCallback(
+    (repo?: string) => {
+      if (repo !== undefined) setFactoryRepo(repo);
+      openPage("factory");
+    },
+    [openPage],
+  );
+  const onSection = useCallback(
+    (to: Section) => {
+      if (to === "factory" || to === "tickets" || to === "pulls") {
+        if (to === "pulls") setPullsBack(undefined);
+        return openPage(to);
+      }
+      setSection(to);
+      const last = lastChat.current && latest(lastChat.current);
+      if (!floorRef.current.selectedId && last && Boolean(last.bot) === (to === "bots")) select(last.id);
+    },
+    [floorRef, latest, openPage, select],
   );
   const openFactoryJob = useCallback(
     (dir: string) => {
@@ -163,13 +201,43 @@ export default function App() {
     [openFactory],
   );
   useEffect(() => {
-    if (floor.selectedId) setFactoryOpen(false);
-  }, [floor.selectedId]);
+    if (!floor.selectedId) return;
+    lastChat.current = floor.selectedId;
+    setSection(latest(floor.selectedId)?.bot ? "bots" : "projects");
+  }, [floor.selectedId, latest]);
   const { alerts, unread, dismissAlert, openAlert, previewAlert, notifyEnd, notifyFactory } = useAlerts({ floor: floorApi, settingsRef, botsRef, openFactoryJob });
   const factory = useFactory({ looking: factoryOpen, award: score.award, feat, notifyFactory, showToast });
   const sandbox = useSandboxSupport();
   const { docker } = useContainerStatus();
   const factoryTally = tally(allJobs(factory.view), factory.view?.active ?? []);
+  const pulls = usePulls({ projects: floor.projects, factory: factory.view, looking: page === "pulls" });
+  const tickets = useTickets({ factory: factory.view, looking: page === "tickets", onHandedIn: () => void factory.refresh() });
+  const openPulls = useCallback(
+    (scope: PullScope, back?: { label: string; go: () => void }) => {
+      pulls.setScope(scope);
+      setPullsBack(back);
+      openPage("pulls");
+    },
+    [openPage, pulls],
+  );
+  // A tracker connected in Settings shows up on the Tickets page as soon as Settings closes.
+  const reloadKeys = tickets.reloadKeys;
+  useEffect(() => {
+    if (!modal) reloadKeys();
+  }, [modal, reloadKeys]);
+  const openRows = pulls.rows.filter((r) => r.pull.state === "open");
+  const factoryPulls = inScope(openRows, { kind: "factory" });
+  const pullsNeeding = filterRows(openRows, "review").length;
+  const pullsFailing = filterRows(openRows, "failing").length > 0;
+  /** The pull requests of a project's repo, with a way back to its chat. */
+  const openProjectPulls = useCallback(
+    (projectId: string) => {
+      const source = pulls.sources.find((s) => s.projectIds.includes(projectId));
+      const repo = source && pulls.loaded[source.key]?.page?.repo;
+      openPulls(repo ? { kind: "repo", repo } : { kind: "all" }, { label: "Chat", go: () => select(projectId) });
+    },
+    [openPulls, pulls.loaded, pulls.sources, select],
+  );
   useCopyOnSelect(settings.copyOnSelect, showToast);
 
   const onReplyEnd = useCallback(
@@ -188,6 +256,29 @@ export default function App() {
   const projects = useProjectActions({ floor: floorApi, settingsRef, feat, stopReply: orders.stopReply, showToast, closeFloor, onClosed });
   const { newProject, askClose } = projects;
   const folders = useFolders({ floor: floorApi, showToast });
+  /** "Work on it": the ticket goes into the box of a chat on its repo, to edit and send. A new chat opens there if none is. */
+  const workOnTicket = useCallback(
+    async (repo: string, t: Row) => {
+      let text = "";
+      try {
+        text = await factoryTicketText(repo, t.key, t.source);
+      } catch (e) {
+        showToast(`Couldn't read the ticket, so only its title went in: ${errorText(e)}`);
+      }
+      const order = workOrder(t, text);
+      const here = floorRef.current.projects.find((p) => !p.bot && !p.noProject && !p.machine && (p.root === repo || p.folder === repo));
+      if (here) {
+        select(here.id);
+      } else {
+        const p = freshProject(settingsRef.current.agent, settingsRef.current.sandbox);
+        floorApi.dispatch({ type: "add", project: p });
+        await folders.pickFolder(p.id, repo);
+      }
+      toBox(order, "edit");
+      showToast(`${t.source === "github" ? `#${t.key}` : t.key} is in the message box. Edit it, then send.`);
+    },
+    [floorApi, floorRef, folders, select, settingsRef, showToast, toBox],
+  );
   const files = useFiles({ latest, showToast });
   const skillsFor = useAgentSkills(selected, folders.cloneInto);
   const btw = useBtw({ latest, settingsRef, feat, showToast });
@@ -285,9 +376,12 @@ export default function App() {
 
   const heatHere = selected ? heat.heats[selected.id] ?? 0 : 0;
   const level: RageLevel = heat.boiling ? 3 : levelForHeat(heatHere);
-  /** The window's glow: the level, or boiling over past the top of it. */
-  const glow = heat.boiling ? 4 : level;
-  const accent = LEVELS[level].color;
+  const effects = effectsOf(settings.effects, systemReduced);
+  /** The window's glow: the level, or boiling over past the top of it, as far as the effects level lets it go. */
+  const glow = Math.min(heat.boiling ? 4 : level, effects.glow);
+  /** The rage level as the effects level lets it show. */
+  const shownLevel = Math.min(level, effects.glow) as RageLevel;
+  const accent = LEVELS[shownLevel].color;
   const { mood, moodShort } = moodOf(selected, level, heatHere, heat.boiling);
   const openSession = session && latest(session.projectId);
   const sessionHelper = openSession && session ? findHelper(openSession, session.helperId) : undefined;
@@ -337,10 +431,10 @@ export default function App() {
   };
 
   return (
-    <div ref={stage.root} className={`app${fx.quaking && !reduced ? " boil" : ""}${reduced ? " still" : ""}`} style={{ borderTop: `${TOP_BAR[glow]} solid ${accent}` }} onKeyDown={onRootKey}>
+    <div ref={stage.root} className={`app${fx.quaking && !reduced ? " boil" : ""}${reduced ? " still" : ""} fx-${settings.effects}${effects.edge && glow >= 3 ? " burning" : ""}`} style={{ borderTop: `${TOP_BAR[glow]} solid ${accent}` }} onKeyDown={onRootKey}>
       <BotDefs />
       <div className="vignette" aria-hidden style={{ boxShadow: VIGNETTE[glow] }} />
-      <TitleBar level={level} palette={{ keys: settings.keys.palette, onOpen: () => setPalette(true) }} />
+      <TitleBar level={shownLevel} palette={{ keys: settings.keys.palette, onOpen: () => setPalette(true) }} effects={{ level: settings.effects, onLevel: (to) => patchSettings({ effects: to }) }} />
       <div className="body">
         <Sidebar
           update={updates.offer && { version: updates.offer.version, onOpen: () => openSettings("updates") }}
@@ -354,7 +448,7 @@ export default function App() {
               streakSince={score.stats.lastReplyAt}
               now={now}
               scoreRef={stage.score}
-              pops={score.pops && !reduced && settings.popups && <BonusPops pops={score.pops} color={accent} />}
+              pops={score.pops && effects.pops && settings.popups && <BonusPops pops={score.pops} color={accent} />}
               trophies={trophies}
               onOpen={openTrophies}
             />
@@ -382,23 +476,29 @@ export default function App() {
           onAddMachine={() => openSettings("machines")}
           onSettings={() => openSettings("general")}
           unread={unread}
-          factory={{
-            list: (
-              <FactoryTab
-                view={factory.view}
-                showing={factoryOpen}
-                repo={factoryRepo}
-                onOpen={openFactory}
-                onSetup={() => {
-                  openFactory();
-                  setFactorySetup({});
-                }}
-              />
-            ),
-            waiting: factoryTally.waiting,
-            running: factoryTally.running,
-            showing: factoryOpen,
-            onTab: () => openFactory(),
+          section={section}
+          onSection={onSection}
+          pullCounts={pulls.counts}
+          onPulls={openProjectPulls}
+          pages={{
+            factory: {
+              list: (
+                <FactoryTab
+                  view={factory.view}
+                  showing={factoryOpen}
+                  repo={factoryRepo}
+                  onOpen={openFactory}
+                  onSetup={() => {
+                    openFactory();
+                    setFactorySetup({});
+                  }}
+                />
+              ),
+              waiting: factoryTally.waiting,
+              running: factoryTally.running,
+            },
+            tickets: { list: <TicketsSide tickets={tickets} filters={ticketFilters} onFilters={setTicketFilters} onConnect={() => openSettings("machines")} />, batch: tickets.batch.length },
+            pulls: { list: <PullsSide pulls={pulls} />, needs: pullsNeeding, failing: pullsFailing },
           }}
           bots={{
             roster: bots,
@@ -409,7 +509,7 @@ export default function App() {
           }}
         />
         <main className="main" style={{ background: MAIN_BG[glow] }} onContextMenu={onMainMenu}>
-          {selected && (
+          {selected && page === "chat" && (
             <PaneHead
               project={selected}
               accent={accent}
@@ -419,9 +519,25 @@ export default function App() {
               wasted={totals.wasted}
               guard={guardOf({ provider: selected.provider, permissionMode: settings.permissionMode, mode: selected.sandbox ?? "off", support: sandbox, docker, remote: Boolean(selected.machine) })}
               onTokens={() => setModal("tokens")}
+              pulls={pulls.counts[selected.id]}
+              onPulls={() => openProjectPulls(selected.id)}
             />
           )}
-          {factoryOpen ? (
+          {page === "pulls" ? (
+            <CrashGuard where="Pull requests" fallback={(crash, retry) => <PaneCrash crash={crash} retry={retry} what="The pull requests page" still="Nothing was changed on GitHub. Try again, or open a project." />}>
+              <PullsPage pulls={pulls} now={now} back={pullsBack} onOpenJob={openFactoryJob} onCopied={showToast} />
+            </CrashGuard>
+          ) : page === "tickets" ? (
+            <CrashGuard where="Tickets" fallback={(crash, retry) => <PaneCrash crash={crash} retry={retry} what="The tickets page" still="Nothing was handed in or changed. Try again, or open a project." />}>
+              <TicketsPage
+                tickets={tickets}
+                filters={ticketFilters}
+                onFilters={setTicketFilters}
+                now={now}
+                act={{ onOpenJob: openFactoryJob, onWork: (repo, t) => void workOnTicket(repo, t), onConnect: () => openSettings("machines"), onPaste: () => setPasting(true), onCopied: showToast }}
+              />
+            </CrashGuard>
+          ) : factoryOpen ? (
             <CrashGuard where="The factory" fallback={(crash, retry) => <PaneCrash crash={crash} retry={retry} what="The factory floor" still="Jobs keep running in the background. Try again, or open a project." />}>
               <FactoryFloor
                 view={factory.view}
@@ -440,6 +556,8 @@ export default function App() {
                 folders={folders.recent}
                 agent={settings.agent}
                 shake={fx.quakeAll}
+                pulls={{ open: factoryPulls.length, failing: factoryPulls.some((r) => checkState(r.pull.checks) === "fail"), onOpen: () => openPulls({ kind: "factory" }, { label: "Floor", go: () => openFactory() }) }}
+                onTickets={() => openPage("tickets")}
               />
             </CrashGuard>
           ) : selected ? (
@@ -478,6 +596,15 @@ export default function App() {
           )}
         </main>
       </div>
+      {pasting && tickets.repo && (
+        <HandIn
+          repos={tickets.repos}
+          repo={tickets.repo.settings.path}
+          onRepo={tickets.pickRepo}
+          onHandIn={(text, pasted) => factory.act<HandedIn>({ do: "handIn", repo: tickets.repo?.settings.path ?? "", text, pasted })}
+          onClose={() => setPasting(false)}
+        />
+      )}
       {!settings.onboarded && <Welcome agent={settings.agent} look={settings} reducedBySystem={systemReduced} onLook={patchSettings} onDone={finishWelcome} />}
       {sessionHelper && openSession && (
         <HelperSession
@@ -490,7 +617,7 @@ export default function App() {
           onToast={showToast}
         />
       )}
-      <FxLayer canvasRef={stage.canvas} flash={fx.flash} shout={fx.shout} banner={fx.banner} accent={accent} words={!reduced && settings.words} />
+      <FxLayer canvasRef={stage.canvas} flash={fx.flash} shout={fx.shout} banner={fx.banner} accent={accent} words={effects.stamps && settings.words} />
       <ShiftConfirms ask={modal} project={selected} onClose={closeModal} onFire={(id) => void crew.fire(id)} onClean={(id) => void crew.cleanHouse(id)} onScrap={(id) => void crew.scrap(id)} />
       {menu && menuProject && <ContextMenu at={menu.at} label={`${projectLabel(menuProject)} actions`} onClose={closeMenu} items={projectMenu(menuProject, menu.where, floorOpen, menuActions, menu.copy)} />}
       {modal === "trophies" && <TrophiesDialog progress={progress} stats={score.stats} onClose={closeModal} />}
@@ -499,7 +626,7 @@ export default function App() {
         top={
           <>
             <ProblemCards />
-            {settings.notify.inApp && unlocks[0] && settings.notify.kinds.achievement && <Unlocked key={unlocks[0].id} a={unlocks[0]} onOpen={openTrophies} />}
+            {settings.notify.inApp && settings.effects !== "off" && unlocks[0] && settings.notify.kinds.achievement && <Unlocked key={unlocks[0].id} a={unlocks[0]} onOpen={openTrophies} />}
           </>
         }
         alerts={settings.notify.inApp ? alerts : []}

@@ -16,7 +16,12 @@ const LIST_LIMIT: Duration = Duration::from_secs(30);
 /// A page shows this many; one more is asked for to know there are more.
 const PAGE: usize = 50;
 const MAX_SEARCH: usize = 200;
-const FIELDS: &str = "number,title,headRefName,baseRefName,author,isDraft,statusCheckRollup,reviewDecision,updatedAt,url,labels,additions,deletions,changedFiles";
+const FIELDS: &str = "number,title,state,headRefName,baseRefName,author,isDraft,statusCheckRollup,reviewDecision,updatedAt,url,labels,additions,deletions,changedFiles";
+const DETAIL_FIELDS: &str = "body,files,statusCheckRollup";
+/// gh's states, as it takes them for `--state`.
+const STATES: [&str; 4] = ["open", "merged", "closed", "all"];
+/// A description past this is cut; the full one is a click away on GitHub.
+const MAX_BODY_CHARS: usize = 20_000;
 
 /// `owner/name` from a GitHub remote, in any of the forms git writes it.
 pub fn github_repo(remote: &str) -> Option<String> {
@@ -42,6 +47,8 @@ pub struct Query {
     pub search: Option<String>,
     /// Only pull requests the signed-in person opened.
     pub mine: bool,
+    /// open (the default), merged, closed or all.
+    pub state: Option<String>,
 }
 
 #[derive(Debug, Default, PartialEq, Serialize)]
@@ -64,6 +71,8 @@ pub struct Label {
 pub struct Pull {
     pub number: u64,
     pub title: String,
+    /// open, merged or closed.
+    pub state: String,
     pub branch: String,
     pub base: String,
     pub author: Option<String>,
@@ -90,19 +99,35 @@ pub struct Page {
 }
 
 /// One check's result, whether GitHub sent it as a check run or an older status.
-fn tally(checks: &mut Checks, c: &Value) {
+#[derive(PartialEq)]
+enum Outcome {
+    Passed,
+    Running,
+    Failed,
+}
+
+/// One check's result, whether GitHub sent it as a check run or an older status.
+fn outcome(c: &Value) -> Outcome {
     let word = |k: &str| c[k].as_str().unwrap_or("").to_ascii_uppercase();
-    let outcome = if c["__typename"] == "StatusContext" {
+    let said = if c["__typename"] == "StatusContext" {
         word("state")
     } else if word("status") != "COMPLETED" {
         "PENDING".into()
     } else {
         word("conclusion")
     };
-    match outcome.as_str() {
-        "SUCCESS" | "NEUTRAL" | "SKIPPED" => checks.passed += 1,
-        "PENDING" | "EXPECTED" | "QUEUED" | "IN_PROGRESS" | "" => checks.running += 1,
-        _ => checks.failed += 1,
+    match said.as_str() {
+        "SUCCESS" | "NEUTRAL" | "SKIPPED" => Outcome::Passed,
+        "PENDING" | "EXPECTED" | "QUEUED" | "IN_PROGRESS" | "" => Outcome::Running,
+        _ => Outcome::Failed,
+    }
+}
+
+fn tally(checks: &mut Checks, c: &Value) {
+    match outcome(c) {
+        Outcome::Passed => checks.passed += 1,
+        Outcome::Running => checks.running += 1,
+        Outcome::Failed => checks.failed += 1,
     }
 }
 
@@ -127,6 +152,7 @@ fn pull_of(v: &Value) -> Option<Pull> {
     Some(Pull {
         number: v["number"].as_u64()?,
         title: v["title"].as_str()?.to_owned(),
+        state: v["state"].as_str().unwrap_or("OPEN").to_ascii_lowercase(),
         branch: v["headRefName"].as_str().unwrap_or("").to_owned(),
         base: v["baseRefName"].as_str().unwrap_or("").to_owned(),
         author: v["author"]["login"]
@@ -156,13 +182,18 @@ fn pull_of(v: &Value) -> Option<Pull> {
 }
 
 fn list_args(repo: &str, q: &Query) -> Result<Vec<String>, String> {
+    if let Some(state) = &q.state
+        && !STATES.contains(&state.as_str())
+    {
+        return Err(format!("unknown pull request state: {state}"));
+    }
     let mut args: Vec<String> = [
         "pr",
         "list",
         "-R",
         repo,
         "--state",
-        "open",
+        q.state.as_deref().unwrap_or("open"),
         "--limit",
         &(PAGE + 1).to_string(),
         "--json",
@@ -194,16 +225,123 @@ fn page_of(repo: String, printed: &str) -> Result<Page, String> {
     })
 }
 
-/// The project's open pull requests that match.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileChange {
+    pub path: String,
+    pub additions: u64,
+    pub deletions: u64,
+}
+
+/// What the preview shows that the list doesn't: the description, the files, and which checks
+/// failed.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Detail {
+    pub body: String,
+    pub files: Vec<FileChange>,
+    pub failing: Vec<String>,
+}
+
+fn detail_of(printed: &str) -> Result<Detail, String> {
+    let v: Value = serde_json::from_str(printed)
+        .map_err(|e| format!("couldn't read gh's pull request: {e}"))?;
+    let body = v["body"].as_str().unwrap_or("");
+    let files = v["files"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|f| {
+            Some(FileChange {
+                path: f["path"].as_str()?.to_owned(),
+                additions: f["additions"].as_u64().unwrap_or(0),
+                deletions: f["deletions"].as_u64().unwrap_or(0),
+            })
+        })
+        .collect();
+    let failing = v["statusCheckRollup"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|c| outcome(c) == Outcome::Failed)
+        .filter_map(|c| {
+            c["name"]
+                .as_str()
+                .or(c["context"].as_str())
+                .map(str::to_owned)
+        })
+        .collect();
+    Ok(Detail {
+        body: body.chars().take(MAX_BODY_CHARS).collect(),
+        files,
+        failing,
+    })
+}
+
+/// `owner/name` of the project's GitHub repo, from its origin.
+async fn repo_of(folder: &str, machine: Option<Machine>) -> Result<String, String> {
+    let origin = git::origin(folder, machine).await?;
+    github_repo(&origin).ok_or_else(|| {
+        "this project's origin isn't on GitHub, so it has no pull requests to list".into()
+    })
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GithubAccount {
+    pub installed: bool,
+    /// Who `gh` is signed in as; None when it isn't.
+    pub login: Option<String>,
+    /// Why `gh` couldn't say who it's signed in as: signed out, or offline.
+    pub problem: Option<String>,
+}
+
+/// Whether `gh` is installed and signed in, for Settings.
+#[tauri::command]
+pub async fn github_account() -> GithubAccount {
+    if crate::agents::programs::find("gh").is_none() {
+        return GithubAccount {
+            installed: false,
+            login: None,
+            problem: None,
+        };
+    }
+    let args = ["api", "user", "--jq", ".login"];
+    let (login, problem) =
+        match shell::tool_ok("gh", &args, &std::env::temp_dir(), LIST_LIMIT).await {
+            Ok(l) if !l.trim().is_empty() => (Some(l.trim().to_owned()), None),
+            Ok(_) => (None, Some("gh answered with no login".to_owned())),
+            Err(e) => (None, Some(e)),
+        };
+    GithubAccount {
+        installed: true,
+        login,
+        problem,
+    }
+}
+
+/// One pull request's description, files and failing checks.
+#[tauri::command]
+pub async fn pull_detail(
+    folder: String,
+    machine: Option<Machine>,
+    number: u64,
+) -> Result<Detail, String> {
+    let repo = repo_of(&folder, machine).await?;
+    let number = number.to_string();
+    let args = ["pr", "view", &number, "-R", &repo, "--json", DETAIL_FIELDS];
+    let printed = shell::tool_ok("gh", &args, &std::env::temp_dir(), LIST_LIMIT).await?;
+    detail_of(&printed)
+}
+
+/// The project's pull requests that match.
 #[tauri::command]
 pub async fn pull_requests(
     folder: String,
     machine: Option<Machine>,
     query: Query,
 ) -> Result<Page, String> {
-    let origin = git::origin(&folder, machine).await?;
-    let repo = github_repo(&origin)
-        .ok_or("this project's origin isn't on GitHub, so it has no pull requests to list")?;
+    let repo = repo_of(&folder, machine).await?;
     let args = list_args(&repo, &query)?;
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     // `-R` names the repo, so gh can run from anywhere on this computer.
@@ -243,18 +381,25 @@ mod tests {
             &Query {
                 search: Some(" fix ".into()),
                 mine: true,
+                state: Some("merged".into()),
             },
         )
         .unwrap();
         assert!(args.windows(2).any(|w| w == ["-R", "a/b"]));
         assert!(args.windows(2).any(|w| w == ["--search", "fix"]));
         assert!(args.windows(2).any(|w| w == ["--author", "@me"]));
+        assert!(args.windows(2).any(|w| w == ["--state", "merged"]));
+        let odd = Query {
+            state: Some("open;rm".into()),
+            ..Query::default()
+        };
+        assert!(list_args("a/b", &odd).is_err());
         assert!(
             list_args(
                 "a/b",
                 &Query {
                     search: Some("x\ny".into()),
-                    mine: false
+                    ..Query::default()
                 }
             )
             .is_err()
@@ -305,5 +450,23 @@ mod tests {
         let page = page_of("a/b".into(), &many).unwrap();
         assert!(page.more);
         assert_eq!(page.pulls.len(), PAGE);
+    }
+
+    #[test]
+    fn a_detail_names_the_failing_checks() {
+        let printed = json!({
+            "body": "Fixes it.",
+            "files": [{ "path": "src/a.ts", "additions": 3, "deletions": 1 }],
+            "statusCheckRollup": [
+                { "__typename": "CheckRun", "name": "test", "status": "COMPLETED", "conclusion": "FAILURE" },
+                { "__typename": "CheckRun", "name": "lint", "status": "COMPLETED", "conclusion": "SUCCESS" },
+                { "__typename": "StatusContext", "context": "ci/old", "state": "ERROR" }
+            ]
+        })
+        .to_string();
+        let d = detail_of(&printed).unwrap();
+        assert_eq!(d.failing, ["test", "ci/old"]);
+        assert_eq!(d.files[0].path, "src/a.ts");
+        assert_eq!(d.body, "Fixes it.");
     }
 }

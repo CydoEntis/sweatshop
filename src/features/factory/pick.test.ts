@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ListedTicket } from "../../shared/api";
-import { handInAct } from "./pick";
+import { handInAct, readsHere } from "./pick";
 
 const ticket = (source: string, key: string): ListedTicket => ({
   source,
@@ -29,5 +29,12 @@ describe("handing in a listed ticket", () => {
       text: "",
       ticket: { source: "linear", key: "ENG-4", url: "https://x/1", title: "Export", text: "# Export" },
     });
+  });
+
+  it("reads a ticket here when it isn't from the repo's own tracker", () => {
+    expect(readsHere(ticket("github", "93"), "github")).toBe(false);
+    expect(readsHere(ticket("github", "93"), "linear")).toBe(true);
+    expect(readsHere(ticket("linear", "ENG-4"), "linear")).toBe(true);
+    expect(readsHere(ticket("files", "login-bug"), "github")).toBe(false);
   });
 });

@@ -155,3 +155,33 @@
 button.sandbox-badge:hover {
   background: var(--c-221e1a, #221e1a);
 }
+.pane-prs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 6px 0 10px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink2);
+  background: var(--panel);
+}
+.pane-prs:hover {
+  color: var(--ink);
+  background: var(--raise);
+}
+.pane-prs-n {
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+  color: var(--c-0a0908, #0a0908);
+  background: var(--orange);
+}
+.pane-prs.bad .pane-prs-n {
+  color: #fff;
+  background: var(--bad);
+}
