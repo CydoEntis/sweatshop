@@ -118,38 +118,47 @@ export function Pickers({
         />
       </Chip>
       {project.isRepo && !project.noProject && (
-        <Chip label={branchLabel} icon={ICON.branch} mono open={open === "branch"} onToggle={() => toggle("branch")} right>
+        <Chip label={branchLabel} icon={ICON.branch} mono open={open === "branch"} onToggle={() => toggle("branch")}>
           <div className="opt-list" role="radiogroup" aria-label="Branch">
-            <OptRow on={plan.mode === "stay"} title={`Stay on ${current}`} desc="Work in the folder on the branch it's on now." onPick={() => onBranch({ ...plan, mode: "stay", branch: "", worktree: false })} />
-            <OptRow on={plan.mode === "new"} title="New branch" desc={`Start a fresh branch off ${current}.`} onPick={() => onBranch({ ...plan, mode: "new", branch: plan.branch && plan.mode === "new" ? plan.branch : "sweat/new-work" })}>
-              <input className="mono field" aria-label="New branch name" value={plan.branch} onChange={(e) => onBranch({ ...plan, branch: e.target.value })} />
+            {/* Every option's controls are always there, so picking one never moves the others. */}
+            <OptRow on={plan.mode === "stay"} title={`Stay on ${current}`} onPick={() => onBranch({ ...plan, mode: "stay", branch: "", worktree: false })} />
+            <OptRow on={plan.mode === "new"} title="New branch" keep onPick={() => plan.mode !== "new" && onBranch({ ...plan, mode: "new", branch: "sweat/new-work" })}>
+              <input className="mono field" aria-label="New branch name" placeholder="sweat/new-work" value={plan.mode === "new" ? plan.branch : ""} onChange={(e) => onBranch({ ...plan, mode: "new", branch: e.target.value })} />
             </OptRow>
             <OptRow
               on={plan.mode === "existing"}
               title="Existing branch"
-              desc="Switch to a branch that's already there."
-              onPick={() => onBranch({ ...plan, mode: "existing", branch: project.branches.find((b) => b !== current) ?? current })}
+              keep
+              onPick={() => plan.mode !== "existing" && onBranch({ ...plan, mode: "existing", branch: project.branches.find((b) => b !== current) ?? current })}
             >
               <div className="col gap2 branch-list scrolly">
                 {project.branches.map((b) => (
-                  <button key={b} type="button" className={`menu-item mono small${plan.branch === b ? " on" : ""}`} onClick={() => onBranch({ ...plan, branch: b })}>
+                  <button key={b} type="button" className={`menu-item mono small${plan.mode === "existing" && plan.branch === b ? " on" : ""}`} onClick={() => onBranch({ ...plan, mode: "existing", branch: b })}>
                     {b}
                   </button>
                 ))}
               </div>
               <span className="opt-inline-switch">
                 <span className="grow">Pull the latest first</span>
-                <Switch on={plan.pull} label="Pull the latest first" onChange={() => onBranch({ ...plan, pull: !plan.pull })} />
+                <Switch on={plan.pull} label="Pull the latest first" onChange={() => onBranch({ ...plan, mode: "existing", branch: plan.mode === "existing" ? plan.branch : (project.branches.find((b) => b !== current) ?? current), pull: !plan.pull })} />
               </span>
             </OptRow>
           </div>
-          <div className={`opt-switch${plan.mode === "stay" ? " off" : ""}`}>
+          <div className={`opt-switch${plan.worktree && plan.mode !== "stay" ? " on" : ""}`}>
             <span className="col gap2 grow minw0">
               <span className="strong">Separate worktree</span>
-              <span className="dim small">{plan.mode === "stay" ? "Pick a new or existing branch to work in its own folder." : "Leaves your folder alone. The crew works in a copy at"}</span>
-              {plan.mode !== "stay" && <span className="mono dim2 tiny ellipsis">{worktreePreview(project.root, plan.branch || "branch")}</span>}
+              {/* A worktree needs its own branch: switching it on from "Stay" starts a new one. */}
+              <span className="mono dim2 tiny ellipsis" title={worktreePreview(project.root, plan.branch || "sweat/new-work")}>
+                {worktreePreview(project.root, plan.mode === "stay" ? "sweat/new-work" : plan.branch || "branch")}
+              </span>
             </span>
-            <Switch on={plan.worktree && plan.mode !== "stay"} label="Separate worktree" disabled={plan.mode === "stay"} onChange={() => onBranch({ ...plan, worktree: !plan.worktree })} />
+            <Switch
+              on={plan.worktree && plan.mode !== "stay"}
+              label="Separate worktree"
+              onChange={() =>
+                plan.mode === "stay" ? onBranch({ ...plan, mode: "new", branch: "sweat/new-work", worktree: true }) : onBranch({ ...plan, worktree: !plan.worktree })
+              }
+            />
           </div>
         </Chip>
       )}
@@ -534,17 +543,25 @@ function RemoteFolders({ machine, project, onFolder, onClone }: { machine: Machi
 }
 
 /** One choice in a dropdown: a title and what it does, with its own settings under it once picked. */
-function OptRow({ on, title, desc, disabled, onPick, children }: { on: boolean; title: string; desc: string; disabled?: boolean; onPick: () => void; children?: ReactNode }) {
+/**
+ * One choice in a dropdown. With `keep`, its controls stay shown (dimmed) when it isn't picked, so
+ * picking a choice never shifts the menu; using a dimmed control picks its choice.
+ */
+function OptRow({ on, title, desc, disabled, keep, onPick, children }: { on: boolean; title: string; desc?: string; disabled?: boolean; keep?: boolean; onPick: () => void; children?: ReactNode }) {
   return (
     <div className={`opt-row${on ? " on" : ""}`}>
       <button type="button" role="radio" aria-checked={on} disabled={disabled} className="opt-pick" onClick={onPick}>
         <span className="opt-dot" aria-hidden />
         <span className="col gap2 minw0">
           <span className="strong">{title}</span>
-          <span className="dim small">{desc}</span>
+          {desc && <span className="dim small">{desc}</span>}
         </span>
       </button>
-      {on && children && <div className="opt-more">{children}</div>}
+      {children && (on || keep) && (
+        <div className={`opt-more${on ? "" : " idle"}`} onPointerDownCapture={() => !on && onPick()} onFocusCapture={() => !on && onPick()}>
+          {children}
+        </div>
+      )}
     </div>
   );
 }
