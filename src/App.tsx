@@ -1705,9 +1705,11 @@ export default function App() {
     <div ref={rootRef} className={`app${quaking && !reduced ? " boil" : ""}${reduced ? " still" : ""}`} style={{ borderTop: `${TOP_BAR[stage]} solid ${accent}` }} onKeyDown={onRootKey}>
       <BotDefs />
       <div className="vignette" aria-hidden style={{ boxShadow: VIGNETTE[stage] }} />
-      <TitleBar
-        level={level}
-        score={
+      <TitleBar level={level} />
+      <div className="body">
+          <Sidebar
+            update={updates.offer && { version: updates.offer.version, onOpen: () => openSettings("updates") }}
+            score={
               <ScoreCard
                 accent={accent}
                 score={stats.score}
@@ -1720,11 +1722,7 @@ export default function App() {
                 trophies={{ got: Object.keys(progress.unlocked).length, total: ACHIEVEMENTS.length }}
                 onOpen={openTrophies}
               />
-        }
-      />
-      <div className="body">
-          <Sidebar
-            update={updates.offer && { version: updates.offer.version, onOpen: () => openSettings("updates") }}
+            }
             view={settings.sideView}
             onView={(sideView) => setSettings((s) => ({ ...s, sideView }))}
             projects={floor.projects}

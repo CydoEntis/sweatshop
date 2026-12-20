@@ -73,6 +73,7 @@ export function Sidebar({
   access,
   onAddMachine,
   onSettings,
+  score,
   view,
   onView,
   update,
@@ -100,6 +101,8 @@ export function Sidebar({
   access: Access;
   onAddMachine: () => void;
   onSettings: () => void;
+  /** Your score, rank and achievements, just above the machine switch. */
+  score: ReactNode;
   /** How the project list is grouped and sorted. */
   view: SideView;
   onView: (view: SideView) => void;
@@ -282,7 +285,7 @@ export function Sidebar({
 
         </>
       )}
-      <SideFoot projects={work} machines={machines} filter={shownFilter} onFilter={setFilter} onAddMachine={onAddMachine} onSettings={onSettings} update={update} />
+      <SideFoot projects={work} machines={machines} filter={shownFilter} onFilter={setFilter} onAddMachine={onAddMachine} onSettings={onSettings} update={update} score={score} />
 
       {hovered && hover && <HoverCard project={hovered} heat={heats[hovered.id] ?? 0} now={now} access={access} top={hover.top} left={hover.left} />}
     </aside>
@@ -537,6 +540,7 @@ function SideFoot({
   onAddMachine,
   onSettings,
   update,
+  score,
 }: {
   projects: Project[];
   machines: Machine[];
@@ -545,6 +549,7 @@ function SideFoot({
   onAddMachine: () => void;
   onSettings: () => void;
   update?: { version: string; onOpen: () => void };
+  score: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const foot = useRef<HTMLDivElement>(null);
@@ -612,6 +617,7 @@ function SideFoot({
           Update to {update.version}
         </button>
       )}
+      {score}
       <div className="side-bottom">
         <button type="button" className={`mach-switch${open ? " open" : ""}`} aria-haspopup="menu" aria-expanded={open} title="Show the projects on one machine, or on all of them" onClick={() => setOpen(!open)}>
           <span className="sm-icon">

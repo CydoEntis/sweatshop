@@ -6077,10 +6077,10 @@ button.trow:hover {
 }
 
 /* ——— Back down to the newest message ——— */
+/* At the right edge, clear of the tips that sit centred above the message box. */
 .to-latest {
   position: absolute;
-  left: 50%;
-  translate: -50% 0;
+  right: 28px;
   z-index: 6;
   display: flex;
   align-items: center;
@@ -6212,14 +6212,15 @@ button.trow:hover {
 
 /* ——— Your score, at the foot of the sidebar ——— */
 .score-card {
-  height: 30px;
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-right: 10px;
-  padding: 0 10px 0 6px;
-  border-radius: 8px;
+  margin: 0 0 6px;
+  padding: 9px 10px 9px 8px;
+  border-radius: 10px;
   text-align: left;
+  background: var(--c-15110e, #15110e);
+  box-shadow: inset 0 0 0 1px var(--c-221c17, #221c17);
 }
 .score-card:hover {
   background: var(--c-1c1814, #1c1814);
@@ -6232,11 +6233,8 @@ button.trow:hover {
   min-width: 0;
 }
 .score-card .xp {
-  width: 64px;
-  height: 3px;
-}
-.score-rank {
-  min-width: 64px;
+  width: auto;
+  min-width: 40px;
 }
 .streak-pill {
   flex: none;

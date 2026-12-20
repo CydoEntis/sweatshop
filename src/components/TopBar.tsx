@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from "react";
+import type { RefObject } from "react";
 import { sessionTitle } from "../lib/floor";
 import { compactNumber, withCommas } from "../lib/format";
 import { isMac } from "../lib/keys";
@@ -9,8 +9,8 @@ import { MARK } from "./Brand";
 import { AgentLogo, ICON, PROVIDERS, Stroke } from "./Icons";
 import { WindowControls } from "./WindowControls";
 
-/** The window's title bar: the brand, your score, and the window's own buttons. Drag it to move the window. */
-export function TitleBar({ level, score }: { level: RageLevel; score: ReactNode }) {
+/** The window's title bar: the brand, and the window's own buttons. Drag it to move the window. */
+export function TitleBar({ level }: { level: RageLevel }) {
   return (
     // Drag it to move the window, double-click to maximise.
     <header className={`top${isMac ? " mac" : ""}`} data-tauri-drag-region="deep">
@@ -20,7 +20,6 @@ export function TitleBar({ level, score }: { level: RageLevel; score: ReactNode 
         <span className="disp it logo-word">SWEATSHOP</span>
       </div>
       <span className="grow" />
-      {score}
       <WindowControls />
     </header>
   );
@@ -28,7 +27,7 @@ export function TitleBar({ level, score }: { level: RageLevel; score: ReactNode 
 
 /**
  * Your score, across every project and bot: the rank it has earned, how many achievements are
- * unlocked, and the streak while one is going. It sits in the title bar; points fly here.
+ * unlocked, and the streak while one is going. It sits at the foot of the sidebar; points fly here.
  */
 export function ScoreCard(props: {
   accent: string;
@@ -49,22 +48,24 @@ export function ScoreCard(props: {
   const tip = `Your score from every project and bot. ${rank.name} is rank ${rank.level}${rank.next ? `; the next rank comes at ${withCommas(rank.next)}` : ""}. ${props.trophies.got} of ${props.trophies.total} achievements unlocked.`;
   return (
     <button type="button" className="score-card" title={tip} aria-label={`${tip} Open achievements.`} onClick={props.onOpen}>
-      <svg className="rank-hex" width="22" height="24" viewBox="0 0 30 32" aria-hidden>
+      <svg className="rank-hex" width="28" height="30" viewBox="0 0 30 32" aria-hidden>
         <path d="M15 1l13 7v16l-13 7L2 24V8z" fill="#F2C94C22" stroke="#F2C94C" strokeWidth="2" />
         <text x="15" y="21" textAnchor="middle" fontFamily="Inter Variable, Inter, sans-serif" fontWeight="900" fontSize="13" fill="#F2C94C">
           {rank.level}
         </text>
       </svg>
-      <span className="col gap4 score-rank">
-        <span className="disp it rank-name ellipsis">{rank.name}</span>
-        <span className="xp">
-          <span style={{ width: `${(rank.progress * 100).toFixed(1)}%` }} />
+      <span className="col gap4 grow minw0">
+        <span className="row gap8">
+          <span className="disp it rank-name ellipsis grow">{rank.name}</span>
+          <span ref={props.scoreRef} className={`score-wrap${props.bump ? (props.bump % 2 ? " ba" : " bb") : ""}`}>
+            <span className="disp it score">{withCommas(props.shown)}</span>
+          </span>
         </span>
-      </span>
-      <span ref={props.scoreRef} className={`score-wrap${props.bump ? (props.bump % 2 ? " ba" : " bb") : ""}`}>
-        <span className="disp it score">{withCommas(props.shown)}</span>
-      </span>
-      {live ? (
+        <span className="row gap8">
+          <span className="xp grow">
+            <span style={{ width: `${(rank.progress * 100).toFixed(1)}%` }} />
+          </span>
+          {live ? (
             // While replies keep coming in quick succession every point is multiplied; the seconds are what's left.
             <span className={`streak-pill${props.streak % 2 ? " ma" : " mb"}`} style={{ color: accent, boxShadow: `0 0 ${6 + props.streak * 2}px ${accent}66` }}>
               ×{Math.min(8, props.streak)} · {Math.ceil(left)}s
@@ -73,8 +74,10 @@ export function ScoreCard(props: {
             <span className="rank-trophies mono">
               <Stroke d={ICON.award} size={12} width={2.2} />
               {props.trophies.got}/{props.trophies.total}
+            </span>
+          )}
         </span>
-      )}
+      </span>
     </button>
   );
 }
