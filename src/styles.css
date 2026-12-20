@@ -6775,13 +6775,22 @@ button.trow:hover {
   font-size: 12px;
   color: var(--dim);
 }
+/* Each queued order is its own small card, so one can't run into the next. */
 .queue-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 2px 2px 8px;
+  gap: 4px;
+  padding: 3px 4px 3px 10px;
+  border-radius: 8px;
+  background: var(--c-221e1a, #221e1a);
   font-size: 13px;
-  color: var(--ink2);
+  color: var(--ink);
+}
+.queue-row + .queue-row {
+  margin-top: 3px;
+}
+.queue-row:hover {
+  background: var(--c-2a231d, #2a231d);
 }
 .queue-tag {
   flex: none;
@@ -6820,21 +6829,15 @@ button.trow:hover {
   color: var(--dim);
 }
 .queue-icon:hover {
-  background: var(--c-2a231d, #2a231d);
+  background: var(--c-332c25, #332c25);
   color: var(--ink);
 }
-.queue-act {
-  flex: none;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #14100c;
-  background: var(--orange);
+.queue-icon.hot {
+  color: var(--orange);
 }
-.queue-act:hover {
-  filter: brightness(1.1);
+.queue-icon.hot:hover {
+  background: color-mix(in srgb, var(--orange) 18%, transparent);
+  color: var(--orange);
 }
 .queue-btn {
   margin-right: 6px;
@@ -6910,7 +6913,7 @@ button.trow:hover {
 }
 .reply-foot .msg-acts button {
   border-bottom: 0;
-  padding: 3px 9px;
+  padding: 0;
   color: var(--dim);
 }
 .order-line {
@@ -6930,10 +6933,11 @@ button.trow:hover {
   pointer-events: auto;
 }
 .msg-acts button {
-  padding: 3px 9px;
+  width: 28px;
+  height: 26px;
+  display: grid;
+  place-items: center;
   border-radius: 6px;
-  font-size: 12px;
-  font-weight: 600;
   color: var(--dim);
 }
 .msg-acts button:hover {

@@ -799,6 +799,8 @@ function Tips(props: { project: Project; busy: boolean; focused: boolean; crewHi
 export type QueueActions = { remove: (index: number) => void; edit: (index: number, words: string) => void; sendNow: (index: number) => void };
 
 const PENCIL = "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4";
+/** A lightning bolt: send this one now, past the queue. */
+const BOLT = "M13 2L4 14h7l-1 8 9-12h-7z";
 
 /**
  * Orders waiting their turn. With several, they fold into a stack of cards (click it to fan them
@@ -862,8 +864,8 @@ function QueueStack({ queued, actions, sendNowKey }: { queued: string[]; actions
               <Stroke d={PENCIL} size={13} width={2} />
             </button>
           )}
-          <button type="button" className="queue-act" title={`Stop the foreman and send this one now. ${sendNowKey} does the same from the box.`} onClick={() => actions.sendNow(i)}>
-            Send now
+          <button type="button" className="queue-icon hot" aria-label="Send this now" title={`Send now: stops the foreman and sends this one at once. ${sendNowKey} does the same from the box.`} onClick={() => actions.sendNow(i)}>
+            <Stroke d={BOLT} size={14} width={2} />
           </button>
           <button type="button" className="queue-icon" aria-label="Remove from the queue" title="Remove from the queue" onClick={() => actions.remove(i)}>
             <Stroke d="M6 6l12 12M18 6L6 18" size={11} width={2.4} />

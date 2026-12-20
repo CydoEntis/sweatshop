@@ -55,13 +55,17 @@ function selectedIn(el: HTMLElement | null): string {
   return sel.toString();
 }
 
-/** Copy and Quote, or Copy and Edit, shown while the pointer is over a message. */
-function MessageActions({ items }: { items: { label: string; title: string; run: () => void }[] }) {
+const COPY = "M9 9h11v11H9zM5 15H4V4h11v1";
+const QUOTE = "M7 7H4v5h3l-2 5M17 7h-3v5h3l-2 5";
+const PENCIL = "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4";
+
+/** Copy and Quote, or Copy and Edit, as icons shown while the pointer is over a message. */
+function MessageActions({ items }: { items: { label: string; icon: string; title: string; run: () => void }[] }) {
   return (
     <span className="msg-acts">
       {items.map((a) => (
-        <button key={a.label} type="button" title={a.title} onClick={a.run}>
-          {a.label}
+        <button key={a.label} type="button" aria-label={a.label} title={a.title} onClick={a.run}>
+          <Stroke d={a.icon} size={14} width={2} />
         </button>
       ))}
     </span>
@@ -94,8 +98,8 @@ function OrderBubble({ m, onEdit, onToast }: { m: Order; onEdit: (text: string) 
       <span className="order-line">
         <MessageActions
           items={[
-            { label: "Copy", title: "Copy this order", run: () => copyText(m.words, onToast, "Order") },
-            { label: "Edit", title: "Put this order back in the box to change and send again", run: () => onEdit(m.words) },
+            { label: "Copy", icon: COPY, title: "Copy this order", run: () => copyText(m.words, onToast, "Order") },
+            { label: "Edit", icon: PENCIL, title: "Edit: put this order back in the box to change and send again", run: () => onEdit(m.words) },
           ]}
         />
       <div className="bubble-me" style={{ opacity: m.scrapped ? 0.55 : 1 }}>
@@ -177,9 +181,9 @@ function ReplyBlock({
   const actions = m.done && words.trim() && (
     <MessageActions
       items={[
-        { label: "Copy", title: "Copy this reply as Markdown", run: () => copyText(words.trim(), onToast, "Reply") },
+        { label: "Copy", icon: COPY, title: "Copy this reply as Markdown", run: () => copyText(words.trim(), onToast, "Reply") },
         // A selection inside the reply quotes just that part.
-        { label: "Quote", title: "Quote this reply (or the part you selected) in the message box", run: () => onQuote(quoteOf(selectedIn(textBox.current) || words)) },
+        { label: "Quote", icon: QUOTE, title: "Quote this reply (or the part you selected) in the message box", run: () => onQuote(quoteOf(selectedIn(textBox.current) || words)) },
       ]}
     />
   );
