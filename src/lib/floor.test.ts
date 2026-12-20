@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { canSlip, currentShift, grade, projectTokens, wasted } from "./crew";
 import { applyEvent, firstWords, floorReducer, freshProject, isBlankDraft, isBusy, lastOrder, projectLabel, recapOf, RECAP_CHARS, restore, sessionTitle, sideBucket, type FloorState } from "./floor";
-import { NO_MODS, type Order, type Reply, type WorkEvent } from "./types";
+import { NO_MODS, type Order, type Project, type Reply, type WorkEvent } from "./types";
 
 const reply = (): Reply => ({ kind: "reply", id: "r1", who: "4120", text: "", tools: [], crew: [], done: false, shift: 1, title: "t" });
 const order = (): Order => ({ kind: "order", id: "o1", words: "fix", sent: "fix", added: [], level: 0, points: 0, mult: 1, mods: NO_MODS, model: "Default", images: [] });
@@ -173,5 +173,13 @@ describe("the sidebar", () => {
     expect(cut.length).toBeLessThanOrEqual(RECAP_CHARS);
     expect(cut).toContain("order 39");
     expect(cut).not.toContain("order 0 ");
+  });
+
+  it("drops saved words that were already sent as an order, and keeps real unsent ones", () => {
+    const sent: Project = { ...freshProject(), id: "a", fresh: false, draft: "work for 5 seconds ", messages: [{ ...order(), words: "work for 5 seconds" }] };
+    const kept: Project = { ...freshProject(), id: "b", fresh: false, draft: "half a thought", messages: [{ ...order(), words: "work for 5 seconds" }] };
+    const [a, b] = restore({ projects: [sent, kept], selectedId: "a" }).projects;
+    expect(a?.draft).toBeUndefined();
+    expect(b?.draft).toBe("half a thought");
   });
 });

@@ -364,10 +364,17 @@ export const shiftCount = (project: Project) => project.messages.filter((m) => m
  * The floor as saved. Unfinished replies stay unfinished: the background service may still be
  * running them, and the window follows them again (or cuts them off) once it's open.
  */
+/** Unsent words that are really an order already sent: an older build kept them after sending. */
+function staleDraft(p: Project): boolean {
+  const draft = p.draft?.trim();
+  return Boolean(draft && p.messages.some((m) => m.kind === "order" && m.words.trim() === draft));
+}
+
 export function restore(state: FloorState): FloorState {
   const projects = state.projects
     // A draft with nothing in it holds nothing worth keeping; one with a folder, a name or words in it stays.
-    .filter((p) => !p.fresh || !isBlankDraft(p));
+    .filter((p) => !p.fresh || !isBlankDraft(p))
+    .map((p) => (staleDraft(p) ? { ...p, draft: undefined } : p));
   const selectedId = projects.some((p) => p.id === state.selectedId) ? state.selectedId : projects[0]?.id;
   return { projects, selectedId };
 }
