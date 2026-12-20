@@ -6,6 +6,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use serde::Deserialize;
+
 use crate::factory::config::{Config, FOLDER};
 use crate::factory::forge::Forge;
 use crate::factory::git::jobs_dir;
@@ -15,6 +17,9 @@ use crate::factory::state;
 const MAX_KEY: usize = 64;
 /// A pasted ticket's title is its first line, cut to this.
 const MAX_TITLE: usize = 120;
+/// A picked ticket's text, with its comments, past which it's refused rather than cut.
+const MAX_PICKED: usize = 1 << 20;
+const MAX_URL: usize = 2048;
 /// What the reader puts on its first line when it can't get the ticket.
 pub const NOT_FOUND: &str = "missing";
 pub const FOUND: &str = "found";
@@ -61,7 +66,7 @@ pub struct Ref {
     pub url: Option<String>,
 }
 
-fn key_ok(key: &str) -> bool {
+pub fn key_ok(key: &str) -> bool {
     !key.is_empty()
         && key.len() <= MAX_KEY
         && !key.starts_with('-')
@@ -149,12 +154,16 @@ pub fn split(text: &str) -> Vec<&str> {
         .collect()
 }
 
-fn ticket_file(repo: &Path, key: &str) -> PathBuf {
-    repo.join(FOLDER).join("tickets").join(format!("{key}.md"))
+pub fn ticket_folder(repo: &Path) -> PathBuf {
+    repo.join(FOLDER).join("tickets")
+}
+
+pub fn ticket_file(repo: &Path, key: &str) -> PathBuf {
+    ticket_folder(repo).join(format!("{key}.md"))
 }
 
 /// The first `# ` heading of a ticket file, else its first line.
-fn title_of(text: &str) -> String {
+pub fn title_of(text: &str) -> String {
     let first = text
         .lines()
         .find_map(|l| l.strip_prefix("# "))
@@ -207,6 +216,51 @@ pub async fn hand_in(
         }
         Source::Linear | Source::Plane => create(repo, &r.key, &r, None),
     }
+}
+
+/// A ticket picked from the list, with the text the window already read from its tracker.
+#[derive(Debug, Deserialize)]
+pub struct Picked {
+    pub source: String,
+    pub key: String,
+    pub url: Option<String>,
+    pub title: String,
+    pub text: String,
+}
+
+pub fn hand_in_picked(repo: &Path, p: &Picked) -> Result<PathBuf, String> {
+    let source = match p.source.as_str() {
+        "github" => Source::Github,
+        "linear" => Source::Linear,
+        "plane" => Source::Plane,
+        other => return Err(format!("{other:?} isn't a tracker the factory reads")),
+    };
+    if !key_ok(&p.key) {
+        return Err(format!("{:?} isn't a ticket id", p.key));
+    }
+    let url = p.url.as_deref().map(str::trim).filter(|u| !u.is_empty());
+    let url_ok = |u: &str| {
+        (u.starts_with("https://") || u.starts_with("http://"))
+            && u.len() <= MAX_URL
+            && !u.chars().any(|c| c.is_whitespace() || c.is_control())
+    };
+    if url.is_some_and(|u| !url_ok(u)) {
+        return Err("the ticket's address isn't a web address".into());
+    }
+    let title: String = p.title.trim().chars().take(MAX_TITLE).collect();
+    let text = p.text.trim();
+    if title.is_empty() || text.is_empty() {
+        return Err("the ticket has no title or text".into());
+    }
+    if text.len() > MAX_PICKED {
+        return Err("the ticket's text is too long to hand in".into());
+    }
+    let r = Ref {
+        source,
+        key: p.key.clone(),
+        url: url.map(str::to_owned),
+    };
+    create(repo, &title, &r, Some(text))
 }
 
 /// A ticket the user pasted as text, with no tracker behind it.
@@ -279,7 +333,7 @@ pub fn tracker_read_tools(tools: &[String], tracker: &str) -> Vec<String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -308,10 +362,12 @@ mod tests {
         );
     }
 
-    fn cfg(tracker: &str) -> Config {
+    pub(crate) fn cfg(tracker: &str) -> Config {
         Config {
             tracker: tracker.into(),
             project: None,
+            workspace: None,
+            plane_url: None,
             concurrency: 1,
             round_cap: 2,
             pause_all: false,
@@ -362,6 +418,42 @@ mod tests {
             "No Linear tools here."
         );
         assert!(read_answer("found\nTitle only").is_err());
+    }
+
+    #[test]
+    fn picked_tickets_keep_their_tracker_and_text() {
+        let repo = crate::factory::state::tests::temp("picked");
+        let picked = |source: &str, key: &str, url: Option<&str>| Picked {
+            source: source.into(),
+            key: key.into(),
+            url: url.map(str::to_owned),
+            title: " Export times out ".into(),
+            text: "# Export times out\n\nIt hangs.".into(),
+        };
+        let dir = hand_in_picked(
+            &repo,
+            &picked(
+                "linear",
+                "ENG-412",
+                Some("https://linear.app/a/issue/ENG-412"),
+            ),
+        )
+        .unwrap();
+        let job = job::load(&dir).unwrap();
+        assert_eq!(
+            (job.ticket.source.as_str(), job.ticket.key.as_str()),
+            ("linear", "ENG-412")
+        );
+        assert_eq!(job.title, "Export times out");
+        assert!(
+            fs::read_to_string(dir.join(job::ISSUE))
+                .unwrap()
+                .contains("It hangs.")
+        );
+        assert!(hand_in_picked(&repo, &picked("text", "x", None)).is_err());
+        assert!(hand_in_picked(&repo, &picked("plane", "../x", None)).is_err());
+        assert!(hand_in_picked(&repo, &picked("plane", "ENG-1", Some("javascript:x"))).is_err());
+        let _ = fs::remove_dir_all(&repo);
     }
 
     #[test]

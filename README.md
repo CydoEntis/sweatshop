@@ -161,8 +161,17 @@ marks it ready. Sweatshop never merges.
 
 **Tickets** come in as ids or links: GitHub issues through `gh`, local files in `.factory/tickets/`,
 pasted text, and Linear or Plane tickets read by the agent through your own connection to that
-tracker in Claude Code (its MCP server). Sweatshop stores no tracker login and writes nothing back to
-the tracker. A ticket the agent can't read waits for you to paste its text.
+tracker in Claude Code (its MCP server). A ticket the agent can't read waits for you to paste its
+text.
+
+**Picking tickets.** The factory can list a repo's open tickets to pick from: GitHub issues through
+`gh`, ticket files, and Linear or Plane once you add a key in Settings → Models & keys. A key is tried
+before it's saved, and is kept only in this computer's secure store (Credential Manager on Windows,
+the Keychain on a Mac, the desktop keyring on Linux); with no secure store it isn't kept at all. The
+key is sent only to the tracker it belongs to, never shown again, and never written to a file or log.
+Sweatshop only reads: it never changes, comments on or closes a ticket. A picked Linear or Plane
+ticket starts its job with the text already read. Plane needs its address, workspace and project id
+in Factory setup; Linear can be narrowed to one team.
 
 **What each station may do.** Nobody is watching to approve anything, so each station gets only the
 tools its job needs: planners, reviewers and the approver read and run read-only git; the builder

@@ -402,3 +402,15 @@
   padding-top: 4px;
   font-size: 13px;
 }
+.tracker-key-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tracker-key-form .field {
+  flex: 1 1 200px;
+}
+.tracker-key-form .btn-light {
+  height: 36px;
+  padding: 0 16px;
+}

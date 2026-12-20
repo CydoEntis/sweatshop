@@ -39,6 +39,7 @@ use crate::factory::forge::Gh;
 use crate::factory::job::Stage;
 use crate::factory::runner::{Decision, Factory};
 use crate::factory::settings;
+use crate::factory::tickets::Picked;
 use crate::projects::place::make_folder;
 use crate::service::jobs::Jobs;
 use crate::validate;
@@ -141,6 +142,9 @@ pub enum FactoryAct {
         text: String,
         #[serde(default)]
         pasted: bool,
+        /// A ticket picked from the list, already read; `text` is then unused.
+        #[serde(default)]
+        ticket: Option<Picked>,
     },
     GoOn {
         job: String,
@@ -635,13 +639,20 @@ async fn handle(
 async fn factory_act(dir: &Path, floor: &FloorFactory, act: FactoryAct) -> Result<Value, String> {
     let decide = |job: &str, decision| floor.decide(&settings::floor_job(dir, job)?, decision);
     match act {
-        FactoryAct::HandIn { repo, text, pasted } => {
+        FactoryAct::HandIn {
+            repo,
+            text,
+            pasted,
+            ticket,
+        } => {
             if !settings::repos(dir)?.iter().any(|r| r.path == repo) {
                 return Err(format!("{repo} has no factory"));
             }
-            let jobs: Vec<Value> = floor
-                .hand_in(Path::new(&repo), &text, pasted)
-                .await
+            let made = match ticket {
+                Some(picked) => vec![floor.hand_in_picked(Path::new(&repo), &picked)],
+                None => floor.hand_in(Path::new(&repo), &text, pasted).await,
+            };
+            let jobs: Vec<Value> = made
                 .into_iter()
                 .map(|made| match made {
                     Ok(job) => json!({ "job": job }),

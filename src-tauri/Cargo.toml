@@ -22,7 +22,19 @@ serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "process", "io-util", "time", "net"] }
 # The token that keeps other programs on this computer away from the background service.
 getrandom = "0.3"
+# Reading Linear and Plane tickets. The same client and TLS the updater already uses.
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+# Tracker keys live in the system's own secure store, never in a file.
+keyring-core = "1"
 
 # The Linux webview leaves the microphone off unless asked; voice orders need it.
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = "2.0.2"
+zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-native-keyring-store = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1", features = ["keychain"] }

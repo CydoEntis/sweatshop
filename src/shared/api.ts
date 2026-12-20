@@ -173,6 +173,8 @@ export type RepoSettings = { path: string; provider: Provider; model: string | n
 export type FactoryConfig = {
   tracker: string;
   project: string | null;
+  workspace: string | null;
+  planeUrl: string | null;
   checks: string[];
   prepare: string[];
   base: string | null;
@@ -193,7 +195,7 @@ export type FloorView = {
   active: string[];
 };
 export type FactoryAct =
-  | { do: "handIn"; repo: string; text: string; pasted?: boolean }
+  | { do: "handIn"; repo: string; text: string; pasted?: boolean; ticket?: PickedTicket }
   | { do: "goOn"; job: string; to: FactoryStage; note?: string }
   | { do: "paste"; job: string; text: string }
   | { do: "retry"; job: string }
@@ -206,6 +208,8 @@ export type FactorySetup = {
   repo: string;
   tracker: string;
   project: string | null;
+  workspace: string | null;
+  planeUrl: string | null;
   checks: string[];
   prepare: string[];
   base: string | null;
@@ -234,19 +238,32 @@ export const factoryLineSave = (repo: string, line: Line) => invoke<void>("facto
 /** A ticket to pick from, before it's handed in. Only GitHub issues for now. */
 export type ListedTicket = {
   source: string;
+  /** `93` for a GitHub issue, `ENG-412` for the rest. */
   key: string;
   title: string;
+  status: string | null;
+  priority: string | null;
   labels: { name: string; color: string | null }[];
   assignees: string[];
   author: string | null;
-  comments: number;
+  /** Null where the tracker doesn't say. */
+  comments: number | null;
   updated: string | null;
   url: string | null;
 };
+/** A ticket handed in with the text the window already read from its tracker. */
+export type PickedTicket = { source: string; key: string; url: string | null; title: string; text: string };
+/** The trackers Sweatshop can keep a key for, in the system's secure store. */
+export type KeyedTracker = "linear" | "plane";
 export type TicketQuery = { search?: string; mine?: boolean; label?: string };
 export const factoryTickets = (repo: string, query: TicketQuery) => invoke<{ tickets: ListedTicket[]; more: boolean }>("factory_tickets", { repo, query });
 export const factoryTicketLabels = (repo: string) => invoke<{ name: string; color: string | null }[]>("factory_ticket_labels", { repo });
 export const factoryTicketText = (repo: string, key: string) => invoke<string>("factory_ticket_text", { repo, key });
+/** Which trackers have a key saved; never the keys themselves. */
+export const trackerKeys = () => invoke<KeyedTracker[]>("tracker_keys");
+/** Tries the key, saves it in the secure store, and answers with whose it is. */
+export const trackerKeySave = (tracker: KeyedTracker, key: string, planeUrl?: string) => invoke<string>("tracker_key_save", { tracker, key, planeUrl: planeUrl ?? null });
+export const trackerKeyRemove = (tracker: KeyedTracker) => invoke<void>("tracker_key_remove", { tracker });
 
 export const factoryFloor = () => invoke<FloorView>("factory_floor");
 export const factoryFile = (job: string, name: string) => invoke<string>("factory_file", { job, name });

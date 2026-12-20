@@ -32,7 +32,7 @@ const ICON: Record<SettingsTab, string> = {
 
 export const SETTINGS_TABS: { id: SettingsTab; label: string; blurb: string }[] = [
   { id: "general", label: "General", blurb: "How Sweatshop sounds and behaves." },
-  { id: "models", label: "Models & keys", blurb: "The agents on this computer and who they're signed in as." },
+  { id: "models", label: "Models & keys", blurb: "The agents on this computer, who they're signed in as, and keys for ticket trackers." },
   { id: "permissions", label: "Permissions", blurb: "What the foreman and crew may do without asking." },
   { id: "bots", label: "Bots", blurb: "Named characters for your chats and bot teams." },
   { id: "notifications", label: "Notifications", blurb: "What pops up, where, and for how long." },

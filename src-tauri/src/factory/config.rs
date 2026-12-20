@@ -44,6 +44,9 @@ fn defaults() -> Map<String, Value> {
 pub struct Config {
     pub tracker: String,
     pub project: Option<String>,
+    /// Plane's workspace and address, for listing its tickets.
+    pub workspace: Option<String>,
+    pub plane_url: Option<String>,
     pub concurrency: usize,
     pub round_cap: u32,
     pub pause_all: bool,
@@ -239,6 +242,14 @@ fn parse(cfg: &Map<String, Value>) -> Result<Config, Vec<String>> {
         problems.push("project must be text".into());
         None
     });
+    let workspace = optional_text(&cfg["workspace"]).unwrap_or_else(|()| {
+        problems.push("workspace must be text".into());
+        None
+    });
+    let plane_url = optional_text(&cfg["plane_url"]).unwrap_or_else(|()| {
+        problems.push("plane_url must be a web address".into());
+        None
+    });
     let base = optional_text(&cfg["base"]).unwrap_or_else(|()| {
         problems.push("base must be a branch name".into());
         None
@@ -278,6 +289,8 @@ fn parse(cfg: &Map<String, Value>) -> Result<Config, Vec<String>> {
     Ok(Config {
         tracker: tracker.to_owned(),
         project,
+        workspace,
+        plane_url,
         concurrency: concurrency.unwrap_or(1) as usize,
         round_cap: round_cap.unwrap_or(2) as u32,
         pause_all: pause == "all",

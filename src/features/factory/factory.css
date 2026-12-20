@@ -1105,3 +1105,16 @@ button.fx-title:hover {
 .fx-setup-foot {
   flex: none;
 }
+
+/* Plane needs three answers; they share one row and wrap on a narrow dialog. */
+.fx-plane-place {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.fx-plane-place .grow {
+  flex: 1 1 220px;
+}
+.fx-plane-place label:not(.grow) {
+  flex: 0 1 120px;
+}

@@ -5,6 +5,7 @@ mod factory;
 mod problems;
 mod projects;
 mod remote;
+mod secrets;
 mod service;
 mod share;
 mod updates;
@@ -45,6 +46,9 @@ pub fn run() {
             factory::window::factory_tickets,
             factory::window::factory_ticket_labels,
             factory::window::factory_ticket_text,
+            factory::window::tracker_keys,
+            factory::window::tracker_key_save,
+            factory::window::tracker_key_remove,
             agents::codex::codex_models,
             agents::claude::claude_models,
             agents::codex::codex_skills,

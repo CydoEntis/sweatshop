@@ -433,6 +433,13 @@ impl<S: Stations, F: Forge> Factory<S, F> {
         out
     }
 
+    /// Makes a job for a ticket picked from the list, with the text the window read.
+    pub fn hand_in_picked(&self, repo: &Path, picked: &tickets::Picked) -> Result<PathBuf, String> {
+        let made = tickets::hand_in_picked(repo, picked);
+        self.wake();
+        made
+    }
+
     /// Jobs that will move once the floor can: the service stays up for them, so work goes on
     /// with the window closed. A floor the user paused keeps nothing up.
     pub fn has_work(&self) -> bool {

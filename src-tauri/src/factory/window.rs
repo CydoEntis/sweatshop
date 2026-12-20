@@ -56,6 +56,8 @@ pub struct JobView {
 pub struct ConfigView {
     tracker: String,
     project: Option<String>,
+    workspace: Option<String>,
+    plane_url: Option<String>,
     checks: Vec<String>,
     prepare: Vec<String>,
     base: Option<String>,
@@ -73,6 +75,8 @@ impl From<Config> for ConfigView {
         ConfigView {
             tracker: c.tracker,
             project: c.project,
+            workspace: c.workspace,
+            plane_url: c.plane_url,
             checks: c.checks,
             prepare: c.prepare,
             base: c.base,
@@ -288,6 +292,10 @@ pub struct Setup {
     repo: String,
     tracker: String,
     project: Option<String>,
+    #[serde(default)]
+    workspace: Option<String>,
+    #[serde(default)]
+    plane_url: Option<String>,
     checks: Vec<String>,
     prepare: Vec<String>,
     base: Option<String>,
@@ -340,6 +348,11 @@ pub async fn factory_setup(app: tauri::AppHandle, setup: Setup) -> Result<(), St
     let mut values = Map::new();
     values.insert("tracker".into(), json!(setup.tracker));
     values.insert("project".into(), text_or_null(&setup.project));
+    values.insert("workspace".into(), text_or_null(&setup.workspace));
+    if setup.tracker == "plane" {
+        browse::plane::address(setup.plane_url.as_deref())?;
+    }
+    values.insert("plane_url".into(), text_or_null(&setup.plane_url));
     values.insert("checks".into(), json!(setup.checks));
     values.insert("prepare".into(), json!(setup.prepare));
     values.insert("base".into(), text_or_null(&setup.base));
@@ -388,21 +401,45 @@ pub async fn factory_line_save(repo: String, line: line::Line) -> Result<(), Str
     line::save(factory_repo(&repo)?, &line)
 }
 
-/// The repo's open tickets to pick from. Only GitHub issues for now.
+/// The repo's open tickets to pick from, from the tracker its factory settings name.
 #[tauri::command]
 pub async fn factory_tickets(repo: String, query: browse::Query) -> Result<browse::Page, String> {
-    browse::github(factory_repo(&repo)?, &query).await
+    let root = factory_repo(&repo)?;
+    browse::list(root, &config::load(root)?, query).await
 }
 
 #[tauri::command]
 pub async fn factory_ticket_labels(repo: String) -> Result<Vec<browse::Label>, String> {
-    browse::github_labels(factory_repo(&repo)?).await
+    let root = factory_repo(&repo)?;
+    browse::labels(root, &config::load(root)?).await
 }
 
 /// One ticket's text, to read before handing it in.
 #[tauri::command]
 pub async fn factory_ticket_text(repo: String, key: String) -> Result<String, String> {
-    browse::github_text(factory_repo(&repo)?, &key).await
+    let root = factory_repo(&repo)?;
+    browse::text(root, &config::load(root)?, &key).await
+}
+
+/// Which trackers have a key saved; never the keys.
+#[tauri::command]
+pub async fn tracker_keys() -> Result<Vec<&'static str>, String> {
+    browse::saved_keys().await
+}
+
+/// Tries a tracker key, saves it in the system's secure store, and says whose it is.
+#[tauri::command]
+pub async fn tracker_key_save(
+    tracker: browse::Keyed,
+    key: String,
+    plane_url: Option<String>,
+) -> Result<String, String> {
+    browse::save_key(tracker, key, plane_url).await
+}
+
+#[tauri::command]
+pub async fn tracker_key_remove(tracker: browse::Keyed) -> Result<(), String> {
+    browse::remove_key(tracker).await
 }
 
 /// Takes a repo off the floor. Its `.factory` files and jobs stay where they are.

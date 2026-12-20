@@ -10,6 +10,7 @@ import {
   factorySetup,
   factorySuggest,
   factoryTrackerCheck,
+  trackerKeys,
   type Line,
   type LineView,
   type RepoView,
@@ -60,6 +61,10 @@ const CHOOSE = "";
 type Form = {
   repo: string;
   tracker: Tracker;
+  /** Linear's team key or Plane's project identifier. */
+  project: string;
+  workspace: string;
+  planeUrl: string;
   checks: string[];
   prepare: string[];
   base: string | null;
@@ -92,19 +97,28 @@ function TicketLine({ repo, tracker, provider }: { repo: string; tracker: Tracke
             : say(false, "gh isn't signed in.", "Run gh auth login on this computer, then check again."),
         )
         .catch((e: unknown) => say(false, errorText(e)));
-    else if (provider === "codex") say(true, `Codex reads ${tracker === "linear" ? "Linear" : "Plane"} through its own connection. If it can't, paste the ticket's text.`);
     else
-      factoryTrackerCheck(repo, tracker)
+      trackerKeys()
+        .then((saved) => {
+          const name = tracker === "linear" ? "Linear" : "Plane";
+          if (saved.includes(tracker)) return say(true, `Sweatshop reads ${name} tickets with the key saved in Settings.`);
+          if (provider === "codex") return say(true, `Codex reads ${name} through its own connection. If it can't, paste the ticket's text, or add a key in Settings.`);
+          return checkAgent();
+        })
+        .catch((e: unknown) => say(false, errorText(e)));
+    function checkAgent() {
+      return factoryTrackerCheck(repo, tracker)
         .then((ok) =>
           ok
             ? say(true, `The agent can read ${tracker === "linear" ? "Linear" : "Plane"} through its own connection.`)
             : say(
                 false,
                 `The agent can't reach ${tracker === "linear" ? "Linear" : "Plane"}.`,
-                `Add the ${tracker === "linear" ? "Linear" : "Plane"} connector to Claude Code on this computer, then check again. Sweatshop never asks for a key. Until then, paste ticket text by hand.`,
+                `Add the ${tracker === "linear" ? "Linear" : "Plane"} connector to Claude Code on this computer, or add a key in Settings so Sweatshop reads tickets itself. Until then, paste ticket text by hand.`,
               ),
         )
         .catch((e: unknown) => say(false, errorText(e)));
+    }
     return () => {
       live = false;
     };
@@ -151,6 +165,9 @@ function blankForm(repo: string, provider: Provider): Form {
   return {
     repo,
     tracker: "github",
+    project: "",
+    workspace: "",
+    planeUrl: "",
     checks: [],
     prepare: [],
     base: null,
@@ -171,6 +188,9 @@ function formOf(r: RepoView): Form {
   return {
     repo: r.settings.path,
     tracker: (TRACKERS.find((t) => t.id === c?.tracker)?.id ?? "github") as Tracker,
+    project: c?.project ?? "",
+    workspace: c?.workspace ?? "",
+    planeUrl: c?.planeUrl ?? "",
     checks: c?.checks ?? [],
     prepare: c?.prepare ?? [],
     base: c?.base ?? null,
@@ -285,7 +305,9 @@ export function FactorySetup({
       await factorySetup({
         repo: form.repo,
         tracker: form.tracker,
-        project: existing?.config?.project ?? null,
+        project: form.project.trim() || null,
+        workspace: form.workspace.trim() || null,
+        planeUrl: form.planeUrl.trim() || null,
         checks: form.checks.filter((c) => c.trim()),
         prepare: form.prepare.filter((c) => c.trim()),
         base: form.base,
@@ -391,6 +413,28 @@ export function FactorySetup({
           <section className="wide">
             <h4 className="set-label">Tickets come from</h4>
             <Seg label="Tickets come from" value={form.tracker} options={TRACKERS} wide onPick={(tracker) => set({ tracker })} />
+            {form.tracker === "linear" && (
+              <label className="col gap4">
+                <span className="tiny dim">Team key, to list only that team's tickets (optional)</span>
+                <input className="field mono" aria-label="Linear team key" placeholder="ENG" value={form.project} onChange={(e) => set({ project: e.target.value })} />
+              </label>
+            )}
+            {form.tracker === "plane" && (
+              <span className="fx-plane-place">
+                <label className="col gap4 grow">
+                  <span className="tiny dim">Plane address</span>
+                  <input className="field mono" aria-label="Plane address" placeholder="https://plane.example.com" value={form.planeUrl} onChange={(e) => set({ planeUrl: e.target.value })} />
+                </label>
+                <label className="col gap4">
+                  <span className="tiny dim">Workspace</span>
+                  <input className="field mono" aria-label="Plane workspace" placeholder="acme" value={form.workspace} onChange={(e) => set({ workspace: e.target.value })} />
+                </label>
+                <label className="col gap4">
+                  <span className="tiny dim">Project id</span>
+                  <input className="field mono" aria-label="Plane project id" placeholder="ENG" value={form.project} onChange={(e) => set({ project: e.target.value })} />
+                </label>
+              </span>
+            )}
             {form.repo && <TicketLine repo={form.repo} tracker={form.tracker} provider={form.provider} />}
           </section>
           <section>
