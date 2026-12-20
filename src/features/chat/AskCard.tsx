@@ -88,23 +88,29 @@ export function AskCard({ ask, who, onAnswer, onDismiss }: { ask: Ask; who: stri
           <input ref={field} value={typed} placeholder="Type your own answer…" aria-label="Your own answer" onChange={(e) => setTyped(e.target.value)} onFocus={() => setActive(own)} />
         </label>
       </div>
-      <div className="ask-foot">
+      <AskFoot last={own + 1} multi={ask.multiSelect} />
+    </div>
+  );
+}
+
+function AskFoot({ last, multi }: { last: number; multi: boolean }) {
+  return (
+    <div className="ask-foot">
+      <span>
+        <kbd>↑</kbd>
+        <kbd>↓</kbd> or <kbd>1</kbd>–<kbd>{last}</kbd> choose
+      </span>
+      {multi && (
         <span>
-          <kbd>↑</kbd>
-          <kbd>↓</kbd> or <kbd>1</kbd>–<kbd>{own + 1}</kbd> choose
+          <kbd>Space</kbd> tick
         </span>
-        {ask.multiSelect && (
-          <span>
-            <kbd>Space</kbd> tick
-          </span>
-        )}
-        <span>
-          <kbd>Enter</kbd> send
-        </span>
-        <span>
-          <kbd>Esc</kbd> answer in the box instead
-        </span>
-      </div>
+      )}
+      <span>
+        <kbd>Enter</kbd> send
+      </span>
+      <span>
+        <kbd>Esc</kbd> answer in the box instead
+      </span>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ICON, Stroke } from "./Icons";
+import { useClickAway } from "./useClickAway";
 
 const TICK = "M5 12.5l4.5 4.5L19 7";
 
@@ -10,22 +11,16 @@ export function Select<T extends string | number>({ value, options, label, disab
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   const current = options.find((o) => o.value === value) ?? options[0];
+  useClickAway(open, box, () => setOpen(false));
   useEffect(() => {
     if (!open) return;
-    const shut = (e: PointerEvent) => {
-      if (!(e.target instanceof Node) || !box.current?.contains(e.target)) setOpen(false);
-    };
     const esc = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopPropagation();
       setOpen(false);
     };
-    window.addEventListener("pointerdown", shut);
     window.addEventListener("keydown", esc, true);
-    return () => {
-      window.removeEventListener("pointerdown", shut);
-      window.removeEventListener("keydown", esc, true);
-    };
+    return () => window.removeEventListener("keydown", esc, true);
   }, [open]);
   return (
     <span className="select" ref={box}>

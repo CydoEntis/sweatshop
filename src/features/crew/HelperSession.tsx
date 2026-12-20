@@ -1,11 +1,15 @@
 import { useLayoutEffect, useRef } from "react";
 import { canSlip, elapsed, STATUS_COLOR, STATUS_WORD } from "./crew";
-import { compactNumber, relativeTo } from "../../shared/format";
+import { compactNumber, plural, relativeTo } from "../../shared/format";
 import { department } from "../composer/skills";
 import type { Helper, SessionEntry } from "../../shared/types";
-import { HelperAvatar } from "../../shared/ui/Icons";
+import { HelperAvatar } from "./Avatars";
+import { Dots } from "../../shared/ui/Dots";
 import { Markdown } from "../chat/Markdown";
 import { helperTag } from "./names";
+
+
+type Step = Extract<SessionEntry, { kind: "step" }>;
 
 const VERB_COLOR: Record<string, string> = {
   Read: "#F5C542",
@@ -17,20 +21,19 @@ const VERB_COLOR: Record<string, string> = {
   Tool: "#B3A899",
 };
 
-function Step({ e, folder, live, rage }: { e: Extract<SessionEntry, { kind: "step" }>; folder: string; live: boolean; rage: string }) {
+/** How a finished step went: passed or failed for a command, the lines it changed for an edit. */
+function stepMeta(e: Step): string {
+  if (!e.done) return "";
+  if (e.failed) return "failed";
+  if (e.verb === "Run") return "passed";
+  if (!e.diff.length) return "";
   const added = e.diff.filter((l) => l.startsWith("+")).length;
   const removed = e.diff.filter((l) => l.startsWith("-")).length;
-  const meta = e.done
-    ? e.verb === "Run"
-      ? e.failed
-        ? "failed"
-        : "passed"
-      : e.failed
-        ? "failed"
-        : e.diff.length
-          ? `+${added} −${removed}`
-          : ""
-    : "";
+  return `+${added} −${removed}`;
+}
+
+function StepCard({ e, folder, live, rage }: { e: Step; folder: string; live: boolean; rage: string }) {
+  const meta = stepMeta(e);
   return (
     <div className="step-card">
       <div className="step-head">
@@ -38,13 +41,7 @@ function Step({ e, folder, live, rage }: { e: Extract<SessionEntry, { kind: "ste
           {e.verb}
         </span>
         <span className="mono ellipsis grow">{relativeTo(folder, e.target)}</span>
-        {!e.done && live && (
-          <span className="dots">
-            {[0, 1, 2].map((i) => (
-              <span key={i} className="dot small-dot" style={{ background: rage, animationDelay: `${i * 0.15}s` }} />
-            ))}
-          </span>
-        )}
+        {!e.done && live && <Dots color={rage} small />}
         {meta && <span className={`mono tiny${e.failed ? " bad" : meta === "passed" ? " good" : " dim"}`}>{meta}</span>}
       </div>
       {e.diff.length > 0 && (
@@ -114,7 +111,7 @@ export function HelperSession({
             <span className={live ? "scan" : ""} style={{ width: "100%", background: color }} />
           </span>
           <span className="mono tiny nowrap" style={{ color }}>
-            {STATUS_WORD[helper.status]} · {helper.tools} tool call{helper.tools === 1 ? "" : "s"} · {elapsed(helper, now)} · {compactNumber(helper.tokens)} tok
+            {STATUS_WORD[helper.status]} · {plural(helper.tools, "tool call")} · {elapsed(helper, now)} · {compactNumber(helper.tokens)} tok
           </span>
         </div>
       </div>
@@ -126,7 +123,7 @@ export function HelperSession({
               <Markdown text={e.text} onCopied={onToast} />
             </div>
           ) : (
-            <Step key={i} e={e} folder={folder} live={live} rage={rage} />
+            <StepCard key={i} e={e} folder={folder} live={live} rage={rage} />
           ),
         )}
         {helper.outcome === "home" && <div className="stopped-note">You said shut up, so this helper stopped here and went home.</div>}

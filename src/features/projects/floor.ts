@@ -28,7 +28,7 @@ let counter = 0;
 export const newId = (prefix: string) =>
   `${prefix}-${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-export const newForeman = (handover?: string, taken: Iterable<string> = []): Foreman => ({
+const newForeman = (handover?: string, taken: Iterable<string> = []): Foreman => ({
   badge: foremanName(taken),
   handover,
   handoverPending: Boolean(handover),
@@ -178,6 +178,43 @@ function mapReplies(project: Project, change: (r: Reply) => Reply): Project {
 
 const keepRecent = (messages: Message[]) => messages.slice(-MAX_MESSAGES_KEPT);
 
+/** A work event lands on its reply, and on the project's session and spend. */
+function applyWork(p: Project, action: Extract<FloorAction, { type: "event" }>): Project {
+  const { event } = action;
+  const reply = p.messages.find((m): m is Reply => m.kind === "reply" && m.id === action.replyId);
+  // A session belongs to the foreman who gave this reply, not to a replacement hired since.
+  const ownsSession = event.type === "session" && p.foreman && reply?.who === p.foreman.badge;
+  const next = mapReplies(p, (r) => {
+    if (r.id !== action.replyId) return r;
+    const after = applyEvent(r, event, action.now);
+    return action.logged ? { ...after, seen: (r.seen ?? 0) + 1 } : after;
+  });
+  return {
+    ...next,
+    foreman: ownsSession && p.foreman ? { ...p.foreman, sessionId: event.id } : p.foreman,
+    tokens: event.type === "usage" ? p.tokens + event.tokens : p.tokens,
+    costUsd: event.type === "usage" && event.costUsd != null ? p.costUsd + event.costUsd : p.costUsd,
+  };
+}
+
+/** Only helpers who already stopped working can be pink-slipped. */
+const slip = (crew: Helper[], ids: string[]) => crew.map((h): Helper => (ids.includes(h.id) && h.status !== "working" ? { ...h, status: "slipped" } : h));
+
+/** One employee of the month per shift: promoting a helper who did the job demotes the last one. */
+function promote(crew: Helper[], id: string): Helper[] {
+  return crew.map((h): Helper => {
+    if (h.id === id && h.outcome === "done") return { ...h, status: "promoted" };
+    return h.status === "promoted" ? { ...h, status: "done" } : h;
+  });
+}
+
+/** Scraps an order, and the reply right after it. */
+function scrapOrder(messages: Message[], orderId: string): Message[] {
+  const at = messages.findIndex((m) => m.id === orderId);
+  const replyNext = messages[at + 1]?.kind === "reply";
+  return messages.map((m, i) => (i === at || (i === at + 1 && replyNext) ? { ...m, scrapped: true } : m));
+}
+
 export function floorReducer(state: FloorState, action: FloorAction): FloorState {
   switch (action.type) {
     case "add":
@@ -197,59 +234,13 @@ export function floorReducer(state: FloorState, action: FloorAction): FloorState
         messages: keepRecent([...p.messages, action.order, action.reply]),
       }));
     case "event":
-      return mapProject(state, action.projectId, (p) => {
-        const { event } = action;
-        const reply = p.messages.find((m): m is Reply => m.kind === "reply" && m.id === action.replyId);
-        // A session belongs to the foreman who gave this reply, not to a replacement hired since.
-        const ownsSession = event.type === "session" && p.foreman && reply?.who === p.foreman.badge;
-        const next = mapReplies(p, (r) => {
-          if (r.id !== action.replyId) return r;
-          const after = applyEvent(r, event, action.now);
-          return action.logged ? { ...after, seen: (r.seen ?? 0) + 1 } : after;
-        });
-        return {
-          ...next,
-          foreman: ownsSession && p.foreman ? { ...p.foreman, sessionId: event.id } : p.foreman,
-          tokens: event.type === "usage" ? p.tokens + event.tokens : p.tokens,
-          costUsd: event.type === "usage" && event.costUsd != null ? p.costUsd + event.costUsd : p.costUsd,
-        };
-      });
+      return mapProject(state, action.projectId, (p) => applyWork(p, action));
     case "slip":
-      return mapProject(state, action.projectId, (p) =>
-        mapReplies(p, (r) => ({
-          ...r,
-          crew: r.crew.map((h) =>
-            action.helperIds.includes(h.id) && h.status !== "working" ? { ...h, status: "slipped" } : h,
-          ),
-        })),
-      );
+      return mapProject(state, action.projectId, (p) => mapReplies(p, (r) => ({ ...r, crew: slip(r.crew, action.helperIds) })));
     case "promote":
-      return mapProject(state, action.projectId, (p) =>
-        mapReplies(p, (r) =>
-          r.crew.some((h) => h.id === action.helperId)
-            ? {
-                ...r,
-                // One employee of the month per shift.
-                crew: r.crew.map((h) =>
-                  h.id === action.helperId && h.outcome === "done"
-                    ? { ...h, status: "promoted" }
-                    : h.status === "promoted"
-                      ? { ...h, status: "done" }
-                      : h,
-                ),
-              }
-            : r,
-        ),
-      );
+      return mapProject(state, action.projectId, (p) => mapReplies(p, (r) => (r.crew.some((h) => h.id === action.helperId) ? { ...r, crew: promote(r.crew, action.helperId) } : r)));
     case "scrap":
-      return mapProject(state, action.projectId, (p) => {
-        const at = p.messages.findIndex((m) => m.id === action.orderId);
-        const reply = p.messages[at + 1];
-        return {
-          ...p,
-          messages: p.messages.map((m, i) => (i === at || (i === at + 1 && reply?.kind === "reply") ? { ...m, scrapped: true } : m)),
-        };
-      });
+      return mapProject(state, action.projectId, (p) => ({ ...p, messages: scrapOrder(p.messages, action.orderId) }));
     case "changed":
       return mapProject(state, action.projectId, (p) => mapReplies(p, (r) => (r.id === action.replyId ? { ...r, changed: action.changed } : r)));
     case "remove": {
@@ -273,15 +264,11 @@ export const runningReply = (project: Project): Reply | undefined =>
 export const isBusy = (project: Project) => runningReply(project) !== undefined;
 
 /** The latest order that hasn't been scrapped, for /scrap. */
-export function lastOrder(project: Project): Order | undefined {
-  for (let i = project.messages.length - 1; i >= 0; i--) {
-    const m = project.messages[i];
-    if (m?.kind === "order" && !m.scrapped && m.words) return m;
-  }
-  return undefined;
-}
+export const lastOrder = (project: Project): Order | undefined => project.messages.findLast((m): m is Order => m.kind === "order" && !m.scrapped && Boolean(m.words));
 
-/** The sidebar's headline for a project: the boss's own name for it, else what they last asked for. */
+/** The latest shift's reply; a handover note asked of a fired foreman isn't a shift. */
+export const lastReply = (p: Project): Reply | undefined => p.messages.findLast((m): m is Reply => m.kind === "reply" && !m.handover);
+
 /**
  * Who runs a project, as the boss reads it: a bot or a team's PM by name, otherwise just "the
  * foreman". A foreman's badge stays inside the app, to tell one foreman's work from the next.
@@ -291,6 +278,7 @@ export function bossName(p: Project, capital = false): string {
   return capital ? "The foreman" : "the foreman";
 }
 
+/** The sidebar's headline for a project: the boss's own name for it, else what they last asked for. */
 export function sessionTitle(p: Project): string {
   // A bot's chat is the bot's name, from its first hello.
   if (p.renamed || p.bot) return p.name;
@@ -305,7 +293,7 @@ export function sessionTitle(p: Project): string {
 }
 
 /** What an unsent project is called in the sidebar until it gets its first order. */
-export const DRAFT_TITLE = "Drafting";
+const DRAFT_TITLE = "Drafting";
 const TITLE_WORDS = 6;
 const TITLE_CHARS = 48;
 
@@ -323,9 +311,8 @@ export type SideBucket = "needs" | "working" | "idle";
 
 export function sideBucket(p: Project): SideBucket {
   if (isBusy(p)) return "working";
-  const latest = p.messages.findLast((m): m is Reply => m.kind === "reply" && !m.handover);
   const failed = currentShift(p)?.crew.some((h) => h.status === "failed");
-  return latest?.error || failed || pendingAsk(p) ? "needs" : "idle";
+  return lastReply(p)?.error || failed || pendingAsk(p) ? "needs" : "idle";
 }
 
 /** A recap holds at most this much of the chat, newest kept, so it never swamps the order it goes with. */
@@ -339,16 +326,8 @@ const RECAP_LINE_CHARS = 700;
 export function recapOf(messages: readonly Message[]): string {
   const lines: string[] = [];
   let size = 0;
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i];
-    const line =
-      m?.kind === "order" && !m.scrapped && m.words.trim()
-        ? `Boss: ${m.words.trim()}`
-        : m?.kind === "reply" && !m.scrapped && !m.handover && m.text.trim()
-          ? `Foreman: ${m.text.trim()}`
-          : m?.kind === "handover"
-            ? `Handover note: ${m.text.trim()}`
-            : undefined;
+  for (const m of [...messages].reverse()) {
+    const line = recapLine(m);
     if (!line) continue;
     const cut = line.length > RECAP_LINE_CHARS ? `${line.slice(0, RECAP_LINE_CHARS)}…` : line;
     if (size + cut.length > RECAP_CHARS) break;
@@ -358,18 +337,25 @@ export function recapOf(messages: readonly Message[]): string {
   return lines.join("\n\n");
 }
 
+function recapLine(m: Message): string | undefined {
+  if (m.kind === "order" && !m.scrapped && m.words.trim()) return `Boss: ${m.words.trim()}`;
+  if (m.kind === "reply" && !m.scrapped && !m.handover && m.text.trim()) return `Foreman: ${m.text.trim()}`;
+  if (m.kind === "handover") return `Handover note: ${m.text.trim()}`;
+  return undefined;
+}
+
 export const shiftCount = (project: Project) => project.messages.filter((m) => m.kind === "reply" && !m.handover).length;
 
-/**
- * The floor as saved. Unfinished replies stay unfinished: the background service may still be
- * running them, and the window follows them again (or cuts them off) once it's open.
- */
 /** Unsent words that are really an order already sent: an older build kept them after sending. */
 function staleDraft(p: Project): boolean {
   const draft = p.draft?.trim();
   return Boolean(draft && p.messages.some((m) => m.kind === "order" && m.words.trim() === draft));
 }
 
+/**
+ * The floor as saved. Unfinished replies stay unfinished: the background service may still be
+ * running them, and the window follows them again (or cuts them off) once it's open.
+ */
 export function restore(state: FloorState): FloorState {
   const projects = state.projects
     // A draft with nothing in it holds nothing worth keeping; one with a folder, a name or words in it stays.
@@ -378,3 +364,9 @@ export function restore(state: FloorState): FloorState {
   const selectedId = projects.some((p) => p.id === state.selectedId) ? state.selectedId : projects[0]?.id;
   return { projects, selectedId };
 }
+
+export const findReply = (project: Project | undefined, replyId: string): Reply | undefined =>
+  project?.messages.find((m): m is Reply => m.kind === "reply" && m.id === replyId);
+
+/** What a project with no folder is called until the boss names it. */
+export const SCRATCH_NAME = "scratch chat";

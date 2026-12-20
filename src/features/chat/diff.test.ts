@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lineCount, parseDiff } from "./diff";
+import { firstLines, lineCount, parseDiff } from "./diff";
 
 describe("parseDiff", () => {
   it("numbers each side's lines from the hunk header", () => {
@@ -23,5 +23,12 @@ describe("parseDiff", () => {
 
   it("keeps an empty context line", () => {
     expect(parseDiff("@@ -1,2 +1,2 @@\n \n-a\n+b\n")[0]?.lines[0]).toEqual({ kind: "ctx", text: "", old: 1, new: 1 });
+  });
+
+  it("keeps only the first lines across hunks", () => {
+    const hunks = parseDiff("@@ -1,2 +1,2 @@\n-a\n+b\n@@ -9 +9 @@\n-c\n+d\n");
+    expect(firstLines(hunks, 3).map((h) => h.lines.map((l) => l.text))).toEqual([["a", "b"], ["c"]]);
+    expect(firstLines(hunks, 2)).toHaveLength(1);
+    expect(lineCount(firstLines(hunks, Infinity))).toBe(4);
   });
 });

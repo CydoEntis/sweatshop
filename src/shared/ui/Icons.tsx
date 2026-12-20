@@ -1,14 +1,21 @@
-import { STATUS_COLOR } from "../../features/crew/crew";
 import { MARK } from "./Brand";
-import { BotPortrait } from "../../features/bots/BotPortrait";
-import type { BotLook } from "../../features/bots/bots";
 import { folderColor } from "../format";
-import type { HelperStatus, Provider } from "../types";
+import type { Provider } from "../types";
+import type { CSSProperties, ReactNode } from "react";
 
 export const PROVIDERS: Record<Provider, { label: string; color: string; tint: string; detail: string }> = {
   claude: { label: "Claude Code", color: "#B9A3F5", tint: "#B9A3F524", detail: "Anthropic's coding agent" },
   codex: { label: "Codex", color: "#6FD6A8", tint: "#6FD6A824", detail: "OpenAI's coding agent" },
 };
+
+/** The 24-unit square every icon here is drawn on. */
+export function Glyph({ size, className, style, children }: { size: number; className?: string; style?: CSSProperties; children: ReactNode }) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" style={style} aria-hidden>
+      {children}
+    </svg>
+  );
+}
 
 const FLAME = "M12 2c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2.5-6 1 2 2 2.5 3 2.5 0-3.5-1-5.5.5-7.5z";
 const CORE = "M12 11c.6 2 3 3 3 5.5a3 3 0 0 1-6 0c0-1.5 1-2 1.3-3 .5 1 .9 1.2 1.4 1.2 0-1.6-.4-2.6.3-3.7z";
@@ -16,49 +23,29 @@ const CORE = "M12 11c.6 2 3 3 3 5.5a3 3 0 0 1-6 0c0-1.5 1-2 1.3-3 .5 1 .9 1.2 1.
 /** A working flame, flickering in the floor's rage colour. */
 export function Flame({ color, size = 16 }: { color: string; size?: number }) {
   return (
-    <svg className="flick" width={size} height={size} viewBox="0 0 24 24" style={{ filter: `drop-shadow(0 0 3px ${color})` }} aria-hidden>
+    <Glyph className="flick" size={size} style={{ filter: `drop-shadow(0 0 3px ${color})` }}>
       <path d={FLAME} fill={color} />
       <path d={CORE} fill="#FFE08A" />
-    </svg>
+    </Glyph>
   );
 }
 
-export function GreyFlame({ size = 16 }: { size?: number }) {
+export function GreyFlame({ size }: { size: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
+    <Glyph size={size}>
       <path d={FLAME} fill="#5A4F43" />
-    </svg>
+    </Glyph>
   );
 }
 
 /** Something failed and the foreman wants the boss: an angry red flame with a "!". */
 export function AngryFlame({ size = 16 }: { size?: number }) {
   return (
-    <svg className="rage" width={size} height={size} viewBox="0 0 24 24" style={{ overflow: "visible" }} aria-hidden>
+    <Glyph className="rage" size={size} style={{ overflow: "visible" }}>
       <path d={FLAME} fill="#FF1F3D" />
       <path d="M12 9.5c.8 2.4 3.6 3.6 3.6 6.6a3.6 3.6 0 0 1-7.2 0c0-1.8 1.2-2.4 1.6-3.6.6 1.2 1 1.4 1.7 1.4 0-1.9-.5-3.1.3-4.4z" fill="#FF9F1C" />
       <path d="M12 12.2v3.2M12 18.2v.2" stroke="#FFF8EE" strokeWidth="2.4" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-const STILL_PATH: Partial<Record<HelperStatus, string>> = {
-  done: "M8 12.5l3 3 5-6",
-  home: "M10 9v6M14 9v6",
-  promoted: "M12 6.5l1.6 3.3 3.6.5-2.6 2.5.6 3.6-3.2-1.7-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z",
-  slipped: "M8 9h8v6H8z",
-};
-
-/** A helper's status as a shape, so it never rests on colour alone. */
-export function StatusIcon({ status, rage, size = 16 }: { status: HelperStatus; rage: string; size?: number }) {
-  if (status === "working") return <Flame color={rage} size={size} />;
-  if (status === "failed") return <AngryFlame size={size} />;
-  if (status === "home") return <GreyFlame size={size} />;
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
-      <circle cx="12" cy="12" r="10" fill={STATUS_COLOR[status]} />
-      <path d={STILL_PATH[status] ?? ""} stroke="#0A0908" strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    </Glyph>
   );
 }
 
@@ -74,48 +61,13 @@ const AGENT_MARK: Record<Provider, { d: string; color: string }> = {
 export function AgentLogo({ provider, size = 14 }: { provider: Provider; size?: number }) {
   const mark = AGENT_MARK[provider];
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className="flex-none">
+    <Glyph size={size} className="flex-none">
       <path d={mark.d} fill={mark.color} />
-    </svg>
+    </Glyph>
   );
 }
 
-const AVATAR_COLORS = ["#F5A030", "#7FB0FF", "#6FD6A8", "#B9A3F5", "#FF7AA8", "#F5C542", "#5FD3E0", "#FF8F6B"] as const;
-const HARD_HAT = "M5 13.5a7 7 0 0 1 14 0zM4.5 13h15a1.5 1.5 0 0 1 0 3h-15a1.5 1.5 0 0 1 0-3zM11 5.6h2v4h-2z";
-/** The presence dot on a helper's avatar, chat-app style: busy, done, failed, gone home. */
-const PRESENCE: Record<HelperStatus, string> = { working: "", done: "#6FD6A8", failed: "#FF3D3D", home: "#857B6F", promoted: "#F2C94C", slipped: "#5A4F43" };
-
-/** The same colour for the same helper every time, so a face is recognised across the app. */
-function avatarColor(name: string): string {
-  let hash = 11;
-  for (const ch of name) hash = (Math.imul(hash, 31) + (ch.codePointAt(0) ?? 0)) >>> 0;
-  return AVATAR_COLORS[hash % AVATAR_COLORS.length] ?? AVATAR_COLORS[0];
-}
-
-/** A helper's face: a hard hat on their own colour, with a dot for how they're doing. Working dots take the floor's rage colour. */
-export function HelperAvatar({ badge, status, rage, size = 18, look }: { badge: string; status: HelperStatus; rage: string; size?: number; look?: BotLook }) {
-  const dot = status === "working" ? rage : PRESENCE[status];
-  const ring = Math.max(5, Math.round(size * 0.34));
-  return (
-    <span
-      className={`avatar${look ? " bot" : ""}${status === "working" ? " live" : ""}${status === "slipped" || status === "home" ? " off" : ""}`}
-      style={{ width: size, height: size, background: look ? undefined : avatarColor(badge) }}
-      aria-hidden
-    >
-      {look ? (
-        <BotPortrait look={look} size={size} />
-      ) : (
-        <svg width={Math.round(size * 0.68)} height={Math.round(size * 0.68)} viewBox="0 0 24 24">
-          <path d={HARD_HAT} fill="#0A0908" />
-        </svg>
-      )}
-      <span className="presence" style={{ width: ring, height: ring, background: dot, color: dot }} />
-    </span>
-  );
-}
-
-/** The foreman's face: the angry factory, ringed in their agent's colour. */
-/** The factory face; with a heat (0 calm to 3 boiling) it reddens and glows to match the floor. */
+/** The foreman's face: the angry factory, ringed in their agent's colour; with a heat (0 calm to 3 boiling) it reddens and glows to match the floor. */
 export function ForemanAvatar({ provider, size = 32, heat }: { provider: Provider; size?: number; heat?: number }) {
   return (
     <span className={`avatar foreman${heat == null ? "" : ` heat-${heat}`}`} style={{ width: size, height: size, borderColor: `${AGENT_MARK[provider].color}88` }} aria-hidden>
@@ -157,8 +109,8 @@ export const ICON = {
 /** A filled folder in the project's own colour; an empty name is the grey of a chat with no folder. */
 export function FolderMark({ name, size = 12 }: { name: string; size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className="flex-none">
+    <Glyph size={size} className="flex-none">
       <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" fill={folderColor(name)} />
-    </svg>
+    </Glyph>
   );
 }

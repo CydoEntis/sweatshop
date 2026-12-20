@@ -92,9 +92,9 @@ export const skillsOf = (bot: Bot): BotSkills => STARTER_SKILLS[bot.id] ?? TAG_S
 
 /** The bot's notes file, in its own folder. */
 export const NOTES_FILE = "NOTES.md";
-const NAME_MAX = 40;
-const LINE_MAX = 120;
-const PERSONALITY_MAX = 1500;
+export const NAME_MAX = 40;
+export const LINE_MAX = 120;
+export const PERSONALITY_MAX = 1500;
 
 const NO_RECORD: BotRecord = { orders: 0, tokens: 0, fired: 0 };
 
@@ -183,19 +183,7 @@ export const STARTER_BOTS: Bot[] = [
 
 /** A new bot for the builder: a random look, no name yet. */
 export function blankBot(id: string, random: () => number = Math.random): Bot {
-  return {
-    id,
-    name: "",
-    line: "",
-    personality: "",
-    tag: "Careful",
-    provider: "claude",
-    model: "",
-    look: shuffleLook(random),
-    status: "hire",
-    record: NO_RECORD,
-    lines: { hired: "Reporting for duty.", fired: "Fine. I'll get my things.", rehired: "Back on the clock." },
-  };
+  return starter(id, "", "", "Careful", shuffleLook(random), "", { hired: "Reporting for duty.", fired: "Fine. I'll get my things.", rehired: "Back on the clock." });
 }
 
 const pick = <T>(list: readonly T[], random: () => number): T => list[Math.floor(random() * list.length) % list.length] as T;
@@ -211,10 +199,12 @@ export function finishBot(bot: Bot): Bot | undefined {
   return { ...bot, name, line: bot.line.trim().slice(0, LINE_MAX), personality: bot.personality.trim().slice(0, PERSONALITY_MAX) };
 }
 
+const looksLikeBot = (b: unknown): b is Bot => typeof b === "object" && b !== null && typeof (b as Bot).id === "string" && typeof (b as Bot).name === "string" && typeof (b as Bot).look === "object";
+
 /** Bots in a saved roster that still read as bots; anything malformed is dropped. */
 export function readRoster(saved: unknown): Bot[] | undefined {
   if (!Array.isArray(saved)) return undefined;
-  return saved.filter((b): b is Bot => typeof b === "object" && b !== null && typeof (b as Bot).id === "string" && typeof (b as Bot).name === "string" && typeof (b as Bot).look === "object").map((b) => ({ ...b, record: { ...NO_RECORD, ...b.record } }));
+  return saved.filter(looksLikeBot).map((b) => ({ ...b, record: { ...NO_RECORD, ...b.record } }));
 }
 
 /**

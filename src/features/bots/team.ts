@@ -29,7 +29,7 @@ export function parseAssignments(text: string, team: Bot[]): { assignments: Assi
   const tasks = new Map<string, { bot: Bot; parts: string[] }>();
   const unknown: string[] = [];
   for (const m of text.matchAll(ASSIGN_BLOCK)) {
-    const { to, task } = readBlock(m[1] ?? "");
+    const { to, task } = readAssignBlock(m[1] ?? "");
     if (!to || !task) continue;
     const bot = byName.get(squash(to));
     if (!bot) {
@@ -43,8 +43,8 @@ export function parseAssignments(text: string, team: Bot[]): { assignments: Assi
   return { assignments: [...tasks.values()].map((t) => ({ bot: t.bot, task: t.parts.join("\n\nAlso:\n") })), unknown };
 }
 
-/** `to:` is one line; `task:` runs to the end of the block. */
-function readBlock(body: string): { to?: string; task?: string } {
+/** An assign block's fields: `to:` is one line; `task:` runs to the end of the block. */
+export function readAssignBlock(body: string): { to?: string; task?: string } {
   const to = /^\s*to\s*:\s*(.+)$/im.exec(body)?.[1]?.trim();
   const task = /^\s*task\s*:\s*([\s\S]+)$/im.exec(body)?.[1]?.trim();
   return { to, task };

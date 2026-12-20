@@ -1,4 +1,6 @@
+import { firstLine } from "../../shared/format";
 import type { Helper, HelperStatus, Project, Reply } from "../../shared/types";
+import { bossTag, helperTag } from "./names";
 
 export const STATUS_COLOR: Record<HelperStatus, string> = {
   working: "#F5C542",
@@ -17,9 +19,6 @@ export const STATUS_WORD: Record<HelperStatus, string> = {
   promoted: "promoted",
   slipped: "pink-slipped",
 };
-
-/** A helper whose work is over, one way or another. */
-export const isFinished = (h: Helper) => h.status !== "working";
 
 /** Finished helpers the boss can pink-slip. */
 export const canSlip = (h: Helper) => ["done", "failed", "home", "promoted"].includes(h.status);
@@ -89,10 +88,6 @@ export function verdict(h: Helper, g: Grade): string {
   return "";
 }
 
-/** Every reply on the floor that hired anyone, newest first: the shifts. */
-export const shifts = (project: Project): Reply[] =>
-  project.messages.filter((m): m is Reply => m.kind === "reply" && m.crew.length > 0).reverse();
-
 /** The current shift: the latest reply, if it hired anyone. */
 export function currentShift(project: Project): Reply | undefined {
   for (let i = project.messages.length - 1; i >= 0; i--) {
@@ -123,4 +118,50 @@ export function findHelper(project: Project, helperId: string): { helper: Helper
     if (helper) return { helper, reply: m };
   }
   return undefined;
+}
+
+/** "2 working · 3 done · 1 failed": a crew in one line, promoted helpers counted as done. */
+export function crewSummary(crew: readonly Helper[]): string {
+  const count = (...statuses: HelperStatus[]) => crew.filter((h) => statuses.includes(h.status)).length;
+  const parts: [number, string][] = [
+    [count("working"), "working"],
+    [count("done", "promoted"), "done"],
+    [count("failed"), "failed"],
+    [count("home"), "sent home"],
+  ];
+  return parts
+    .filter(([n]) => n > 0)
+    .map(([n, word]) => `${n} ${word}`)
+    .join(" · ");
+}
+
+/** What the floor's header says the shift is up to. */
+export function shiftStatus(shift: Reply | undefined): string {
+  if (!shift) return "Waiting for your order";
+  const working = shift.crew.filter((h) => h.status === "working").length;
+  if (working) return `Delegating · ${working} out on tasks`;
+  if (!shift.done) return "Thinking";
+  return `Collecting reports · ${shift.crew.filter((h) => h.outcome).length} of ${shift.crew.length} in`;
+}
+
+export type Chatter = { at: number; who: string; text: string; color: string };
+
+const FEED_KEPT = 30;
+
+/** Tasks handed out and reports handed back on a shift, newest first. */
+export function floorChatter(shift: Reply): Chatter[] {
+  const lines: Chatter[] = [];
+  for (const h of shift.crew) {
+    // Team bots carry a face; their boss is the PM bot, named as itself.
+    const boss = bossTag(shift.who, Boolean(h.look));
+    const tag = helperTag(h.badge);
+    lines.push({ at: h.startedAt, who: `${boss} → ${tag}`, text: h.task, color: STATUS_COLOR.working });
+    if (!h.endedAt) continue;
+    if (h.outcome === "home") lines.push({ at: h.endedAt, who: tag, text: "went home", color: STATUS_COLOR.home });
+    else {
+      const failed = h.outcome === "failed";
+      lines.push({ at: h.endedAt, who: `${tag} → ${boss}`, text: h.result !== undefined ? firstLine(h.result) : failed ? "It failed." : "Done.", color: failed ? "#FF6B57" : STATUS_COLOR.done });
+    }
+  }
+  return lines.sort((a, b) => b.at - a.at).slice(0, FEED_KEPT);
 }

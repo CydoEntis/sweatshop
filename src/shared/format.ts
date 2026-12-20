@@ -4,6 +4,9 @@ export function compactNumber(n: number): string {
   return String(n);
 }
 
+/** "1 line", "3 lines". */
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
 export const dollars = (n: number) => `$${n.toFixed(n >= 100 ? 0 : 2)}`;
 
 export function folderName(path: string | undefined): string {
@@ -31,13 +34,17 @@ export function homePath(path: string): string {
 export const FOLDER_COLORS = ["#F5A030", "#7FB0FF", "#6FD6A8", "#B9A3F5", "#FF7AA8", "#F5C542", "#5FD3E0"] as const;
 export const NO_FOLDER_COLOR = "#6F665B";
 
-/** A project's colour, the same every time for the same name, so its folder is spotted at a glance. */
-export function folderColor(name: string): string {
-  if (!name) return NO_FOLDER_COLOR;
-  let hash = 7;
+/** The same entry of `list` for the same name every time; `seed` keeps two lists from lining up. */
+export function pickByName<T>(name: string, list: readonly [T, ...T[]], seed: number): T {
+  let hash = seed;
   for (const ch of name) hash = (Math.imul(hash, 31) + (ch.codePointAt(0) ?? 0)) >>> 0;
-  return FOLDER_COLORS[hash % FOLDER_COLORS.length] ?? NO_FOLDER_COLOR;
+  return list[hash % list.length] ?? list[0];
 }
+
+/** A project's colour, the same every time for the same name, so its folder is spotted at a glance. */
+export const folderColor = (name: string): string => (name ? pickByName(name, FOLDER_COLORS, 7) : NO_FOLDER_COLOR);
+
+export const firstLine = (text: string) => text.split("\n")[0] ?? "";
 
 /** "now", "4m", "2h", "3d": how long ago, as short as a sidebar needs. */
 export function shortAgo(ms: number): string {

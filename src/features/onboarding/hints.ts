@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 
 /** The one-time hints, in the order they win when several could show at once. */
-export const HINT_IDS = ["rage", "shutUp", "crew", "skills", "menu", "bots"] as const;
+const HINT_IDS = ["rage", "shutUp", "crew", "skills", "menu", "bots"] as const;
 export type HintId = (typeof HINT_IDS)[number];
 
 type Saved = { seen: HintId[]; off: boolean };

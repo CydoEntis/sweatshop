@@ -229,6 +229,28 @@ The angry factory in `app-icon-art.png` is the one drawing used everywhere. To r
 icons after changing it, run `python3 scripts/make-icons.py app-icon-art.png` (needs Pillow):
 big sizes show the whole factory on its tile, 44 px and smaller close in on its face.
 
+## Code layout
+
+Code is grouped by feature, not by kind: everything one feature needs (logic, hooks,
+components, tests and styles) sits in one folder.
+
+- `src/features/<feature>/`: chat, composer, projects (sidebar, floor state), crew, bots, rage
+  (heat, score, fire), achievements, models, settings, onboarding, palette, voice, alerts,
+  updates.
+- `src/shared/`: what several features use: types, the calls into the Rust side (`api.ts`),
+  saving, formatting, keys, and small UI pieces in `shared/ui/`.
+- `src/app/`: the window that puts the features together. `src/styles.css` only lists the
+  stylesheets in cascade order; each rule lives beside its feature.
+- `src-tauri/src/`: `agents/` (running Claude Code and Codex), `service/` (the background
+  service and the window's connection to it), `projects/` (folders, git, clones, files),
+  `remote/` (ssh and jobs on other machines), and one file each for accounts, bots, share,
+  updates, voice and input checks.
+
+A feature imports from `shared/` and, when it must, from another feature's module. Shared UI
+never imports a feature. `shared/types.ts` and `shared/storage.ts` are the exception: they
+describe and load the saved state of every feature, so they read those features' types and
+defaults.
+
 ## Checks
 
 ```sh

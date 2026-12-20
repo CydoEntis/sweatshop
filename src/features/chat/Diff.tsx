@@ -1,13 +1,13 @@
 import { memo, useEffect, useState } from "react";
 import { errorText, gitFileDiff, remoteOf, type FileDiff } from "../../shared/api";
-import { lineCount, parseDiff, type DiffLine } from "./diff";
+import { firstLines, lineCount, parseDiff, type DiffLine } from "./diff";
 import { fileKind, splitPath } from "./fileKind";
 import { highlightHtml } from "./highlight";
-import type { Project, Reply } from "../../shared/types";
+import type { ChangedFile, Project, Reply } from "../../shared/types";
 import { ICON, Stroke } from "../../shared/ui/Icons";
 
 type Changed = NonNullable<Reply["changed"]>;
-type ChangedFile = Changed["files"][number];
+type OnDownload = (top: string, path: string) => void;
 
 /** Lines shown before "Show all": enough for a normal edit, without freezing the chat on a huge one. */
 const FIRST_LINES = 400;
@@ -16,7 +16,7 @@ const AUTO_OPEN_FILES = 4;
 const AUTO_OPEN_LINES = 600;
 
 /** A file's badge: a small tile in its language's colour, like a file-type icon. */
-export function FileIcon({ path, size = 18 }: { path: string; size?: number }) {
+function FileIcon({ path, size = 18 }: { path: string; size?: number }) {
   const kind = fileKind(path);
   return (
     <span className="file-icon" style={{ width: size, height: size, color: kind.color, background: `color-mix(in srgb, ${kind.color} 16%, transparent)` }} aria-hidden>
@@ -75,28 +75,22 @@ function DiffBody({ diff, path }: { diff: FileDiff; path: string }) {
   if (!hunks.length) return <p className="diff-note">No line changes: only the file's mode or name changed.</p>;
   const lang = fileKind(path).lang;
   const total = lineCount(hunks);
-  let budget = all ? Infinity : FIRST_LINES;
   return (
     <div className="diff">
       <div className="diff-scroll mono">
-        {hunks.map((h, i) => {
-          if (budget <= 0) return null;
-          const lines = h.lines.slice(0, budget);
-          budget -= lines.length;
-          return (
-            <div key={i} className="hunk">
-              <div className="hunk-head">
-                <span>
-                  Line {h.newStart || h.oldStart}
-                  {h.context && <span className="hunk-ctx"> · {h.context}</span>}
-                </span>
-              </div>
-              {lines.map((l, j) => (
-                <Line key={j} line={l} lang={lang} />
-              ))}
+        {firstLines(hunks, all ? Infinity : FIRST_LINES).map((h, i) => (
+          <div key={i} className="hunk">
+            <div className="hunk-head">
+              <span>
+                Line {h.newStart || h.oldStart}
+                {h.context && <span className="hunk-ctx"> · {h.context}</span>}
+              </span>
             </div>
-          );
-        })}
+            {h.lines.map((l, j) => (
+              <Line key={j} line={l} lang={lang} />
+            ))}
+          </div>
+        ))}
       </div>
       {!all && total > FIRST_LINES && (
         <button type="button" className="diff-more" onClick={() => setAll(true)}>
@@ -110,21 +104,26 @@ function DiffBody({ diff, path }: { diff: FileDiff; path: string }) {
 
 type Loaded = { state: "loading" } | { state: "ok"; diff: FileDiff } | { state: "error"; text: string };
 
-function FileRow({ file, changed, project, onDownload, startOpen }: { file: ChangedFile; changed: Changed; project: Project; onDownload: (top: string, path: string) => void; startOpen: boolean }) {
-  const { dir, name } = splitPath(file.path);
-  const { before, after } = changed;
-  const canDiff = Boolean(before && after);
-  const [open, setOpen] = useState(startOpen && canDiff);
+/** A file's diff between the shift's checkpoints, fetched once, the first time it opens. */
+function useFileDiff(open: boolean, changed: Changed, path: string, project: Project): Loaded | undefined {
+  const { top, before, after } = changed;
   const [loaded, setLoaded] = useState<Loaded>();
-  // Opening (by click or by itself) fetches the diff once.
   useEffect(() => {
     if (!open || loaded || !before || !after) return;
     setLoaded({ state: "loading" });
-    gitFileDiff(changed.top, before, after, file.path, remoteOf(project.machine)).then(
+    gitFileDiff(top, before, after, path, remoteOf(project.machine)).then(
       (diff) => setLoaded({ state: "ok", diff }),
       (e: unknown) => setLoaded({ state: "error", text: errorText(e) }),
     );
-  }, [open, loaded, before, after, changed.top, file.path, project.machine]);
+  }, [open, loaded, before, after, top, path, project.machine]);
+  return loaded;
+}
+
+function FileRow({ file, changed, project, onDownload, startOpen }: { file: ChangedFile; changed: Changed; project: Project; onDownload: OnDownload; startOpen: boolean }) {
+  const { dir, name } = splitPath(file.path);
+  const canDiff = Boolean(changed.before && changed.after);
+  const [open, setOpen] = useState(startOpen && canDiff);
+  const loaded = useFileDiff(open, changed, file.path, project);
   const toggle = () => {
     if (canDiff) setOpen(!open);
   };
@@ -150,26 +149,30 @@ function FileRow({ file, changed, project, onDownload, startOpen }: { file: Chan
           </button>
         )}
       </div>
-      {open &&
-        (loaded?.state === "ok" ? (
-          <DiffBody diff={loaded.diff} path={file.path} />
-        ) : loaded?.state === "error" ? (
-          <p className="diff-note err">{loaded.text}</p>
-        ) : (
-          <div className="diff-loading" aria-label="Loading the changes">
-            <span className="skel-bar" style={{ width: "62%" }} />
-            <span className="skel-bar" style={{ width: "44%" }} />
-            <span className="skel-bar" style={{ width: "55%" }} />
-          </div>
-        ))}
+      {open && <LoadedDiff loaded={loaded} path={file.path} />}
+    </div>
+  );
+}
+
+const LOADING_BARS = ["62%", "44%", "55%"];
+
+function LoadedDiff({ loaded, path }: { loaded?: Loaded; path: string }) {
+  if (loaded?.state === "ok") return <DiffBody diff={loaded.diff} path={path} />;
+  if (loaded?.state === "error") return <p className="diff-note err">{loaded.text}</p>;
+  return (
+    <div className="diff-loading" aria-label="Loading the changes">
+      {LOADING_BARS.map((width) => (
+        <span key={width} className="skel-bar" style={{ width }} />
+      ))}
     </div>
   );
 }
 
 /** The files a shift changed: a card with each file's icon and line counts; click one for its diff. */
-export function ChangedFiles({ changed, project, onDownload }: { changed: Changed; project: Project; onDownload: (top: string, path: string) => void }) {
+export function ChangedFiles({ changed, project, onDownload }: { changed: Changed; project: Project; onDownload: OnDownload }) {
   // A normal-sized change shows its diffs right in the chat; a big one lists its files to click into.
-  const lines = changed.files.reduce((n, f) => n + (f.added ?? 0) + (f.removed ?? 0), 0);
+  const sum = totals(changed);
+  const lines = sum ? sum.added + sum.removed : 0;
   const showAll = changed.files.length <= AUTO_OPEN_FILES && lines <= AUTO_OPEN_LINES;
   return (
     <div className="changed-card">

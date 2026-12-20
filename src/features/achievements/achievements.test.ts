@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACHIEVEMENTS, fraction, NO_PROGRESS, record, restoreProgress, type Feat, type Progress } from "./achievements";
+import { ACHIEVEMENTS, fraction, NO_PROGRESS, record, restoreProgress, standing, TIER_POINTS, type Feat, type Progress } from "./achievements";
 
 const order = (over: Partial<Extract<Feat, { type: "order" }>> = {}): Feat => ({
   type: "order",
@@ -101,5 +101,16 @@ describe("achievements", () => {
     expect(run(Array(10).fill(perfect)).got).toContain("flawless-tyranny");
     const broken = [...Array(9).fill(perfect), { ...perfect, failed: 1 }, perfect];
     expect(run(broken).got).not.toContain("flawless-tyranny");
+  });
+
+  it("sums up the standing: points, today's, and the closest next", () => {
+    const today = new Date(2026, 11, 16, 14);
+    const { p } = run([order(), { type: "boil" }], today);
+    const s = standing(p, today);
+    expect(s.got.map((a) => a.id)).toEqual(expect.arrayContaining(["first-order", "first-boil"]));
+    expect(s.points).toBe(s.got.reduce((n, a) => n + TIER_POINTS[a.tier], 0));
+    expect(s.today).toHaveLength(s.got.length);
+    expect(standing(p, new Date(2026, 11, 17)).today).toHaveLength(0);
+    expect(s.next?.part).toBeGreaterThan(0);
   });
 });

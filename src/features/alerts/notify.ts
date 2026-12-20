@@ -20,23 +20,22 @@ const BODY_CHARS = 140;
 export function alertFor(project: Project, reply: Reply, id: string): Alert | undefined {
   if (!reply.done || reply.cut || reply.handover) return undefined;
   const who = project.bot || project.team ? reply.who : projectLabel(project);
+  const alert = (kind: AlertKind, title: string, body: string): Alert => ({ id, projectId: project.id, kind, title, body: clip(body) });
   const failed = reply.crew.filter((h) => h.status === "failed").length;
+  if (reply.error || failed) return alert("needs", `${who} needs you`, reply.error ? firstSaid(reply.error) : `${failed} ${failed === 1 ? "helper" : "helpers"} failed.`);
   const { text: words, ask } = splitAsk(reply.text);
   const text = words.trim();
-  if (reply.error || failed) {
-    const why = reply.error ? firstLine(reply.error) : `${failed} ${failed === 1 ? "helper" : "helpers"} failed.`;
-    return { id, projectId: project.id, kind: "needs", title: `${who} needs you`, body: clip(why) };
-  }
-  const last = lastLine(text);
-  if (project.bot) return { id, projectId: project.id, kind: "bot", title: `${who} replied`, body: clip(last.endsWith("?") ? last : firstLine(text) || "…") };
-  if (ask) return { id, projectId: project.id, kind: project.bot ? "bot" : "question", title: `${who} has a question`, body: clip(ask.question) };
-  if (last.endsWith("?")) return { id, projectId: project.id, kind: "question", title: `${who} has a question`, body: clip(last) };
+  const last = lastSaid(text);
+  if (project.bot) return alert("bot", `${who} replied`, last.endsWith("?") ? last : firstSaid(text) || "…");
+  if (ask) return alert("question", `${who} has a question`, ask.question);
+  if (last.endsWith("?")) return alert("question", `${who} has a question`, last);
   const done = project.team ? `${who} and the team are done` : `${who} is done`;
-  return { id, projectId: project.id, kind: "done", title: done, body: clip(firstLine(text) || "Finished, with nothing to say.") };
+  return alert("done", done, firstSaid(text) || "Finished, with nothing to say.");
 }
 
-const firstLine = (text: string) => plain(text.split("\n").find((l) => l.trim()) ?? "");
-const lastLine = (text: string) => plain([...text.split("\n")].reverse().find((l) => l.trim()) ?? "");
 /** Markdown marks read badly in a notification. */
 const plain = (line: string) => line.replace(/[*_`#>]+/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").trim();
+const nonBlank = (lines: string[]) => plain(lines.find((l) => l.trim()) ?? "");
+const firstSaid = (text: string) => nonBlank(text.split("\n"));
+const lastSaid = (text: string) => nonBlank(text.split("\n").reverse());
 const clip = (text: string) => (text.length > BODY_CHARS ? `${text.slice(0, BODY_CHARS - 1)}…` : text);

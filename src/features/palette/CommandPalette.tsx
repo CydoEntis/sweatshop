@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { showCombo } from "../../shared/keys";
 import { searchPalette, type PaletteItem } from "./palette";
 import { ICON, Stroke } from "../../shared/ui/Icons";
@@ -27,7 +27,7 @@ export function CommandPalette({ items, onClose }: { items: PaletteItem[]; onClo
     item.run();
   };
 
-  const onKey = (e: React.KeyboardEvent) => {
+  const onKey = (e: KeyboardEvent) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       const step = e.key === "ArrowDown" ? 1 : -1;
@@ -68,21 +68,7 @@ export function CommandPalette({ items, onClose }: { items: PaletteItem[]; onClo
             <div key={item.id}>
               {/* A group's name heads its first row, both with nothing typed and in ranked results. */}
               {(i === 0 || shown[i - 1]?.group !== item.group) && <div className="palette-group">{item.group}</div>}
-              <button
-                type="button"
-                role="option"
-                id={`palette-${item.id}`}
-                data-row={i}
-                aria-selected={i === at}
-                className={`palette-row${i === at ? " on" : ""}`}
-                onPointerMove={() => i !== at && setActive(i)}
-                onClick={() => run(item)}
-              >
-                <span className="ellipsis">{item.label}</span>
-                {item.hint && <span className="palette-hint ellipsis">{item.hint}</span>}
-                <span className="grow" />
-                {item.keys && <kbd>{showCombo(item.keys)}</kbd>}
-              </button>
+              <PaletteRow item={item} row={i} on={i === at} onPoint={() => i !== at && setActive(i)} onRun={() => run(item)} />
             </div>
           ))}
         </div>
@@ -100,5 +86,16 @@ export function CommandPalette({ items, onClose }: { items: PaletteItem[]; onClo
         </div>
       </div>
     </div>
+  );
+}
+
+function PaletteRow({ item, row, on, onPoint, onRun }: { item: PaletteItem; row: number; on: boolean; onPoint: () => void; onRun: () => void }) {
+  return (
+    <button type="button" role="option" id={`palette-${item.id}`} data-row={row} aria-selected={on} className={`palette-row${on ? " on" : ""}`} onPointerMove={onPoint} onClick={onRun}>
+      <span className="ellipsis">{item.label}</span>
+      {item.hint && <span className="palette-hint ellipsis">{item.hint}</span>}
+      <span className="grow" />
+      {item.keys && <kbd>{showCombo(item.keys)}</kbd>}
+    </button>
   );
 }

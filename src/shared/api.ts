@@ -1,5 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import type { AgentSkill, Effort, Machine, PermissionMode, Provider, WorkEvent } from "./types";
+import type { AgentSkill, ChangedFile, Effort, Machine, PermissionMode, Provider, WorkEvent } from "./types";
 
 /** How the backend reaches another computer: ssh to this host. Undefined means this computer. */
 export type Remote = { host: string; port?: number };
@@ -84,7 +84,6 @@ export const gitCheckpoint = (folder: string, machine?: Remote) => invoke<string
 export type Scrapped = { restored: number; removed: number; backup: string };
 export const gitScrap = (folder: string, tree: string, machine?: Remote) => invoke<Scrapped>("git_scrap", { folder, tree, machine });
 
-export type ChangedFile = { path: string; gone: boolean; new?: boolean; added?: number | null; removed?: number | null };
 /** `after` is the checkpoint of the files as the order left them; replies saved before it existed lack it. */
 export type Changed = { top: string; files: ChangedFile[]; more: boolean; after?: string };
 /** The files an order changed, from the checkpoint taken before it. */

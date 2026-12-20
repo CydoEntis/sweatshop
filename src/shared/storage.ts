@@ -8,9 +8,15 @@ import type { Keys, Settings } from "./types";
 const FLOOR_KEY = "sweatshop.floor.v3";
 const SETTINGS_KEY = "sweatshop.settings.v3";
 const STATS_KEY = "sweatshop.stats.v2";
+const BOTS_KEY = "sweatshop.bots.v1";
+const ACHIEVEMENTS_KEY = "sweatshop.achievements.v1";
 const RECENT_KEY = "sweatshop.recent.v1";
-const MAX_RECENT = 6;
+/** Recent folders on each machine, by the machine's id. */
+const RECENT_FAR_KEY = "sweatshop.recentFar.v1";
 const CLONE_INTO_KEY = "sweatshop.cloneInto.v1";
+/** Starred models, as "provider:model". */
+const FAV_MODELS_KEY = "sweatshop.favModels.v1";
+const MAX_RECENT = 6;
 
 export type Stats = {
   score: number;
@@ -28,7 +34,7 @@ const NO_STATS: Stats = { score: 0, streak: 0, bestStreak: 0, boils: 0, lastRepl
 
 export const DEFAULT_KEYS: Keys = { palette: "Mod+K", newProject: "Mod+N", shutUp: "Escape", floor: "Mod+J", voice: "Mod+Shift+M", send: "enter" };
 
-export const DEFAULT_SETTINGS: Settings = {
+const DEFAULT_SETTINGS: Settings = {
   permissionMode: "acceptEdits",
   sound: false,
   effects: "full",
@@ -71,7 +77,6 @@ function write(key: string, value: unknown) {
   }
 }
 
-const BOTS_KEY = "sweatshop.bots.v1";
 /** The roster; a first launch starts with the starter bots. */
 export const loadBots = (): Bot[] => readRoster(read<unknown>(BOTS_KEY)) ?? STARTER_BOTS;
 export const saveBots = (bots: Bot[]) => write(BOTS_KEY, bots);
@@ -79,7 +84,6 @@ export const saveBots = (bots: Bot[]) => write(BOTS_KEY, bots);
 export const loadStats = (): Stats => ({ ...NO_STATS, ...read<Partial<Stats>>(STATS_KEY) });
 export const saveStats = (stats: Stats) => write(STATS_KEY, stats);
 
-const ACHIEVEMENTS_KEY = "sweatshop.achievements.v1";
 export const loadProgress = (): Progress => restoreProgress(read<Partial<Progress>>(ACHIEVEMENTS_KEY));
 export const saveProgress = (progress: Progress) => write(ACHIEVEMENTS_KEY, progress);
 
@@ -92,29 +96,35 @@ export const saveFloor = (state: FloorState) => write(FLOOR_KEY, state);
 /** Saves from before a setting existed get its default. */
 export function loadSettings(): Settings {
   const saved = read<Partial<Settings>>(SETTINGS_KEY) ?? {};
-  return { ...DEFAULT_SETTINGS, ...saved, keys: { ...DEFAULT_KEYS, ...saved.keys }, notify: { ...DEFAULT_SETTINGS.notify, ...saved.notify, kinds: { ...DEFAULT_SETTINGS.notify.kinds, ...saved.notify?.kinds } }, voice: { ...DEFAULT_SETTINGS.voice, ...saved.voice }, sideView: { ...DEFAULT_SIDE_VIEW, ...saved.sideView }, machines: saved.machines ?? [] };
+  const notify = { ...DEFAULT_SETTINGS.notify, ...saved.notify, kinds: { ...DEFAULT_SETTINGS.notify.kinds, ...saved.notify?.kinds } };
+  return {
+    ...DEFAULT_SETTINGS,
+    ...saved,
+    keys: { ...DEFAULT_KEYS, ...saved.keys },
+    notify,
+    voice: { ...DEFAULT_SETTINGS.voice, ...saved.voice },
+    sideView: { ...DEFAULT_SIDE_VIEW, ...saved.sideView },
+    machines: saved.machines ?? [],
+  };
 }
 export const saveSettings = (settings: Settings) => write(SETTINGS_KEY, settings);
 
-export const loadRecent = (): string[] => read<string[]>(RECENT_KEY) ?? [];
-export function rememberFolder(folder: string) {
-  write(RECENT_KEY, [folder, ...loadRecent().filter((f) => f !== folder)].slice(0, MAX_RECENT));
-}
+/** The folder first, then the others it pushed down, without repeats. */
+const withRecent = (recent: string[], folder: string) => [folder, ...recent.filter((f) => f !== folder)].slice(0, MAX_RECENT);
 
-const RECENT_FAR_KEY = "sweatshop.recentFar.v1";
-/** Recent folders on each machine, by the machine's id. */
+export const loadRecent = (): string[] => read<string[]>(RECENT_KEY) ?? [];
+export const rememberFolder = (folder: string) => write(RECENT_KEY, withRecent(loadRecent(), folder));
+
 const loadRecentFar = (): Record<string, string[]> => read<Record<string, string[]>>(RECENT_FAR_KEY) ?? {};
 export const loadRecentOn = (machineId: string): string[] => loadRecentFar()[machineId] ?? [];
 export function rememberFolderOn(machineId: string, folder: string) {
   const all = loadRecentFar();
-  write(RECENT_FAR_KEY, { ...all, [machineId]: [folder, ...(all[machineId] ?? []).filter((f) => f !== folder)].slice(0, MAX_RECENT) });
+  write(RECENT_FAR_KEY, { ...all, [machineId]: withRecent(all[machineId] ?? [], folder) });
 }
 
 /** The folder new clones go in, once the boss has picked one. */
 export const loadCloneInto = (): string | undefined => read<string>(CLONE_INTO_KEY);
 export const saveCloneInto = (folder: string) => write(CLONE_INTO_KEY, folder);
 
-const FAV_MODELS_KEY = "sweatshop.favModels.v1";
-/** Starred models, as "provider:model". */
 export const loadFavModels = (): string[] => read<string[]>(FAV_MODELS_KEY) ?? [];
 export const saveFavModels = (keys: string[]) => write(FAV_MODELS_KEY, keys);

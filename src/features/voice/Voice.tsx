@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorText } from "../../shared/api";
-import { loudness, shoutPoints, spoken } from "./shout";
+import { minSec } from "../../shared/format";
+import { loudness, SHOUT_RMS, shoutPoints, spoken } from "./shout";
 import { MAX_RECORDING_MS, modelReady, onModelProgress, record, transcribe, warmUp, type Recording } from "./voice";
 
 export type VoiceState =
   | { step: "idle" }
   | { step: "starting" }
   | { step: "listening"; since: number; level: number }
-  | { step: "writing"; download?: { loaded: number; total: number } };
+  | { step: "writing"; download?: Download };
 
 /** Yelling adds heat at most this often, so one long yell isn't a hundred sparks. */
 const SHOUT_EVERY_MS = 160;
@@ -15,6 +16,23 @@ const SHOUT_EVERY_MS = 160;
 const HOLD_MS = 350;
 /** Shorter than this is a misclick, not an order. */
 const MIN_SECONDS = 0.4;
+const RING_GAIN = 4;
+
+type Download = { loaded: number; total: number };
+
+/** Why the microphone wouldn't start, in words the boss can act on. */
+function micError(error: unknown): string {
+  const name = error instanceof DOMException ? error.name : "";
+  if (name === "NotAllowedError" || name === "SecurityError") return "Sweatshop isn't allowed to use the microphone. Allow it in your system's privacy settings, then try again.";
+  if (name === "NotFoundError") return "No microphone found.";
+  return `Couldn't start the microphone: ${errorText(error)}`;
+}
+
+function writingText(download: Download | undefined): string {
+  if (!download) return "Writing it down…";
+  if (!download.total) return "Getting the voice model…";
+  return `Getting the voice model… ${Math.round((100 * download.loaded) / download.total)}% of ${Math.round(download.total / 1e6)} MB`;
+}
 
 /**
  * Voice orders for the message box: listen, show the level, turn yelling into heat, and hand
@@ -77,15 +95,7 @@ export function useVoice(opts: {
       timer.current = window.setTimeout(() => void stop(), MAX_RECORDING_MS);
     } catch (error) {
       setState({ step: "idle" });
-      const denied = error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError");
-      const missing = error instanceof DOMException && error.name === "NotFoundError";
-      latest.current.onToast(
-        denied
-          ? "Sweatshop isn't allowed to use the microphone. Allow it in your system's privacy settings, then try again."
-          : missing
-            ? "No microphone found."
-            : `Couldn't start the microphone: ${errorText(error)}`,
-      );
+      latest.current.onToast(micError(error));
     }
   }, [stop]);
 
@@ -117,7 +127,7 @@ export function MicButton({ voice, keyLabel }: { voice: ReturnType<typeof useVoi
   const listening = state.step === "listening";
   const writing = state.step === "writing";
   const label = listening ? `Stop and write it down (${keyLabel})` : `Talk an order (${keyLabel}, or hold the button)`;
-  const ring = listening ? Math.min(1, state.level * 4) : 0;
+  const ring = listening ? Math.min(1, state.level * RING_GAIN) : 0;
   return (
     <button
       type="button"
@@ -165,22 +175,19 @@ export function MicButton({ voice, keyLabel }: { voice: ReturnType<typeof useVoi
 /** What the voice is doing, in words, next to the box's buttons. */
 export function VoiceStatus({ state, now }: { state: VoiceState; now: number }) {
   if (state.step === "listening") {
-    const s = Math.max(0, Math.floor((now - state.since) / 1000));
+    const loud = state.level >= SHOUT_RMS;
     return (
-      <span className={`voice-on${state.level >= 0.2 ? " loud" : ""}`} role="status">
+      <span className={`voice-on${loud ? " loud" : ""}`} role="status">
         <span className="voice-dot" />
-        {state.level >= 0.2 ? "YELLING" : "Listening"} {Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}
+        {loud ? "YELLING" : "Listening"} {minSec(now - state.since)}
       </span>
     );
   }
-  if (state.step === "writing") {
-    const d = state.download;
-    const text = d && d.total ? `Getting the voice model… ${Math.round((100 * d.loaded) / d.total)}% of ${Math.round(d.total / 1e6)} MB` : d ? "Getting the voice model…" : "Writing it down…";
+  if (state.step === "writing")
     return (
       <span className="voice-on" role="status">
-        {text}
+        {writingText(state.download)}
       </span>
     );
-  }
   return null;
 }

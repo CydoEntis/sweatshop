@@ -1,0 +1,167 @@
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { splitAsk } from "./ask";
+import { STATUS_WORD } from "../crew/crew";
+import { firstLine, plural, shortPaths } from "../../shared/format";
+import type { Helper, Project, Reply } from "../../shared/types";
+import type { BotLook } from "../bots/bots";
+import { ChangedFiles, LineCounts, totals } from "./Diff";
+import { Markdown } from "./Markdown";
+import { HelperFace, TaskTags } from "../crew/HelperBits";
+import { Dots } from "../../shared/ui/Dots";
+import { crewWord, openSection, quoteOf, type Section } from "./chat";
+import { COPY_ICON, copyText, Face, MessageActions, QUOTE_ICON, Working, type Speaker } from "./MessageParts";
+
+/** The part of `el` the boss has selected, if they selected inside it. */
+function selectedIn(el: HTMLElement | null): string {
+  const sel = window.getSelection();
+  if (!el || !sel || sel.isCollapsed || !sel.anchorNode || !el.contains(sel.anchorNode)) return "";
+  return sel.toString();
+}
+
+/** The foreman's answer: the words first, then one quiet line that opens the details. */
+export function ReplyBlock({
+  m,
+  project,
+  accent,
+  onOpenHelper,
+  onDownload,
+  onToast,
+  onQuote,
+  face,
+  heat,
+}: {
+  m: Reply;
+  project: Project;
+  accent: string;
+  onOpenHelper: (id: string) => void;
+  onDownload: (top: string, path: string) => void;
+  onToast: (text: string) => void;
+  onQuote: (text: string) => void;
+  /** A bot chat's portrait, in place of the factory face. */
+  face?: BotLook;
+  /** How hot the floor is, 0 to 3: the factory face reddens with it. */
+  heat: number;
+}) {
+  const [picked, setPicked] = useState<Section | null>();
+  const textBox = useRef<HTMLDivElement>(null);
+  const live = !m.done;
+  const speaker: Speaker = { provider: m.provider ?? project.provider, face, heat };
+  if (m.handover) return live ? <Working {...speaker} accent={accent} text="Writing a handover note for the next foreman…" /> : null;
+  if (live && !m.text && !m.crew.length && !m.tools.length) return <Working {...speaker} accent={accent} text="Reading your order…" />;
+
+  // A question block shows as a picker over the message box; here only its question stays.
+  const { text: words, ask } = splitAsk(m.text);
+  const said = words.trim();
+  const files = m.changed && !m.scrapped ? m.changed.files.length : 0;
+  const open = openSection(picked, files);
+  const actions = m.done && said && (
+    <MessageActions
+      items={[
+        { label: "Copy", icon: COPY_ICON, title: "Copy this reply as Markdown", run: () => copyText(said, onToast, "Reply") },
+        // A selection inside the reply quotes just that part.
+        { label: "Quote", icon: QUOTE_ICON, title: "Quote this reply (or the part you selected) in the message box", run: () => onQuote(quoteOf(selectedIn(textBox.current) || words)) },
+      ]}
+    />
+  );
+  return (
+    <div className="reply">
+      <Face {...speaker} />
+      <div className="reply-body">
+        {(m.cut || m.scrapped || live) && (
+          <div className="reply-head">
+            {m.cut && <span className="pill warn">Cut off</span>}
+            {m.scrapped && <span className="pill bad">Scrapped</span>}
+            {live && <Dots color={accent} />}
+          </div>
+        )}
+        {said && (
+          <div className="reply-text" ref={textBox}>
+            <Markdown text={said} onCopied={onToast} />
+          </div>
+        )}
+        {ask && (
+          <div className="reply-asked">
+            <span className="ask-tag">Asked</span>
+            <span>{ask.question}</span>
+          </div>
+        )}
+        {m.error && <div className="reply-error mono">{m.error}</div>}
+        {m.done && m.crew.length === 0 && m.asked && <div className="alone">Asked for {m.asked} helpers. Hired nobody and did it alone.</div>}
+        <ReplyFoot m={m} live={live} files={files} open={open} actions={actions} onToggle={(s) => setPicked(open === s ? null : s)} />
+        {open === "tools" && (
+          <div className="reply-more mono tools-list">
+            {m.tools.map((t, i) => (
+              <span key={i} className="ellipsis">
+                {shortPaths(t.detail, project.folder)}
+              </span>
+            ))}
+          </div>
+        )}
+        {open === "crew" && !live && <CrewRows crew={m.crew} project={project} accent={accent} onOpenHelper={onOpenHelper} />}
+        {open === "files" && m.changed && <ChangedFiles changed={m.changed} project={project} onDownload={onDownload} />}
+      </div>
+    </div>
+  );
+}
+
+function SectionButton({ on, style, onClick, children }: { on: boolean; style?: CSSProperties; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" className={on ? "on" : ""} aria-expanded={on} onClick={onClick} style={style}>
+      {children}
+    </button>
+  );
+}
+
+/** The quiet line under a reply: its crew, the files it changed, its tool calls, and Copy and Quote. */
+function ReplyFoot({ m, live, files, open, actions, onToggle }: { m: Reply; live: boolean; files: number; open?: Section; actions: ReactNode; onToggle: (s: Section) => void }) {
+  const crew = m.crew;
+  const showCrew = crew.length > 0 && !live;
+  if (!m.tools.length && !showCrew && !files && !actions) return null;
+  const failed = crew.some((h) => h.status === "failed") && !crew.some((h) => h.status === "working");
+  const sum = m.changed && totals(m.changed);
+  return (
+    <div className="reply-foot">
+      {/* While the shift runs, the crew lives in the helpers bar on the message box. */}
+      {showCrew && (
+        <SectionButton on={open === "crew"} onClick={() => onToggle("crew")} style={failed ? { color: "#FF6B57" } : undefined}>
+          {crewWord(crew)}
+        </SectionButton>
+      )}
+      {files > 0 && (
+        <SectionButton on={open === "files"} onClick={() => onToggle("files")}>
+          {`${files}${m.changed?.more ? "+" : ""} file${files === 1 ? "" : "s"} changed`}
+          {sum && (
+            <>
+              {" "}
+              <LineCounts added={sum.added} removed={sum.removed} bar={false} />
+            </>
+          )}
+        </SectionButton>
+      )}
+      {m.tools.length > 0 && (
+        <SectionButton on={open === "tools"} onClick={() => onToggle("tools")}>
+          {plural(m.tools.length, "tool call")}
+        </SectionButton>
+      )}
+      {actions}
+    </div>
+  );
+}
+
+function CrewRows({ crew, project, accent, onOpenHelper }: { crew: Helper[]; project: Project; accent: string; onOpenHelper: (id: string) => void }) {
+  return (
+    <div className="reply-more crew-rows">
+      {crew.map((h) => (
+        <button key={h.id} type="button" className="crew-row" onClick={() => onOpenHelper(h.id)} aria-label={`Helper ${h.badge}: ${h.task}, ${STATUS_WORD[h.status]}`} style={{ opacity: h.status === "slipped" ? 0.45 : 1 }}>
+          <HelperFace h={h} rage={accent} />
+          <span className="ellipsis" style={{ textDecoration: h.status === "slipped" ? "line-through" : undefined }}>
+            {h.task}
+            <TaskTags h={h} depts={project.depts} />
+          </span>
+          <span className="mono dim ellipsis">{h.result !== undefined ? firstLine(h.result) : h.action ? shortPaths(h.action, project.folder) : ""}</span>
+          <span className={`mono when st-${h.status}`}>{STATUS_WORD[h.status]}</span>
+        </button>
+      ))}
+    </div>
+  );
+}

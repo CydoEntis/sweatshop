@@ -1,7 +1,7 @@
 import type { Project, Reply } from "../../shared/types";
 
 /** One choice in a question the foreman asks. */
-export type AskOption = { label: string; description?: string };
+type AskOption = { label: string; description?: string };
 
 /** A question with choices, asked at the end of a reply; the boss picks one or types their own. */
 export type Ask = { question: string; options: AskOption[]; multiSelect: boolean };
@@ -37,15 +37,18 @@ export function readAsk(json: string): Ask | undefined {
   const r = raw as Record<string, unknown>;
   const question = text(r.question, MAX_QUESTION);
   if (!question || !Array.isArray(r.options)) return undefined;
-  const options: AskOption[] = [];
-  for (const o of r.options.slice(0, MAX_OPTIONS)) {
-    const label = text(typeof o === "string" ? o : (o as Record<string, unknown> | null)?.label, MAX_LABEL);
-    if (!label) return undefined;
-    const description = typeof o === "object" && o ? text((o as Record<string, unknown>).description, MAX_DESCRIPTION) : undefined;
-    options.push(description ? { label, description } : { label });
-  }
-  if (options.length === 0) return undefined;
+  const options = r.options.slice(0, MAX_OPTIONS).map(readOption);
+  if (options.length === 0 || !options.every((o): o is AskOption => o !== undefined)) return undefined;
   return { question, options, multiSelect: r.multiSelect === true };
+}
+
+/** An option is its label as a string, or an object with a label and maybe a description. */
+function readOption(o: unknown): AskOption | undefined {
+  const fields = typeof o === "object" && o ? (o as Record<string, unknown>) : undefined;
+  const label = text(typeof o === "string" ? o : fields?.label, MAX_LABEL);
+  if (!label) return undefined;
+  const description = fields && text(fields.description, MAX_DESCRIPTION);
+  return description ? { label, description } : { label };
 }
 
 /**

@@ -1,21 +1,32 @@
 import { useState } from "react";
-import { burnRate, canSlip, elapsed, STATUS_WORD } from "./crew";
-import { compactNumber, shortPaths } from "../../shared/format";
-import { department } from "../composer/skills";
+import { burnRate, canSlip, crewSummary, elapsed, STATUS_WORD } from "./crew";
+import { compactNumber, firstLine, shortPaths } from "../../shared/format";
 import type { Helper, Reply } from "../../shared/types";
-import { HelperAvatar, ICON, Stroke } from "../../shared/ui/Icons";
-import { helperTag } from "./names";
+import { ICON, Stroke } from "../../shared/ui/Icons";
+import { HelperFace, TaskTags } from "./HelperBits";
 
 const SPARK_SAMPLES = 40;
+const SPARK_W = 80;
+const SPARK_H = 18;
+const REPORT_CHARS = 120;
+const LIST_HEIGHT = 176;
+
+function sparkPath(history: number[]): string {
+  const peak = Math.max(1, ...history);
+  return history
+    .slice(-SPARK_SAMPLES)
+    .map((b, i) => `${i === 0 ? "M" : "L"}${(i * SPARK_W) / (SPARK_SAMPLES - 1)},${SPARK_H - (b / peak) * 16}`)
+    .join(" ");
+}
 
 /** What a helper answers when the boss asks for a report: what they're on, or how it went. */
 export function reportLine(h: Helper, folder: string): string {
   if (h.status === "working") return h.action ? `On it: ${shortPaths(h.action, folder)}` : "Just clocked in.";
-  if (h.result) return h.result.split("\n")[0]?.slice(0, 120) ?? "";
+  if (h.result) return firstLine(h.result).slice(0, REPORT_CHARS);
   return STATUS_WORD[h.status];
 }
 
-export function HelperRow({
+function HelperRow({
   h,
   folder,
   rage,
@@ -45,14 +56,10 @@ export function HelperRow({
         aria-label={`Helper ${h.badge}: ${h.task}, ${STATUS_WORD[h.status]}`}
         title={h.result ?? h.task}
       >
-        <span className="ico">
-          <HelperAvatar badge={h.badge} status={h.status} rage={rage} look={h.look} />
-        </span>
-        <span className="dim ellipsis">{helperTag(h.badge)}</span>
+        <HelperFace h={h} rage={rage} />
         <span className="task">
           {h.task}
-          {depts && <span className="dept">{department(h.task)}</span>}
-          {h.status === "promoted" && <span className="crown">Employee of the month</span>}
+          <TaskTags h={h} depts={depts} />
         </span>
         <span className="mono action">{h.action ? shortPaths(h.action, folder) : ""}</span>
         <span className={`mono when st-${h.status}`}>{right}</span>
@@ -90,37 +97,22 @@ export function Dock({
   // Open while the crew works; once the shift is over it folds to one line unless the boss opens it.
   const [choice, setChoice] = useState<boolean>();
   const open = choice ?? !shift.done;
-  const setOpen = (next: boolean) => setChoice(next);
   const crew = shift.crew.filter((h) => h.status !== "slipped");
-  const count = (s: Helper["status"]) => crew.filter((h) => h.status === s).length;
-  const summary = [
-    count("working") && `${count("working")} working`,
-    count("done") + count("promoted") && `${count("done") + count("promoted")} done`,
-    count("failed") && `${count("failed")} failed`,
-    count("home") && `${count("home")} sent home`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
   const burn = crew.reduce((sum, h) => sum + burnRate(h, now), 0);
   const finished = crew.filter(canSlip).length;
   const doneShare = crew.length ? crew.filter((h) => h.status !== "working").length / crew.length : 0;
-  const peak = Math.max(1, ...burnHistory);
-  const spark = burnHistory
-    .slice(-SPARK_SAMPLES)
-    .map((b, i) => `${i === 0 ? "M" : "L"}${(i * 80) / (SPARK_SAMPLES - 1)},${18 - (b / peak) * 16}`)
-    .join(" ");
 
   return (
     <div className="dock" role="region" aria-label="Helpers">
-      <button type="button" className="dock-head" onClick={() => setOpen(!open)} aria-expanded={open}>
+      <button type="button" className="dock-head" onClick={() => setChoice(!open)} aria-expanded={open}>
         <span className="disp it dock-title">{crew.some((h) => h.look) ? "Team" : "Helpers"}</span>
         <span className="dim ellipsis" title="The foreman's crew">
-          {summary}
+          {crewSummary(crew)}
         </span>
         {warned && <span className="tag warn">LAST WARNING</span>}
         <span className="grow" />
         <svg width="80" height="20" viewBox="0 0 80 20" aria-hidden>
-          <path d={spark} fill="none" stroke="#FF9F1C" strokeWidth="1.5" strokeLinejoin="round" />
+          <path d={sparkPath(burnHistory)} fill="none" stroke="#FF9F1C" strokeWidth="1.5" strokeLinejoin="round" />
         </svg>
         <span className="mono burn-now" title="Tokens a second, from what the agents report">
           {burn > 0 ? `${compactNumber(Math.round(burn))} tok/s` : "idle"}
@@ -132,7 +124,7 @@ export function Dock({
       <div className="dock-bar">
         <span style={{ width: `${doneShare * 100}%`, background: `linear-gradient(90deg, #F5C542, ${rage})`, boxShadow: `0 0 8px ${rage}` }} />
       </div>
-      <div className="dock-list" style={{ maxHeight: open ? 176 : 0 }}>
+      <div className="dock-list" style={{ maxHeight: open ? LIST_HEIGHT : 0 }}>
         <div className="scrolly dock-scroll">
           {crew.map((h) => (
             <HelperRow key={h.id} h={h} folder={folder} rage={rage} now={now} depts={depts} reporting={reporting} onOpen={onOpen} />

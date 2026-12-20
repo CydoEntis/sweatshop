@@ -1,4 +1,4 @@
-import { LEVELS } from "./rage";
+import { LEVELS, MIN_SWARM, swarmSize } from "./rage";
 import type { Reading } from "./heat";
 import type { Mods, RageLevel } from "../../shared/types";
 
@@ -9,7 +9,7 @@ const MAX_BANGS_COUNTED = 10;
 
 /** Points for one order, itemised so each bonus can pop up on its own. */
 export function orderBonuses(level: RageLevel, reading: Reading, mods: Mods): Bonus[] {
-  const swarm = mods.max ? 16 : mods.swarm;
+  const swarm = swarmSize(mods);
   const bonuses: (Bonus | false)[] = [
     { label: LEVELS[level].bonus, points: LEVELS[level].points },
     reading.capsy && { label: "Caps lock", points: 300 },
@@ -17,7 +17,7 @@ export function orderBonuses(level: RageLevel, reading: Reading, mods: Mods): Bo
     reading.stretched && { label: "Stretched it", points: 200 },
     reading.furious && { label: "Furious typing", points: 250 },
     reading.words > 0 && reading.words <= SHORT_ORDER_WORDS && { label: "No essays", points: 150 },
-    swarm >= 2 && { label: `${mods.max ? "Max swarm" : "Swarm"} ×${swarm}`, points: 60 * swarm },
+    swarm >= MIN_SWARM && { label: `${mods.max ? "Max swarm" : "Swarm"} ×${swarm}`, points: 60 * swarm },
     mods.mega && { label: "Mega cook", points: 300 },
     mods.cook && { label: "Let it cook", points: 150 },
     mods.overtime && { label: "Overtime", points: 200 },
@@ -37,7 +37,7 @@ export const POINTS = {
 
 /** An angry order this soon after the foreman's last reply keeps the streak going. */
 export const STREAK_WINDOW_MS = 20_000;
-export const MAX_MULT = 8;
+const MAX_MULT = 8;
 
 /** Only Livid and UNHINGED orders build a streak; a calm one breaks it. */
 export const STREAK_FROM: RageLevel = 2;
@@ -50,7 +50,7 @@ export function nextStreak(streak: number, level: RageLevel, lastReplyAt: number
 
 export const multiplier = (streak: number) => Math.max(1, Math.min(MAX_MULT, streak));
 
-export const RANKS = [
+const RANKS = [
   { from: 0, name: "Mildly peeved" },
   { from: 2_000, name: "Visibly annoyed" },
   { from: 6_000, name: "Shift supervisor" },

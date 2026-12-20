@@ -31,6 +31,17 @@ const post = (message: FromWorker) => self.postMessage(message);
 const files = new Map<string, { loaded: number; total: number }>();
 let model: Promise<AutomaticSpeechRecognitionPipeline> | undefined;
 
+/** The model's files together, since each downloads on its own. */
+function overall(): { loaded: number; total: number } {
+  let loaded = 0;
+  let total = 0;
+  for (const f of files.values()) {
+    loaded += f.loaded;
+    total += f.total;
+  }
+  return { loaded, total };
+}
+
 function load(): Promise<AutomaticSpeechRecognitionPipeline> {
   model ??= pipeline("automatic-speech-recognition", MODEL, {
     revision: REVISION,
@@ -39,13 +50,7 @@ function load(): Promise<AutomaticSpeechRecognitionPipeline> {
     progress_callback: (p: { status: string; file?: string; loaded?: number; total?: number }) => {
       if (p.status !== "progress" || !p.file || !p.total) return;
       files.set(p.file, { loaded: p.loaded ?? 0, total: p.total });
-      let loaded = 0;
-      let total = 0;
-      for (const f of files.values()) {
-        loaded += f.loaded;
-        total += f.total;
-      }
-      post({ type: "progress", loaded, total });
+      post({ type: "progress", ...overall() });
     },
   }).then(
     (asr) => {

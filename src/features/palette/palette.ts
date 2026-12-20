@@ -13,7 +13,7 @@ export type PaletteItem = {
 export type PaletteGroup = "Projects" | "Bots" | "This chat" | "Actions" | "Look" | "Settings";
 
 /** With nothing typed the palette shows the groups in this order; typing ranks across them. */
-export const GROUP_ORDER: PaletteGroup[] = ["This chat", "Projects", "Bots", "Actions", "Look", "Settings"];
+const GROUP_ORDER: PaletteGroup[] = ["This chat", "Projects", "Bots", "Actions", "Look", "Settings"];
 
 /** How well a label matches: its start, then a word's start, then anywhere. Lower is better. */
 function rank(label: string, query: string): number {

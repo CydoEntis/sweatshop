@@ -1,8 +1,8 @@
 import type { Achievement, Tier } from "./achievements";
 
 /** The share card's size: what X, Bluesky and Reddit show in full under a post. */
-export const CARD_W = 1200;
-export const CARD_H = 630;
+const CARD_W = 1200;
+const CARD_H = 630;
 
 const TAGS = "#Sweatshop #RagePrompting";
 
@@ -60,6 +60,9 @@ export type CardInfo = { a: Achievement; tier: Tier; tierName: string; color: st
 
 const DISPLAY = '"Inter Variable", Inter, system-ui, sans-serif';
 
+const TEXT_X = 440;
+const TEXT_RIGHT = 70;
+
 /** Draws the achievement's card, the size social sites show in full, as a PNG. */
 export async function drawCard(info: CardInfo): Promise<Blob> {
   // A font the page hasn't used yet isn't loaded; the card would fall back to another.
@@ -69,8 +72,17 @@ export async function drawCard(info: CardInfo): Promise<Blob> {
   canvas.height = CARD_H;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("this window can't draw pictures");
-  const { a, color } = info;
 
+  paintBackground(ctx, info.color);
+  const medal = await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(info.medalSvg)}`);
+  ctx.drawImage(medal, 80, 150, 300, 300);
+  paintWords(ctx, info);
+  paintFooter(ctx, await loadImage(info.logo), info.at);
+
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("couldn't make the picture"))), "image/png"));
+}
+
+function paintBackground(ctx: CanvasRenderingContext2D, color: string) {
   ctx.fillStyle = "#0a0908";
   ctx.fillRect(0, 0, CARD_W, CARD_H);
   const glow = ctx.createRadialGradient(240, 300, 20, 240, 300, 520);
@@ -80,43 +92,43 @@ export async function drawCard(info: CardInfo): Promise<Blob> {
   ctx.fillRect(0, 0, CARD_W, CARD_H);
   ctx.fillStyle = color;
   ctx.fillRect(0, 0, CARD_W, 10);
+}
 
-  const medal = await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(info.medalSvg)}`);
-  ctx.drawImage(medal, 80, 150, 300, 300);
+/** Lines of text from `y` down, `step` apart; returns how many it drew. */
+function lines(ctx: CanvasRenderingContext2D, text: string, max: number, y: number, step: number): number {
+  const kept = wrap(ctx, text, CARD_W - TEXT_X - TEXT_RIGHT, max);
+  kept.forEach((line, i) => ctx.fillText(line, TEXT_X, y + i * step));
+  return kept.length;
+}
 
-  const x = 440;
-  const width = CARD_W - x - 70;
+function paintWords(ctx: CanvasRenderingContext2D, info: CardInfo) {
+  const { a, color } = info;
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = color;
   ctx.font = `italic 800 28px ${DISPLAY}`;
-  ctx.fillText("ACHIEVEMENT UNLOCKED", x, 150);
+  ctx.fillText("ACHIEVEMENT UNLOCKED", TEXT_X, 150);
 
   ctx.fillStyle = "#f5efe6";
   ctx.font = `italic 900 68px ${DISPLAY}`;
-  const name = wrap(ctx, a.name, width, 2);
-  name.forEach((line, i) => ctx.fillText(line, x, 232 + i * 76));
-  let y = 232 + name.length * 76;
+  let y = 232 + lines(ctx, a.name, 2, 232, 76) * 76;
 
   ctx.fillStyle = "#b8ad9f";
   ctx.font = `500 32px ${DISPLAY}`;
-  const desc = wrap(ctx, a.desc, width, 3);
-  desc.forEach((line, i) => ctx.fillText(line, x, y + 6 + i * 42));
-  y += 6 + desc.length * 42 + 30;
+  y += 6 + lines(ctx, a.desc, 3, y + 6, 42) * 42 + 30;
 
   ctx.fillStyle = color;
   ctx.font = `italic 900 30px ${DISPLAY}`;
-  ctx.fillText(`${info.tierName.toUpperCase()} · +${info.points.toLocaleString("en-US")}`, x, y);
+  ctx.fillText(`${info.tierName.toUpperCase()} · +${info.points.toLocaleString("en-US")}`, TEXT_X, y);
+}
 
-  const logo = await loadImage(info.logo);
+function paintFooter(ctx: CanvasRenderingContext2D, logo: HTMLImageElement, at: number) {
   ctx.drawImage(logo, 80, CARD_H - 92, 44, 44);
   ctx.fillStyle = "#f5efe6";
   ctx.font = `italic 900 30px ${DISPLAY}`;
   ctx.fillText("SWEATSHOP", 138, CARD_H - 58);
   ctx.fillStyle = "#7d7266";
   ctx.font = `500 22px ${DISPLAY}`;
-  const when = new Date(info.at).toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" });
+  const when = new Date(at).toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" });
   const tail = `Unlocked ${when}`;
-  ctx.fillText(tail, CARD_W - 70 - ctx.measureText(tail).width, CARD_H - 60);
-
-  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("couldn't make the picture"))), "image/png"));
+  ctx.fillText(tail, CARD_W - TEXT_RIGHT - ctx.measureText(tail).width, CARD_H - 60);
 }

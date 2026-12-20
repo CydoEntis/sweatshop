@@ -26,7 +26,7 @@ export const SORT_BYS: { id: SideView["sort"]; name: string }[] = [
 ];
 
 /** One heading in the list and the projects under it. A group with no label shows no heading. */
-export type SideGroup = { id: string; label: string; items: Project[] };
+type SideGroup = { id: string; label: string; items: Project[] };
 
 const STATUS_GROUPS: { id: SideBucket; label: string }[] = [
   { id: "needs", label: "Needs you" },
@@ -39,7 +39,7 @@ export const THIS_PC = "here";
 export const machineOf = (p: Project) => p.machine?.id ?? THIS_PC;
 
 /** When a project last did anything: its newest reply's start or end. A draft counts as now, so it sits on top. */
-export function lastActive(p: Project, now: number): number {
+function lastActive(p: Project, now: number): number {
   if (p.fresh) return now;
   let at = 0;
   for (const m of p.messages) if (m.kind === "reply") at = Math.max(at, m.endedAt ?? 0, m.startedAt ?? 0);
@@ -68,6 +68,11 @@ function projectKey(p: Project): { id: string; label: string } {
   return { id: `${machineOf(p)}|${p.root}`, label: p.machine ? `${name} @${p.machine.name}` : name };
 }
 
+function machineKey(p: Project, machines: readonly Machine[]): { id: string; label: string } {
+  const id = machineOf(p);
+  return { id, label: p.machine?.name ?? machines.find((m) => m.id === id)?.name ?? "This PC" };
+}
+
 /** The project list as the sidebar shows it: grouped, each group sorted, empty groups left out. */
 export function sideGroups(projects: Project[], view: SideView, machines: Machine[], now: number): SideGroup[] {
   if (view.group === "none") return projects.length ? [{ id: "all", label: "", items: sortProjects(projects, view.sort, now) }] : [];
@@ -76,7 +81,7 @@ export function sideGroups(projects: Project[], view: SideView, machines: Machin
   }
   const groups = new Map<string, SideGroup>();
   for (const p of projects) {
-    const key = view.group === "machine" ? { id: machineOf(p), label: p.machine?.name ?? machines.find((m) => m.id === machineOf(p))?.name ?? "This PC" } : projectKey(p);
+    const key = view.group === "machine" ? machineKey(p, machines) : projectKey(p);
     const g = groups.get(key.id) ?? { ...key, items: [] };
     g.items.push(p);
     groups.set(key.id, g);

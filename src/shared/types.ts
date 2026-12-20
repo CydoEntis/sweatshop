@@ -2,6 +2,7 @@ import type { SideView } from "../features/projects/sideView";
 import type { FontId, ThemeId } from "../features/settings/theme";
 import type { BotLook } from "../features/bots/bots";
 import type { Team } from "../features/bots/team";
+
 export type Provider = "claude" | "codex";
 
 /** A skill or command of the agent's own (not Sweatshop's), as it reports it. Codex needs the path. */
@@ -104,6 +105,9 @@ export type Order = {
   scrapped?: boolean;
 };
 
+/** One file a shift changed; the counts are null for a binary file and missing in older saves. */
+export type ChangedFile = { path: string; gone: boolean; new?: boolean; added?: number | null; removed?: number | null };
+
 /** The foreman's answer to one order, with the crew it hired: one shift on the floor. */
 export type Reply = {
   kind: "reply";
@@ -132,7 +136,7 @@ export type Reply = {
   /** The files the shift changed, from the repository's top folder. */
   changed?: {
     top: string;
-    files: { path: string; gone: boolean; new?: boolean; added?: number | null; removed?: number | null }[];
+    files: ChangedFile[];
     more: boolean;
     /** The checkpoints before and after the order, to show each file's diff. Older replies lack them. */
     before?: string;

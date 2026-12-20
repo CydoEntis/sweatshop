@@ -1,6 +1,6 @@
 import type { Mods, RageLevel } from "../../shared/types";
 
-export type LevelInfo = {
+type LevelInfo = {
   name: string;
   color: string;
   /** The stop button's name: it gets ruder as the floor heats up. */
@@ -18,8 +18,6 @@ export const LEVELS: readonly [LevelInfo, LevelInfo, LevelInfo, LevelInfo] = [
   { name: "Livid", color: "#FF5A1F", stop: "SHUT UP", mood: "is sweating", points: 400, bonus: "Livid" },
   { name: "UNHINGED", color: "#FF1F3D", stop: "SHUT UP", mood: "is hiding under the desk", points: 800, bonus: "Unhinged" },
 ];
-
-export const levelInfo = (level: RageLevel): LevelInfo => LEVELS[level];
 
 /** The part of a rage prompt that actually helps: fewer questions, a decision, next steps. */
 const DIRECT = "Be direct. Ask at most one question.";
@@ -41,7 +39,10 @@ const LINES: Record<RageLevel, readonly string[]> = {
 export const MAX_SWARM = 16;
 export const MIN_SWARM = 2;
 
-export const swarmLine = (count: number) =>
+/** How many helpers an order asks for: /maxswarm always means the most. */
+export const swarmSize = (mods: Mods) => (mods.max ? MAX_SWARM : mods.swarm);
+
+const swarmLine = (count: number) =>
   `SWARM: hire ${count} helper agents (subagents), give each one its own part of this, and run them in parallel. Report back when every one of them is done.`;
 
 const MEGA_COOK = "MEGA COOK: this is the one that matters. Use maximum effort. No placeholders.";

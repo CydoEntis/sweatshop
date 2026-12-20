@@ -18,7 +18,7 @@ const SPEECH_RMS = 0.02;
 /** A shouted order has at least this share of its speech above SHOUT_RMS. */
 const SHOUTED_SHARE = 0.3;
 
-export type Loudness = { peak: number; shouted: boolean };
+type Loudness = { peak: number; shouted: boolean };
 
 /** Peak level, and whether enough of the speech was yelled to count as a shouted order. */
 export function loudness(levels: readonly number[]): Loudness {
@@ -28,10 +28,13 @@ export function loudness(levels: readonly number[]): Loudness {
   return { peak, shouted: speech.length > 0 && loud / speech.length >= SHOUTED_SHARE };
 }
 
+const MAX_SHOUT_POINTS = 4;
+const RMS_PER_POINT = 0.1;
+
 /** Heat points for one slice of audio: nothing for talking, more the louder the yell. */
 export function shoutPoints(level: number): number {
   if (level < SHOUT_RMS) return 0;
-  return Math.min(4, 1 + Math.floor((level - SHOUT_RMS) / 0.1));
+  return Math.min(MAX_SHOUT_POINTS, 1 + Math.floor((level - SHOUT_RMS) / RMS_PER_POINT));
 }
 
 /** What Whisper heard, cleaned up; in capitals when it was yelled. */

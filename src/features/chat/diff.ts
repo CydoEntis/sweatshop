@@ -35,3 +35,16 @@ export function parseDiff(text: string): Hunk[] {
 
 /** How many lines the hunks hold, for deciding how much to show at first. */
 export const lineCount = (hunks: Hunk[]) => hunks.reduce((n, h) => n + h.lines.length, 0);
+
+/** The hunks cut down to their first `budget` lines in all, for a long diff's first view. */
+export function firstLines(hunks: Hunk[], budget: number): Hunk[] {
+  const kept: Hunk[] = [];
+  let left = budget;
+  for (const h of hunks) {
+    if (left <= 0) break;
+    const lines = h.lines.slice(0, left);
+    left -= lines.length;
+    kept.push({ ...h, lines });
+  }
+  return kept;
+}

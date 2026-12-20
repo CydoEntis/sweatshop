@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { highlightHtml } from "./highlight";
 import { parseMarkdown, type Block, type Inline } from "./markdown";
+import { readAssignBlock } from "../bots/team";
 
 /** How long a copy button says "Copied". */
 const COPIED_MS = 1200;
@@ -94,6 +95,8 @@ function BlockView({ b, onCopied }: { b: Block; onCopied?: (what: string) => voi
   }
 }
 
+const EMPHASIS = { b: "strong", i: "em", s: "s" } as const;
+
 function Inlines({ parts, onCopied }: { parts: Inline[]; onCopied?: (what: string) => void }) {
   return (
     <>
@@ -108,23 +111,15 @@ function Inlines({ parts, onCopied }: { parts: Inline[]; onCopied?: (what: strin
               </code>
             );
           case "b":
-            return (
-              <strong key={i}>
-                <Inlines parts={p.kids} onCopied={onCopied} />
-              </strong>
-            );
           case "i":
+          case "s": {
+            const Tag = EMPHASIS[p.k];
             return (
-              <em key={i}>
+              <Tag key={i}>
                 <Inlines parts={p.kids} onCopied={onCopied} />
-              </em>
+              </Tag>
             );
-          case "s":
-            return (
-              <s key={i}>
-                <Inlines parts={p.kids} onCopied={onCopied} />
-              </s>
-            );
+          }
           case "link":
             return (
               <button
@@ -148,10 +143,11 @@ function Inlines({ parts, onCopied }: { parts: Inline[]; onCopied?: (what: strin
   );
 }
 
-/** A PM bot handing a task to a bot on its team (see lib/team.ts), drawn as a hand-off instead of code. */
+/** A PM bot handing a task to a bot on its team (see bots/team.ts), drawn as a hand-off instead of code. */
 function Assignment({ text }: { text: string }) {
-  const to = /^\s*to\s*:\s*(.+)$/im.exec(text)?.[1]?.trim() ?? "?";
-  const task = /^\s*task\s*:\s*([\s\S]+)$/im.exec(text)?.[1]?.trim() ?? text.trim();
+  const block = readAssignBlock(text);
+  const to = block.to ?? "?";
+  const task = block.task ?? text.trim();
   return (
     <div className="md-assign">
       <b>→ {to}</b>

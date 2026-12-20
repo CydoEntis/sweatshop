@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compactNumber, FOLDER_COLORS, folderColor, folderName, homePath, minSec, NO_FOLDER_COLOR, parentFolder, shortAgo, shortPaths } from "./format";
+import { compactNumber, firstLine, FOLDER_COLORS, folderColor, folderName, homePath, minSec, NO_FOLDER_COLOR, parentFolder, pickByName, plural, shortAgo, shortPaths } from "./format";
 
 it("shortens big token counts", () => {
   expect(compactNumber(950)).toBe("950");
@@ -53,4 +53,18 @@ describe("short times", () => {
     expect(shortAgo(3 * 3_600_000)).toBe("3h");
     expect(minSec(187_000)).toBe("3:07");
   });
+});
+
+it("counts in words", () => {
+  expect([plural(1, "line"), plural(3, "line")]).toEqual(["1 line", "3 lines"]);
+});
+
+it("takes the first line", () => {
+  expect([firstLine("one\ntwo"), firstLine("")]).toEqual(["one", ""]);
+});
+
+it("picks the same entry for the same name, and seeds pick apart", () => {
+  const list = ["a", "b", "c", "d", "e"] as const;
+  expect(pickByName("Kevin", list, 7)).toBe(pickByName("Kevin", list, 7));
+  expect(new Set(["Kevin", "Gary", "Brenda", "Dale", "Todd"].map((n) => pickByName(n, list, 7))).size).toBeGreaterThan(1);
 });

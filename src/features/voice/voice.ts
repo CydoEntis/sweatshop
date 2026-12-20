@@ -51,16 +51,20 @@ export async function record(onLevel: (level: number) => void): Promise<Recordin
     async stop() {
       const rate = ctx.sampleRate;
       close();
-      const length = chunks.reduce((n, c) => n + c.length, 0);
-      const all = new Float32Array(length);
-      let at = 0;
-      for (const c of chunks) {
-        all.set(c, at);
-        at += c.length;
-      }
-      return { audio: await resample(all, rate), levels, seconds: length / rate };
+      const all = concat(chunks);
+      return { audio: await resample(all, rate), levels, seconds: all.length / rate };
     },
   };
+}
+
+function concat(chunks: Float32Array[]): Float32Array {
+  const all = new Float32Array(chunks.reduce((n, c) => n + c.length, 0));
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.length;
+  }
+  return all;
 }
 
 async function resample(samples: Float32Array, rate: number): Promise<Float32Array> {
@@ -84,28 +88,31 @@ const waiting = new Map<number, Waiting>();
 const progressListeners = new Set<(loaded: number, total: number) => void>();
 let ready = false;
 
+function settle(id: number, end: (w: Waiting) => void) {
+  const w = waiting.get(id);
+  waiting.delete(id);
+  if (w) end(w);
+}
+
+/** A failure that isn't about one recording fails every recording waiting. */
+const failAll = (message: string) => {
+  for (const id of [...waiting.keys()]) settle(id, (w) => w.reject(new Error(message)));
+};
+
+function onWorkerMessage(m: FromWorker) {
+  if (m.type === "progress") for (const f of progressListeners) f(m.loaded, m.total);
+  else if (m.type === "ready") ready = true;
+  else if (m.type === "text") settle(m.id, (w) => w.resolve(m.text));
+  else if (m.id != null) settle(m.id, (w) => w.reject(new Error(m.message)));
+  else failAll(m.message);
+}
+
 function theWorker(): Worker {
   if (worker) return worker;
   const w = new Worker(new URL("./whisper.worker.ts", import.meta.url), { type: "module" });
-  w.onmessage = (event: MessageEvent<FromWorker>) => {
-    const m = event.data;
-    if (m.type === "progress") for (const f of progressListeners) f(m.loaded, m.total);
-    else if (m.type === "ready") ready = true;
-    else if (m.type === "text") {
-      waiting.get(m.id)?.resolve(m.text);
-      waiting.delete(m.id);
-    } else if (m.type === "error") {
-      const fail = (id: number) => {
-        waiting.get(id)?.reject(new Error(m.message));
-        waiting.delete(id);
-      };
-      if (m.id != null) fail(m.id);
-      else for (const id of [...waiting.keys()]) fail(id);
-    }
-  };
+  w.onmessage = (event: MessageEvent<FromWorker>) => onWorkerMessage(event.data);
   w.onerror = (event) => {
-    for (const w8 of waiting.values()) w8.reject(new Error(event.message || "the speech model stopped"));
-    waiting.clear();
+    failAll(event.message || "the speech model stopped");
     worker = undefined;
   };
   worker = w;

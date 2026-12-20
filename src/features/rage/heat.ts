@@ -2,7 +2,7 @@ import type { RageLevel } from "../../shared/types";
 
 export const MAX_HEAT = 100;
 /** The gauge drops this much every tick, unless the boss typed in the last COOL_AFTER_MS. */
-export const COOL_PER_TICK = 0.4;
+const COOL_PER_TICK = 0.4;
 export const TICK_MS = 200;
 export const COOL_AFTER_MS = 2000;
 /** Where the gauge settles after it blows its top, and how long the blow-off takes. */
@@ -11,7 +11,10 @@ export const VENT_AFTER_MS = 900;
 /** Firing the foreman is hot work. */
 export const FIRE_HEAT = 20;
 
-export const levelForHeat = (heat: number): RageLevel => (heat < 25 ? 0 : heat < 50 ? 1 : heat < 75 ? 2 : 3);
+/** Where each level starts on the gauge. */
+const LEVEL_FROM = [0, 25, 50, 75] as const;
+
+export const levelForHeat = (heat: number): RageLevel => (heat < LEVEL_FROM[1] ? 0 : heat < LEVEL_FROM[2] ? 1 : heat < LEVEL_FROM[3] ? 2 : 3);
 
 export function cool(heat: number, now: number, lastTypedAt: number): number {
   if (now - lastTypedAt < COOL_AFTER_MS) return heat;
@@ -79,8 +82,6 @@ export const messageLevel = (points: number): RageLevel => (points >= 5 ? 3 : po
 /** Heat a sent order adds. */
 export const sendHeat = (points: number) => [2, 5, 10, 18][messageLevel(points)] ?? 2;
 
-/** Where each level starts on the gauge. */
-const LEVEL_FROM = [0, 25, 50, 75] as const;
 /** How far into its level a loud order leaves the gauge, so the floor shows it for a few seconds. */
 const LEVEL_MARGIN = 8;
 
