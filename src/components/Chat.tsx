@@ -6,7 +6,7 @@ import { LEVELS } from "../lib/rage";
 import { department } from "../lib/skills";
 import type { Order, Project, Provider, Reply } from "../lib/types";
 import { BotPortrait } from "./BotPortrait";
-import { ForemanAvatar, HelperAvatar } from "./Icons";
+import { ForemanAvatar, HelperAvatar, ICON, Stroke } from "./Icons";
 import { skillsOf, TAG_COLOR, type Bot, type BotLook } from "../lib/bots";
 import { Markdown } from "./Markdown";
 import { helperTag } from "../lib/names";
@@ -289,81 +289,120 @@ export const Chat = memo(function Chat({
   heat: number;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
+  // Following the newest text until the boss scrolls up; back at the bottom, it follows again.
   const stick = useRef(true);
+  const lastTop = useRef(0);
+  const [away, setAway] = useState(false);
+  const [missed, setMissed] = useState(false);
   const last = project.messages.at(-1);
   const lastSize = last?.kind === "reply" ? `${last.text.length}:${last.crew.length}:${last.done}` : "";
+  const follow = (on: boolean) => {
+    stick.current = on;
+    setAway(!on);
+    if (on) setMissed(false);
+  };
+  const toBottom = (smooth: boolean) => {
+    const el = scroller.current;
+    if (!el) return;
+    follow(true);
+    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+  };
+  useLayoutEffect(() => {
+    follow(true);
+  }, [project.id]);
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    if (stick.current) el.scrollTop = lastTop.current = el.scrollHeight;
+    else setMissed(true);
   }, [project.id, project.messages.length, lastSize, stopAbove]);
 
   return (
-    <div
-      className="scrolly convo"
-      ref={scroller}
-      style={{ marginBottom: stopAbove }}
-      onScroll={(e) => {
-        const el = e.currentTarget;
-        stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-      }}
-    >
-      <div className={`convo-inner ${shakeClass}`}>
-        {bot && <BotHello bot={bot} />}
-        {project.messages.map((m) => (
-          <div key={m.id} className="msgin msg">
-            {m.kind === "sys" && (
-              <div className="sys">
-                <span />
-                <span className="mono">{m.text}</span>
-                <span />
-              </div>
-            )}
-            {m.kind === "stopped" && (
-              <div className="event-line" style={{ borderLeftColor: "#FFF8EE" }}>
-                <span className="mono strong">Esc</span>
-                <span>{m.text}</span>
-              </div>
-            )}
-            {m.kind === "card" && (
-              <div className="event-line" style={{ borderLeftColor: m.color }}>
-                <span className="mono strong" style={{ color: m.color }}>
-                  {m.title}
-                </span>
-                <span>{m.text}</span>
-              </div>
-            )}
-            {m.kind === "slip" && (
-              <div className="event-line" style={{ borderLeftColor: "#FF6B57" }}>
-                <span className="strong" style={{ color: "#FF6B57" }}>
-                  Fired
-                </span>
-                <span>
-                  Foreman {m.who} got a pink slip and left · {m.at}
-                </span>
-              </div>
-            )}
-            {m.kind === "handover" && (
-              <div className="handover">
-                <div className="handover-head">
-                  <span className="strong">{m.mode === "sent" ? `Handover note from Foreman ${m.from}` : `Foreman ${m.to} got the handover note`}</span>
-                  <span className="mono dim">
-                    {m.from} → {m.to}
+    <>
+      <div
+        className="scrolly convo"
+        ref={scroller}
+        style={{ marginBottom: stopAbove }}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+          // Any move up stops following at once. Waiting for a distance from the bottom let the next
+          // streamed words snap a smooth scroll back down before it got far enough.
+          if (el.scrollTop < lastTop.current - 1 && fromBottom > NEAR_BOTTOM) {
+            if (stick.current) follow(false);
+          } else if (fromBottom <= NEAR_BOTTOM && !stick.current) follow(true);
+          lastTop.current = el.scrollTop;
+        }}
+      >
+        <div className={`convo-inner ${shakeClass}`}>
+          {bot && <BotHello bot={bot} />}
+          {project.messages.map((m) => (
+            <div key={m.id} className="msgin msg">
+              {m.kind === "sys" && (
+                <div className="sys">
+                  <span />
+                  <span className="mono">{m.text}</span>
+                  <span />
+                </div>
+              )}
+              {m.kind === "stopped" && (
+                <div className="event-line" style={{ borderLeftColor: "#FFF8EE" }}>
+                  <span className="mono strong">Esc</span>
+                  <span>{m.text}</span>
+                </div>
+              )}
+              {m.kind === "card" && (
+                <div className="event-line" style={{ borderLeftColor: m.color }}>
+                  <span className="mono strong" style={{ color: m.color }}>
+                    {m.title}
+                  </span>
+                  <span>{m.text}</span>
+                </div>
+              )}
+              {m.kind === "slip" && (
+                <div className="event-line" style={{ borderLeftColor: "#FF6B57" }}>
+                  <span className="strong" style={{ color: "#FF6B57" }}>
+                    Fired
+                  </span>
+                  <span>
+                    Foreman {m.who} got a pink slip and left · {m.at}
                   </span>
                 </div>
-                <div className="handover-text">
-                  <Markdown text={m.text} onCopied={onToast} />
+              )}
+              {m.kind === "handover" && (
+                <div className="handover">
+                  <div className="handover-head">
+                    <span className="strong">{m.mode === "sent" ? `Handover note from Foreman ${m.from}` : `Foreman ${m.to} got the handover note`}</span>
+                    <span className="mono dim">
+                      {m.from} → {m.to}
+                    </span>
+                  </div>
+                  <div className="handover-text">
+                    <Markdown text={m.text} onCopied={onToast} />
+                  </div>
                 </div>
-              </div>
-            )}
-            {m.kind === "order" && <OrderBubble m={m} />}
-            {m.kind === "reply" && <ReplyBlock m={m} project={project} accent={accent} onOpenHelper={onOpenHelper} onDownload={onDownload} onToast={onToast} face={face} heat={heat} />}
-          </div>
-        ))}
-        {project.messages.length === 0 && !project.fresh && <div className="dim centre">Give the foreman an order. They'll hire helpers, split the job, and work in parallel.</div>}
+              )}
+              {m.kind === "order" && <OrderBubble m={m} />}
+              {m.kind === "reply" && <ReplyBlock m={m} project={project} accent={accent} onOpenHelper={onOpenHelper} onDownload={onDownload} onToast={onToast} face={face} heat={heat} />}
+            </div>
+          ))}
+          {project.messages.length === 0 && !project.fresh && <div className="dim centre">Give the foreman an order. They'll hire helpers, split the job, and work in parallel.</div>}
+        </div>
       </div>
-    </div>
+      {away && (
+        <button type="button" className={`to-latest${missed ? " missed" : ""}`} style={{ bottom: stopAbove + TO_LATEST_GAP }} onClick={() => toBottom(true)}>
+          <Stroke d={ICON.down} size={13} width={2.4} />
+          {missed ? "New messages" : "Back to the latest"}
+        </button>
+      )}
+    </>
   );
 });
+
+/** How close to the bottom counts as at it, in pixels. */
+const NEAR_BOTTOM = 6;
+/** The jump-down button's distance above the message box. */
+const TO_LATEST_GAP = 14;
 
 /** The start of every chat with a bot: who they are, what they're good at, and their hello. */
 function BotHello({ bot }: { bot: Bot }) {

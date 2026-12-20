@@ -8,6 +8,7 @@ import { DEFAULT_KEYS } from "../lib/storage";
 import type { Bot } from "../lib/bots";
 import type { Keys, Machine, Notify, PermissionMode, Provider, Settings, ToastKind, ToastSpot, UpdateChannel } from "../lib/types";
 import { BotPortrait } from "./BotPortrait";
+import { MARK } from "./Brand";
 import type { Updates } from "../lib/useUpdates";
 import { Modal } from "./Dialogs";
 import { LookControls } from "./LookControls";
@@ -598,50 +599,68 @@ const CHANNELS: { id: UpdateChannel; name: string; desc: string }[] = [
   { id: "nightly", name: "Nightly", desc: "The latest code, built each night it changed. Less tested." },
 ];
 
+/** How long ago, in words, for "checked 5 minutes ago". */
+function sinceText(at: number, now: number): string {
+  const mins = Math.floor((now - at) / 60_000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} minute${mins === 1 ? "" : "s"} ago`;
+  const hours = Math.floor(mins / 60);
+  return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+}
+
 function UpdatesPanel({ updates, working, channel, onChannel }: { updates: Updates; working: number; channel: UpdateChannel; onChannel: (c: UpdateChannel) => void }) {
   const { offer, installing, error } = updates;
   const pct = installing?.total ? Math.round((100 * installing.done) / installing.total) : undefined;
+  const status = updates.checking ? "Checking for updates…" : offer ? `Version ${offer.version} is ready to install` : error ? "Couldn't check for updates" : updates.checkedAt ? "You're up to date" : "Not checked yet";
   return (
-    <>
-      <div className="col gap8">
-        <div className="row gap8 wrap">
-          <span className="grow">
-            Sweatshop <span className="mono">{updates.version ?? "…"}</span>
-            {!offer && !error && updates.checkedAt && <span className="dim2 small"> · up to date</span>}
+    <div className="col gap12">
+      <div className={`update-hero${offer ? " ready" : ""}`}>
+        <img className="update-mark" src={MARK} alt="" draggable={false} />
+        <span className="col gap4 grow minw0">
+          <span className="row gap8 wrap">
+            <span className="disp it update-name">Sweatshop</span>
+            <span className="mono update-ver">{updates.version ?? "…"}</span>
+            <span className={`update-channel ${channel}`}>{CHANNELS.find((c) => c.id === channel)?.name}</span>
           </span>
-          <button type="button" className="btn-quiet small-btn" disabled={updates.checking || Boolean(installing)} onClick={() => void updates.check()}>
-            {updates.checking ? "Checking…" : "Check now"}
+          <span className={`update-status${offer ? " ready" : error ? " err" : ""}`}>{status}</span>
+          {updates.checkedAt && !updates.checking && <span className="tiny dim2">Checked {sinceText(updates.checkedAt, Date.now())}. Sweatshop checks again every hour.</span>}
+        </span>
+        <button type="button" className="btn-quiet" disabled={updates.checking || Boolean(installing)} onClick={() => void updates.check()}>
+          {updates.checking ? "Checking…" : "Check now"}
+        </button>
+      </div>
+      {error && <p className="small err update-error">{error}</p>}
+      {offer && (
+        <div className="update-offer col gap8">
+          <span className="strong">What's new in {offer.version}</span>
+          {offer.notes ? <span className="small dim update-notes">{offer.notes}</span> : <span className="small dim2">No notes for this one.</span>}
+          {working > 0 && !installing && (
+            <span className="small err">
+              {working} {working === 1 ? "chat is" : "chats are"} working. Restarting stops {working === 1 ? "it" : "them"}.
+            </span>
+          )}
+          {installing && (
+            <span className="update-bar" aria-hidden>
+              <span style={{ width: `${pct ?? 8}%` }} />
+            </span>
+          )}
+          <button type="button" className="btn-cream update-go" disabled={Boolean(installing)} onClick={() => void updates.install()}>
+            {installing ? (pct != null ? `Downloading… ${pct}%` : "Downloading…") : "Install and restart"}
           </button>
         </div>
-        <div role="radiogroup" aria-label="Update channel" className="row gap8 wrap">
-          {CHANNELS.map((c) => (
-            <label key={c.id} className={`perm${channel === c.id ? " on" : ""}`} title={c.desc}>
-              <input type="radio" name="channel" checked={channel === c.id} onChange={() => onChannel(c.id)} />
-              <span className="col gap2">
-                <span className="strong">{c.name}</span>
-                <span className="small dim2">{c.desc}</span>
-              </span>
-            </label>
-          ))}
-        </div>
-        {offer && (
-          <div className="update-offer col gap6">
-            <span>
-              <span className="strong">Sweatshop {offer.version}</span> is out.
+      )}
+      <Label>Update channel</Label>
+      <div className="channel-picks" role="radiogroup" aria-label="Update channel">
+        {CHANNELS.map((c) => (
+          <button key={c.id} type="button" role="radio" aria-checked={channel === c.id} className={`channel-pick${channel === c.id ? " on" : ""}`} onClick={() => onChannel(c.id)}>
+            <span className="opt-dot" aria-hidden />
+            <span className="col gap2">
+              <span className="strong">{c.name}</span>
+              <span className="small dim">{c.desc}</span>
             </span>
-            {offer.notes && <span className="small dim update-notes">{offer.notes}</span>}
-            {working > 0 && !installing && (
-              <span className="small err">
-                {working} {working === 1 ? "chat is" : "chats are"} working. Restarting stops {working === 1 ? "it" : "them"}.
-              </span>
-            )}
-            <button type="button" className="btn-cream" disabled={Boolean(installing)} onClick={() => void updates.install()}>
-              {installing ? (pct != null ? `Downloading… ${pct}%` : "Downloading…") : "Install and restart"}
-            </button>
-          </div>
-        )}
-        {error && <p className="small dim2">{error}</p>}
+          </button>
+        ))}
       </div>
-    </>
+    </div>
   );
 }

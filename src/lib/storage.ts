@@ -44,6 +44,8 @@ export const DEFAULT_SETTINGS: Settings = {
   onboarded: false,
   theme: "soot",
   uiScale: 1,
+  font: "inter",
+  chatSize: 15,
 };
 
 function read<T>(key: string): T | undefined {

@@ -1,4 +1,4 @@
-import type { ThemeId } from "./theme";
+import type { FontId, ThemeId } from "./theme";
 import type { BotLook } from "./bots";
 import type { Team } from "./team";
 export type Provider = "claude" | "codex";
@@ -255,6 +255,9 @@ export type Settings = {
   theme: ThemeId;
   /** How big everything is drawn, as a zoom factor. */
   uiScale: number;
+  font: FontId;
+  /** Chat text size in pixels. */
+  chatSize: number;
 };
 
 /** Where notification cards sit: top or bottom, then left, middle or right. */

@@ -37,7 +37,7 @@ body,
 body {
   background: var(--bg);
   color: var(--ink);
-  font: 14px/1.45 "Inter Variable", Inter, system-ui, sans-serif;
+  font: 14px/1.45 var(--font-ui, "Inter Variable", Inter, system-ui, sans-serif);
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
 }
@@ -1222,7 +1222,7 @@ button:disabled {
   border-radius: 16px 16px 4px 16px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 15px;
+  font-size: var(--chat-size, 15px);
   line-height: 1.5;
   color: var(--c-fff8ee, #fff8ee);
 }
@@ -1324,7 +1324,7 @@ button:disabled {
 }
 .reply-text {
   word-break: break-word;
-  font-size: 15px;
+  font-size: var(--chat-size, 15px);
   line-height: 1.6;
   color: var(--ink);
 }
@@ -4282,14 +4282,11 @@ button.trow:hover {
   display: block;
   overflow: visible;
 }
-/* Small portraits are a head crop on a dark ember tile. */
+/* Small portraits are a head crop with no tile behind it; the shoulders fade out instead of
+   ending at a hard edge. */
 .bot-portrait.crop {
-  background: var(--c-241c16, #241c16);
-  border-radius: 8px;
   overflow: hidden;
-}
-.bot-portrait.round {
-  border-radius: 50%;
+  mask-image: linear-gradient(to bottom, #000 74%, transparent 98%);
 }
 .bot-defs {
   position: absolute;
@@ -4469,9 +4466,6 @@ button.trow:hover {
 }
 
 /* ——— Crew: standard crew or a bot team ——— */
-.crew-seg {
-  margin-bottom: 12px;
-}
 .crew-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
@@ -5714,6 +5708,27 @@ button.trow:hover {
 .tip-ok:hover {
   background: var(--c-2a231d, #2a231d);
 }
+.tip-acts {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+.tip-off,
+.side-tabs .tip-off {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--c-14100c, #14100c) 65%, transparent);
+  text-align: center;
+}
+.tip-off:hover {
+  color: var(--c-14100c, #14100c);
+  text-decoration: underline;
+}
 @keyframes tip-in {
   from {
     opacity: 0;
@@ -6035,13 +6050,15 @@ button.trow:hover {
 .top.mac {
   padding-left: 84px;
 }
+/* The usual size and place for window buttons: a short row in the top corner, not the bar's full height. */
 .win-controls {
-  align-self: stretch;
+  align-self: flex-start;
+  height: 32px;
   display: flex;
   margin: 0 -12px 0 2px;
 }
 .win-btn {
-  width: 46px;
+  width: 44px;
   display: grid;
   place-items: center;
   color: var(--dim);
@@ -6056,4 +6073,225 @@ button.trow:hover {
 .win-btn.win-close:hover {
   background: #e81123;
   color: #fff;
+}
+
+/* ——— Choices in a dropdown: one per row, the picked one's settings open under it ——— */
+.opt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.opt-row {
+  border-radius: 9px;
+}
+.opt-row.on {
+  background: var(--c-221c17, #221c17);
+}
+.opt-pick {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  line-height: 1.35;
+}
+.opt-pick:hover:not(:disabled) {
+  background: var(--c-2a231d, #2a231d);
+}
+.opt-pick:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.opt-row.on .opt-pick:hover {
+  background: none;
+}
+.opt-dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--c-5a4e44, #5a4e44);
+}
+.opt-row.on .opt-dot {
+  box-shadow:
+    inset 0 0 0 1.5px var(--orange),
+    inset 0 0 0 4px var(--c-221c17, #221c17),
+    inset 0 0 0 7px var(--orange);
+}
+.opt-more {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 10px 10px 34px;
+}
+.opt-switch {
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+  padding: 10px 10px 6px;
+  border-top: 1px solid var(--c-26211c, #26211c);
+}
+.opt-switch.off .strong {
+  color: var(--dim);
+}
+.crew-note-wrap {
+  position: relative;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.crew-note-wrap .crew-note {
+  margin-left: 0;
+}
+.crew-note.on {
+  color: var(--ink);
+  background: var(--c-1c1813, #1c1813);
+}
+
+/* ——— Back down to the newest message ——— */
+.to-latest {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px 7px 11px;
+  border-radius: 999px;
+  background: var(--c-221c17, #221c17);
+  box-shadow:
+    0 0 0 1px var(--c-3a322a, #3a322a),
+    0 8px 24px #0009;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 650;
+  animation: tip-in 0.18s ease-out;
+}
+.to-latest:hover {
+  background: var(--c-2a231d, #2a231d);
+}
+.to-latest.missed {
+  background: var(--orange);
+  color: #14100c;
+  box-shadow: 0 8px 24px #0009;
+}
+
+/* ——— Settings → Updates ——— */
+.update-hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 18px 18px 16px;
+  border-radius: 14px;
+  background: var(--c-17130f, #17130f);
+  box-shadow: inset 0 0 0 1px var(--c-26211c, #26211c);
+}
+.update-hero.ready {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 55%, transparent);
+}
+.update-mark {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  flex: none;
+}
+.update-name {
+  font-size: 24px;
+  line-height: 1;
+}
+.update-ver {
+  font-size: 13px;
+  color: var(--dim);
+}
+.update-channel {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: var(--c-26211c, #26211c);
+  color: var(--dim);
+}
+.update-channel.nightly {
+  color: var(--orange);
+}
+.update-status {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.update-status.ready {
+  color: var(--orange);
+}
+.update-status.err {
+  color: #ff6b57;
+}
+.update-error {
+  margin: 0;
+}
+.update-go {
+  align-self: flex-start;
+}
+.update-bar {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--c-26211c, #26211c);
+}
+.update-bar span {
+  display: block;
+  height: 100%;
+  background: var(--orange);
+  transition: width 0.3s;
+}
+.channel-picks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.channel-pick {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  text-align: left;
+  background: var(--c-17130f, #17130f);
+  line-height: 1.35;
+}
+.channel-pick:hover {
+  background: var(--c-1c1814, #1c1814);
+}
+.channel-pick.on {
+  background: var(--c-221c17, #221c17);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 45%, transparent);
+}
+.channel-pick.on .opt-dot {
+  box-shadow:
+    inset 0 0 0 1.5px var(--orange),
+    inset 0 0 0 4px var(--c-221c17, #221c17),
+    inset 0 0 0 7px var(--orange);
+}
+
+.chat-size-seg button {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px;
+}
+.chat-size-sample {
+  color: var(--ink);
+  line-height: 1.5;
+}
+/* The note under the box is small and dim; its menu reads like every other menu. */
+.crew-note-wrap .pop-menu {
+  font-size: 14px;
+  color: var(--ink);
 }

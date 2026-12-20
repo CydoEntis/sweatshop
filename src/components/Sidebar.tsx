@@ -724,7 +724,7 @@ function BotsTab({
                     }}
                   >
                     <span className="bot-row-face">
-                      <BotPortrait look={b.look} size={42} round />
+                      <BotPortrait look={b.look} size={42} />
                       {busy.has(b.id) && <span className="bot-row-dot" aria-label="Busy" />}
                     </span>
                     <span className="col gap2 grow minw0">

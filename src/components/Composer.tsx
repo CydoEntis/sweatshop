@@ -14,7 +14,7 @@ import { Markdown } from "./Markdown";
 import { AgentLogo, AngryFlame, FolderMark, ICON, PROVIDERS, Stroke } from "./Icons";
 import { modelLabel } from "../lib/models";
 import { ModelPicker } from "./ModelPicker";
-import { Pickers } from "./Pickers";
+import { CrewMenu, Pickers, type CrewChoice } from "./Pickers";
 import { MicButton, useVoice, VoiceStatus } from "./Voice";
 import { Skeleton, SkeletonBlock } from "./Skeleton";
 
@@ -46,7 +46,7 @@ const optCmd = (o: Opt) => (o.kind === "sweat" ? o.skill.cmd : `/${o.skill.name}
 const AGENT_SHOWN = 40;
 
 type Image = { path: string; url?: string };
-type MenuId = "folder" | "branch" | "model";
+type MenuId = "folder" | "branch" | "model" | "crew";
 
 let measurer: CanvasRenderingContext2D | null | undefined;
 function textWidth(text: string): number {
@@ -96,8 +96,8 @@ export function Composer(props: {
   /** Picks a model, switching the foreman to another agent when it is another agent's. */
   onAgent: (provider: Provider, model: string) => void;
   onBranch: (plan: BranchPlan) => void;
-  /** The crew chip on a new project, when bots are on. */
-  crew?: { label: string; onOpen: () => void };
+  /** Who runs the project: a chip on a new project, a note under the box after. */
+  crew?: CrewChoice;
   onToast: (text: string) => void;
   /** The agent's own skills and commands in this folder, or why they couldn't be listed. */
   agentSkills: { skills: AgentSkill[]; error?: string; loading?: boolean };
@@ -512,7 +512,7 @@ export function Composer(props: {
             <Pickers
               project={project}
               recent={props.recent}
-              open={menu === "folder" || menu === "branch" ? menu : undefined}
+              open={menu === "folder" || menu === "branch" || menu === "crew" ? menu : undefined}
               onOpen={setMenu}
               onFolder={props.onFolder}
               onBrowse={props.onBrowse}
@@ -644,9 +644,16 @@ export function Composer(props: {
               <>
                 <WorkingOn project={project} swarm={mods.swarm} />
                 {props.crew && (
-                  <button type="button" className="crew-note" title="Standard crew, or a bot team run by a PM bot" onClick={props.crew.onOpen}>
-                    {props.crew.label}
-                  </button>
+                  <span className="crew-note-wrap" data-menu>
+                    <button type="button" className={`crew-note${menu === "crew" ? " on" : ""}`} aria-expanded={menu === "crew"} title="Standard crew, or a bot team run by a PM bot" onClick={() => setMenu(menu === "crew" ? undefined : "crew")}>
+                      {props.crew.label}
+                    </button>
+                    {menu === "crew" && (
+                      <div className="pop-menu chip-menu pi right">
+                        <CrewMenu crew={props.crew} onDone={() => setMenu(undefined)} />
+                      </div>
+                    )}
+                  </span>
                 )}
               </>
             )}

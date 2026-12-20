@@ -96,4 +96,6 @@ export const safePaint = (paint: string) => (/^#[0-9a-f]{6}$/i.test(paint) ? pai
 
 /** The whole bot, and the head crop the small sizes use. */
 export const FULL_VIEW = "0 0 512 512";
-export const HEAD_VIEW = "104 58 304 304";
+/** Square on the head itself (heads sit at about 122–377 across and 203–417 down), so the face is
+ * in the middle; hats and antennas run off the top. */
+export const HEAD_VIEW = "110 166 284 284";

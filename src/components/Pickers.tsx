@@ -4,9 +4,13 @@ import { homePath, worktreePreview } from "../lib/format";
 import { loadRecentOn } from "../lib/storage";
 import type { BranchPlan, Machine, Project } from "../lib/types";
 import { ICON, Stroke } from "./Icons";
+import { Switch } from "./Settings";
 import { Skeleton } from "./Skeleton";
 
-type ChipId = "folder" | "branch";
+type ChipId = "folder" | "branch" | "crew";
+
+/** Who runs a project: the standard crew, or a bot team picked in its own dialog. */
+export type CrewChoice = { label: string; team: boolean; canTeam: boolean; onStandard: () => void; onTeam: () => void };
 
 function Chip({
   label,
@@ -63,8 +67,8 @@ export function Pickers({
 }: {
   project: Project;
   recent: string[];
-  /** Who runs the project, when bots are on: the standard crew or a bot team. */
-  crew?: { label: string; onOpen: () => void };
+  /** Who runs the project: the standard crew, or a bot team picked in its own dialog. */
+  crew?: CrewChoice;
   open?: ChipId;
   onOpen: (id: ChipId | undefined) => void;
   /** A folder here, or on a machine. */
@@ -115,73 +119,46 @@ export function Pickers({
       </Chip>
       {project.isRepo && !project.noProject && (
         <Chip label={branchLabel} icon={ICON.branch} mono open={open === "branch"} onToggle={() => toggle("branch")} right>
-          <div className="seg">
-            {(
-              [
-                ["stay", "As it is"],
-                ["new", "New branch"],
-                ["existing", "Existing"],
-              ] as const
-            ).map(([mode, label]) => (
-              <button
-                key={mode}
-                type="button"
-                className={plan.mode === mode ? "on" : ""}
-                aria-pressed={plan.mode === mode}
-                onClick={() =>
-                  onBranch({
-                    ...plan,
-                    mode,
-                    branch: mode === "new" ? plan.branch || "sweat/new-work" : mode === "existing" ? project.branches.find((b) => b !== current) ?? current : "",
-                    worktree: mode === "stay" ? false : plan.worktree,
-                  })
-                }
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          {plan.mode === "stay" && <span className="dim small pad">The foreman works on {current} in the folder, as it is now.</span>}
-          {plan.mode === "new" && (
-            <div className="col gap4">
+          <div className="opt-list" role="radiogroup" aria-label="Branch">
+            <OptRow on={plan.mode === "stay"} title={`Stay on ${current}`} desc="Work in the folder on the branch it's on now." onPick={() => onBranch({ ...plan, mode: "stay", branch: "", worktree: false })} />
+            <OptRow on={plan.mode === "new"} title="New branch" desc={`Start a fresh branch off ${current}.`} onPick={() => onBranch({ ...plan, mode: "new", branch: plan.branch && plan.mode === "new" ? plan.branch : "sweat/new-work" })}>
               <input className="mono field" aria-label="New branch name" value={plan.branch} onChange={(e) => onBranch({ ...plan, branch: e.target.value })} />
-              <span className="dim small">Branches off {current}</span>
-            </div>
-          )}
-          {plan.mode === "existing" && (
-            <div className="col gap2 branch-list scrolly">
-              {project.branches.map((b) => (
-                <button key={b} type="button" className={`menu-item mono small${plan.branch === b ? " on" : ""}`} onClick={() => onBranch({ ...plan, branch: b })}>
-                  {b}
-                </button>
-              ))}
+            </OptRow>
+            <OptRow
+              on={plan.mode === "existing"}
+              title="Existing branch"
+              desc="Switch to a branch that's already there."
+              onPick={() => onBranch({ ...plan, mode: "existing", branch: project.branches.find((b) => b !== current) ?? current })}
+            >
+              <div className="col gap2 branch-list scrolly">
+                {project.branches.map((b) => (
+                  <button key={b} type="button" className={`menu-item mono small${plan.branch === b ? " on" : ""}`} onClick={() => onBranch({ ...plan, branch: b })}>
+                    {b}
+                  </button>
+                ))}
+              </div>
               <label className="check">
                 <input type="checkbox" checked={plan.pull} onChange={() => onBranch({ ...plan, pull: !plan.pull })} />
-                Pull latest before starting
+                Pull the latest first
               </label>
-            </div>
-          )}
-          {plan.mode !== "stay" && (
-            <label className="check boxed">
-              <input type="checkbox" checked={plan.worktree} onChange={() => onBranch({ ...plan, worktree: !plan.worktree })} />
-              <span className="col gap2">
-                <span className="strong">Work in a separate worktree</span>
-                <span className="mono dim small">{worktreePreview(project.root, plan.branch || "branch")}</span>
-              </span>
-            </label>
-          )}
+            </OptRow>
+          </div>
+          <div className={`opt-switch${plan.mode === "stay" ? " off" : ""}`}>
+            <span className="col gap2 grow minw0">
+              <span className="strong">Separate worktree</span>
+              <span className="dim small">{plan.mode === "stay" ? "Pick a new or existing branch to work in its own folder." : "Leaves your folder alone. The crew works in a copy at"}</span>
+              {plan.mode !== "stay" && <span className="mono dim2 tiny ellipsis">{worktreePreview(project.root, plan.branch || "branch")}</span>}
+            </span>
+            <Switch on={plan.worktree && plan.mode !== "stay"} label="Separate worktree" disabled={plan.mode === "stay"} onChange={() => onBranch({ ...plan, worktree: !plan.worktree })} />
+          </div>
         </Chip>
       )}
       {crew && (
         <>
           <span className="grow" />
-          <button type="button" className="chip" title="Standard crew, or a bot team run by a PM bot" onClick={crew.onOpen}>
-            <Stroke d={ICON.floor} size={14} />
-            <span className="ellipsis">{crew.label}</span>
-            <span className="chev-down">
-              <Stroke d={ICON.down} size={9} width={3} />
-            </span>
-          </button>
+          <Chip label={crew.label} icon={ICON.floor} open={open === "crew"} onToggle={() => toggle("crew")} right>
+            <CrewMenu crew={crew} onDone={() => setOpen(undefined)} />
+          </Chip>
         </>
       )}
     </div>
@@ -553,5 +530,37 @@ function RemoteFolders({ machine, project, onFolder, onClone }: { machine: Machi
         {dir && <GithubList query={q} into={`${into} on ${machine.name}`} onClone={(repo) => onClone(repo, dir.path)} />}
       </div>
     </>
+  );
+}
+
+/** One choice in a dropdown: a title and what it does, with its own settings under it once picked. */
+function OptRow({ on, title, desc, disabled, onPick, children }: { on: boolean; title: string; desc: string; disabled?: boolean; onPick: () => void; children?: ReactNode }) {
+  return (
+    <div className={`opt-row${on ? " on" : ""}`}>
+      <button type="button" role="radio" aria-checked={on} disabled={disabled} className="opt-pick" onClick={onPick}>
+        <span className="opt-dot" aria-hidden />
+        <span className="col gap2 minw0">
+          <span className="strong">{title}</span>
+          <span className="dim small">{desc}</span>
+        </span>
+      </button>
+      {on && children && <div className="opt-more">{children}</div>}
+    </div>
+  );
+}
+
+/** Standard crew or bot team, as a dropdown's list. */
+export function CrewMenu({ crew, onDone }: { crew: CrewChoice; onDone: () => void }) {
+  return (
+    <div className="opt-list" role="radiogroup" aria-label="Who runs this project">
+      <OptRow on={!crew.team} title="Standard crew" desc="One foreman takes your orders and splits big ones among its own helpers. Cheapest." onPick={() => (crew.onStandard(), onDone())} />
+      <OptRow
+        on={crew.team}
+        title={crew.team ? "Bot team · change it" : "Bot team"}
+        desc={crew.canTeam ? "One of your bots is PM and hands the work to other bots. Every bot is its own run, so it costs more." : "Build at least two bots first, on the Bots tab."}
+        disabled={!crew.canTeam}
+        onPick={() => (crew.onTeam(), onDone())}
+      />
+    </div>
   );
 }

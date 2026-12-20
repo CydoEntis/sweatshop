@@ -21,11 +21,35 @@ export const SHADES = [
   "0f0c0a", "100d0b", "100e0c", "110e0b", "110f0d", "120f0c", "120f0d", "13100d", "14100c",
   "141110", "15110d", "15110e", "15120f", "160f0b", "16120f", "161310", "17130f", "171411",
   "1a130d", "1a140e", "1a1612", "1a1613", "1c1511", "1c1813", "1c1814", "1e1a16", "1f1a15",
-  "221c17", "221d18", "221e1a", "231d18", "241c16", "241e18", "26201a", "26211c", "2a231d",
-  "2a241e", "2a241f", "2e2721", "332c25", "3a322a", "463d33", "5a4e44", "5a4f43", "5e554b",
-  "6f665b", "7a7064", "857b6f", "8f8578", "968c7f", "b3a899", "d3c9bc", "ede4d8", "f5efe6",
-  "fff8ee", "ffffff",
+  "221c17", "221d18", "221e1a", "231d18", "241e18", "26201a", "26211c", "2a231d", "2a241e",
+  "2a241f", "2e2721", "332c25", "3a322a", "463d33", "5a4e44", "5a4f43", "5e554b", "6f665b",
+  "7a7064", "857b6f", "8f8578", "968c7f", "b3a899", "d3c9bc", "ede4d8", "f5efe6", "fff8ee",
+  "ffffff",
 ];
+
+/** Fonts for the app's text. The logo, score and headings stay in Inter either way. */
+export const FONTS = [
+  { id: "inter", name: "Inter", stack: '"Inter Variable", Inter, system-ui, sans-serif' },
+  { id: "system", name: "System", stack: 'system-ui, "Segoe UI", -apple-system, Roboto, Ubuntu, sans-serif' },
+  { id: "mono", name: "Mono", stack: '"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace' },
+  { id: "serif", name: "Serif", stack: 'Charter, "Iowan Old Style", Georgia, Cambria, "Times New Roman", serif' },
+] as const;
+export type FontId = (typeof FONTS)[number]["id"];
+
+/** Sizes for chat text, in pixels. */
+export const CHAT_SIZES = [
+  { value: 13, name: "13" },
+  { value: 14, name: "14" },
+  { value: 15, name: "15" },
+  { value: 16, name: "16" },
+  { value: 18, name: "18" },
+];
+
+/** Sets the app's font and the chat's text size. */
+export function applyType(font: FontId, chatSize: number, root: HTMLElement = document.documentElement) {
+  root.style.setProperty("--font-ui", FONTS.find((f) => f.id === font)?.stack ?? FONTS[0].stack);
+  root.style.setProperty("--chat-size", `${chatSize}px`);
+}
 
 /** UI sizes the boss can pick, as zoom factors. */
 export const UI_SCALES = [

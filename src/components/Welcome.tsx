@@ -3,11 +3,11 @@ import { accountState, canWork, HOW_TO } from "../lib/accounts";
 import { accounts as checkAccounts, errorText, type Account, type Accounts } from "../lib/api";
 import { blankBot, finishBot, shuffleLook, TAG_COLOR, TAGS, type Bot } from "../lib/bots";
 import { newId } from "../lib/floor";
-import type { Provider, Settings } from "../lib/types";
+import type { Provider } from "../lib/types";
 import { BotPortrait } from "./BotPortrait";
 import { MASCOT } from "./Brand";
 import { AgentLogo } from "./Icons";
-import { LookControls } from "./LookControls";
+import { LookControls, type Look } from "./LookControls";
 import { Skeleton } from "./Skeleton";
 
 const AGENTS: Provider[] = ["claude", "codex"];
@@ -30,10 +30,10 @@ export function Welcome({
   onDone,
 }: {
   agent: Provider;
-  look: Pick<Settings, "theme" | "uiScale" | "effects">;
+  look: Look;
   reducedBySystem: boolean;
   /** Changes the look right away, so the boss sees what they pick. */
-  onLook: (patch: Partial<Pick<Settings, "theme" | "uiScale" | "effects">>) => void;
+  onLook: (patch: Partial<Look>) => void;
   onDone: (setup: Setup) => void;
 }) {
   const [step, setStep] = useState(0);

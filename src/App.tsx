@@ -40,7 +40,7 @@ import { loadBots, loadFloor, loadCloneInto, loadRecent, loadProgress, loadSetti
 import type { AgentSkill, BranchPlan, Machine, Order, Project, Provider, RageLevel, Reply, Settings, ToastKind, WorkEvent } from "./lib/types";
 import { Welcome, type Setup } from "./components/Welcome";
 import { hints } from "./lib/hints";
-import { applyScale, applyTheme } from "./lib/theme";
+import { applyScale, applyTheme, applyType } from "./lib/theme";
 
 /** Streaming updates arrive many times a second; saving waits for a quiet moment. */
 const SAVE_DELAY_MS = 600;
@@ -226,6 +226,7 @@ export default function App() {
   useEffect(() => saveSettings(settings), [settings]);
   useEffect(() => applyTheme(settings.theme), [settings.theme]);
   useEffect(() => applyScale(settings.uiScale), [settings.uiScale]);
+  useEffect(() => applyType(settings.font, settings.chatSize), [settings.font, settings.chatSize]);
   useEffect(() => saveStats(stats), [stats]);
   useEffect(() => saveProgress(progress), [progress]);
   // One card at a time; the next drops in when this one goes.
@@ -1817,7 +1818,17 @@ export default function App() {
                     onNoProject={() => patch(selected.id, { noProject: true, root: "", machine: undefined, ...(selected.renamed ? {} : { name: "scratch chat" }), isRepo: false, branches: [], currentBranch: undefined })}
                     onAgent={(provider: Provider, model: string) => switchAgent(selected.id, provider, model)}
                     onBranch={(plan: BranchPlan) => patch(selected.id, { branch: plan })}
-                    crew={!selected.bot ? { label: selected.team ? `Bot team · ${selected.foreman?.badge ?? "PM"}` : "Standard crew", onOpen: () => setModal("crew") } : undefined}
+                    crew={
+                      !selected.bot
+                        ? {
+                            label: selected.team ? `Bot team · ${selected.foreman?.badge ?? "PM"}` : "Standard crew",
+                            team: Boolean(selected.team),
+                            canTeam: bots.filter((b) => b.status !== "fired").length >= 2,
+                            onStandard: () => selected.team && setCrew(selected.id, undefined),
+                            onTeam: () => setModal("crew"),
+                          }
+                        : undefined
+                    }
                     onToast={showToast}
                     agentSkills={skillsFor(selected)}
                     btw={btws[selected.id]}

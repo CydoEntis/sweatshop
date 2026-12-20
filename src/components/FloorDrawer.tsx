@@ -154,7 +154,7 @@ export function FloorDrawer({
       </div>
       <div className="scrolly floor-scroll">
         <div className="foreman-node" style={{ boxShadow: `0 0 0 1.5px ${rage}55, 0 0 30px ${rage}22` }}>
-          {face ? <BotPortrait look={face} size={46} round /> : <ForemanAvatar provider={project.provider} size={46} />}
+          {face ? <BotPortrait look={face} size={46} /> : <ForemanAvatar provider={project.provider} size={46} />}
           <div className="col gap2">
             <span className="disp it" style={{ color: rage }} title={project.foreman ? `Foreman ${project.foreman.badge}` : undefined}>
               {status}

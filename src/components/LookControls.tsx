@@ -1,4 +1,4 @@
-import { THEMES, UI_SCALES, themeShades } from "../lib/theme";
+import { CHAT_SIZES, FONTS, THEMES, UI_SCALES, themeShades } from "../lib/theme";
 import type { EffectsLevel, Settings } from "../lib/types";
 
 export const EFFECTS: { id: EffectsLevel; name: string; desc: string }[] = [
@@ -10,7 +10,7 @@ export const EFFECTS: { id: EffectsLevel; name: string; desc: string }[] = [
 /** The shades each theme's swatch shows: background, raised panel and text. */
 const SWATCH = ["0a0908", "1c1814", "f5efe6"] as const;
 
-type Look = Pick<Settings, "theme" | "uiScale" | "effects">;
+export type Look = Pick<Settings, "theme" | "uiScale" | "effects" | "font" | "chatSize">;
 
 /** Theme, UI size and effects: in Settings, and on the first-run screen. */
 export function LookControls({ look, onChange, reducedBySystem }: { look: Look; onChange: (patch: Partial<Look>) => void; reducedBySystem?: boolean }) {
@@ -44,6 +44,29 @@ export function LookControls({ look, onChange, reducedBySystem }: { look: Look; 
             </button>
           ))}
         </div>
+      </div>
+      <div className="col gap6">
+        <span className="strong">Font</span>
+        <div className="seg seg-wide font-seg" role="radiogroup" aria-label="Font">
+          {FONTS.map((f) => (
+            <button key={f.id} type="button" role="radio" aria-checked={look.font === f.id} className={look.font === f.id ? "on" : ""} style={{ fontFamily: f.stack }} onClick={() => onChange({ font: f.id })}>
+              {f.name}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="col gap6">
+        <span className="strong">Chat text size</span>
+        <div className="seg seg-wide chat-size-seg" role="radiogroup" aria-label="Chat text size">
+          {CHAT_SIZES.map((s) => (
+            <button key={s.value} type="button" role="radio" aria-checked={look.chatSize === s.value} className={look.chatSize === s.value ? "on" : ""} onClick={() => onChange({ chatSize: s.value })}>
+              <span style={{ fontSize: s.value }}>Aa</span> <span className="tiny dim">{s.name}</span>
+            </button>
+          ))}
+        </div>
+        <span className="small dim chat-size-sample" style={{ fontSize: look.chatSize }}>
+          The crew reads every word you yell at this size.
+        </span>
       </div>
       <div className="col gap6">
         <span className="strong">Effects</span>
