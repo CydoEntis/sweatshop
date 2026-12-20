@@ -1,3 +1,4 @@
+import { pendingAsk } from "./ask";
 import { currentShift } from "./crew";
 import { foremanName, helperName } from "./names";
 import type { Foreman, Helper, Message, Order, Project, Provider, Reply, SessionEntry, WorkEvent } from "./types";
@@ -324,7 +325,7 @@ export function sideBucket(p: Project): SideBucket {
   if (isBusy(p)) return "working";
   const latest = p.messages.findLast((m): m is Reply => m.kind === "reply" && !m.handover);
   const failed = currentShift(p)?.crew.some((h) => h.status === "failed");
-  return latest?.error || failed ? "needs" : "idle";
+  return latest?.error || failed || pendingAsk(p) ? "needs" : "idle";
 }
 
 /** A recap holds at most this much of the chat, newest kept, so it never swamps the order it goes with. */

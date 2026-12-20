@@ -125,6 +125,11 @@ fn args(run: &ClaudeRun, with_pictures: bool) -> Vec<String> {
             .map(str::to_owned),
         );
     }
+    if !run.side {
+        // It can't show its own question prompt without a terminal; Sweatshop's question
+        // block (taught with the first order) is how it asks instead.
+        args.extend(["--disallowedTools".to_owned(), "AskUserQuestion".to_owned()]);
+    }
     if let Some(model) = &run.model {
         args.extend(["--model".to_owned(), model.clone()]);
     }

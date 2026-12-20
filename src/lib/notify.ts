@@ -3,6 +3,7 @@
  * where it shows (a card in the window, the system's notifications, a flashing taskbar icon).
  */
 
+import { splitAsk } from "./ask";
 import { projectLabel } from "./floor";
 import type { BotLook } from "./bots";
 import type { Project, Reply, ToastKind } from "./types";
@@ -20,13 +21,15 @@ export function alertFor(project: Project, reply: Reply, id: string): Alert | un
   if (!reply.done || reply.cut || reply.handover) return undefined;
   const who = project.bot || project.team ? reply.who : projectLabel(project);
   const failed = reply.crew.filter((h) => h.status === "failed").length;
-  const text = reply.text.trim();
+  const { text: words, ask } = splitAsk(reply.text);
+  const text = words.trim();
   if (reply.error || failed) {
     const why = reply.error ? firstLine(reply.error) : `${failed} ${failed === 1 ? "helper" : "helpers"} failed.`;
     return { id, projectId: project.id, kind: "needs", title: `${who} needs you`, body: clip(why) };
   }
   const last = lastLine(text);
   if (project.bot) return { id, projectId: project.id, kind: "bot", title: `${who} replied`, body: clip(last.endsWith("?") ? last : firstLine(text) || "…") };
+  if (ask) return { id, projectId: project.id, kind: project.bot ? "bot" : "question", title: `${who} has a question`, body: clip(ask.question) };
   if (last.endsWith("?")) return { id, projectId: project.id, kind: "question", title: `${who} has a question`, body: clip(last) };
   const done = project.team ? `${who} and the team are done` : `${who} is done`;
   return { id, projectId: project.id, kind: "done", title: done, body: clip(firstLine(text) || "Finished, with nothing to say.") };

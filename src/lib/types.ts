@@ -155,6 +155,8 @@ export type Foreman = {
   recap?: boolean;
   /** Orders at Livid or worse: past ten, the foreman starts tapping SOS. */
   shouts: number;
+  /** This session has been told how to ask the boss a question with choices. */
+  asks?: boolean;
 };
 
 export type BranchPlan = {

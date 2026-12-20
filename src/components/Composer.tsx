@@ -1,3 +1,5 @@
+import { AskCard } from "./AskCard";
+import type { Ask } from "../lib/ask";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Fragment, useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from "react";
@@ -104,6 +106,8 @@ export function Composer(props: {
   btw?: Btw;
   onBtw: (question: string) => void;
   onCloseBtw: () => void;
+  /** The foreman's question waiting on the boss, shown as a picker over the box. */
+  ask?: { id: string; ask: Ask; who: string; onAnswer: (text: string) => void; onDismiss: () => void } | false;
   sendKey: Keys["send"];
   shutUpKey: string;
   /** Voice orders, when they're on: the shortcut and whether a yell comes out in capitals. */
@@ -442,6 +446,7 @@ export function Composer(props: {
           </div>
         )}
         {props.btw && <BtwCard btw={props.btw} onClose={props.onCloseBtw} onToast={props.onToast} />}
+        {props.ask && !busy && <AskCard key={props.ask.id} ask={props.ask.ask} who={props.ask.who} onAnswer={props.ask.onAnswer} onDismiss={props.ask.onDismiss} />}
         {!fresh && <Tips project={project} busy={busy} focused={focused} crewHired={Boolean(showDock && shift?.crew.length)} shutUpKey={props.shutUpKey} voice={Boolean(props.voice)} />}
         <div ref={props.boxRef} className={`box ${props.boxClass}${dragging ? " dropping" : ""}`} style={{ borderColor: raging ? CAPS_BORDER : ["#463D33", "#FF9F1CB3", "#FF5A1F", "#FF1F3D"][level], boxShadow: raging ? `${GLOW[level]}, ${CAPS_GLOW}` : GLOW[level] }}>
           {dragging && (

@@ -6567,3 +6567,129 @@ button.trow:hover {
   color: var(--dim);
   box-shadow: inset 0 0 0 1px var(--c-3a322a, #3a322a);
 }
+
+/* ——— A question from the foreman, over the message box ——— */
+.ask-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 14px 14px 10px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--orange) 45%, transparent);
+  background: var(--c-15110d, #15110d);
+  box-shadow: 0 12px 34px #000b;
+  outline: none;
+}
+.ask-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ask-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--orange);
+  color: #14100c;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.ask-question {
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.ask-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ask-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+}
+.ask-option.on {
+  background: var(--c-2a231d, #2a231d);
+}
+.ask-num {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--c-221c17, #221c17);
+  color: var(--dim);
+  font: 700 12px/1 "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+}
+.ask-option.on .ask-num,
+.ask-option.picked .ask-num {
+  background: var(--orange);
+  color: #14100c;
+}
+.ask-label {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.ask-desc {
+  font-size: 12.5px;
+  color: var(--dim);
+  line-height: 1.4;
+}
+.ask-own {
+  align-items: center;
+}
+.ask-own input {
+  flex: 1;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 1.5px solid var(--c-3a322a, #3a322a);
+  border-radius: 6px 6px 0 0;
+  background: var(--c-0e0c0a, #0e0c0a);
+  color: var(--ink);
+  font-size: 13.5px;
+  outline: none;
+}
+.ask-own input:focus {
+  border-bottom-color: var(--orange);
+}
+.ask-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding-top: 2px;
+  color: var(--dim2);
+  font-size: 11.5px;
+}
+.ask-foot kbd {
+  font: 600 10.5px/1 "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--c-221c17, #221c17);
+  color: var(--dim);
+}
+.reply-asked {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.reply-asked .ask-tag {
+  flex: none;
+  background: var(--c-2a231d, #2a231d);
+  color: var(--orange);
+}

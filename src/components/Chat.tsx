@@ -1,3 +1,4 @@
+import { splitAsk } from "../lib/ask";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { imagePreview } from "../lib/api";
 import { STATUS_WORD } from "../lib/crew";
@@ -138,6 +139,8 @@ function ReplyBlock({
 }) {
   const [open, setOpen] = useState<Section>();
   const live = !m.done;
+  // A question block shows as a picker over the message box; here only its question stays.
+  const { text: words, ask } = splitAsk(m.text);
   if (m.handover) {
     if (live) return <Working accent={accent} provider={m.provider ?? project.provider} face={face} heat={heat} text="Writing a handover note for the next foreman…" />;
     return null;
@@ -162,9 +165,15 @@ function ReplyBlock({
             {live && <Dots color={accent} />}
           </div>
         )}
-        {m.text && (
+        {words.trim() && (
           <div className="reply-text">
-            <Markdown text={m.text.trim()} onCopied={onToast} />
+            <Markdown text={words.trim()} onCopied={onToast} />
+          </div>
+        )}
+        {ask && (
+          <div className="reply-asked">
+            <span className="ask-tag">Asked</span>
+            <span>{ask.question}</span>
           </div>
         )}
         {m.error && <div className="reply-error mono">{m.error}</div>}
@@ -194,7 +203,7 @@ function ReplyBlock({
                 className="reply-copy"
                 title="Copy this reply as Markdown"
                 onClick={() =>
-                  void navigator.clipboard.writeText(m.text.trim()).then(
+                  void navigator.clipboard.writeText(words.trim()).then(
                     () => onToast("Reply copied"),
                     () => onToast("Couldn't copy the reply"),
                   )

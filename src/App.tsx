@@ -44,6 +44,8 @@ import { loadBots, loadFloor, loadCloneInto, loadRecent, loadProgress, loadSetti
 import type { AgentSkill, BranchPlan, Machine, Order, Project, Provider, RageLevel, Reply, Settings, ToastKind, WorkEvent } from "./lib/types";
 import { Welcome, type Setup } from "./components/Welcome";
 import { hints } from "./lib/hints";
+import { ASK_RULES, pendingAsk } from "./lib/ask";
+import { NO_MODS } from "./lib/types";
 import { applyScale, applyTheme, applyType, THEMES } from "./lib/theme";
 
 /** Streaming updates arrive many times a second; saving waits for a quiet moment. */
@@ -122,6 +124,8 @@ export default function App() {
   /** The project whose name is being edited in the sidebar. */
   const [renaming, setRenaming] = useState<string>();
   const [palette, setPalette] = useState(false);
+  /** A question put away with Escape, by project: the reply it came in. */
+  const [askAway, setAskAway] = useState<Record<string, string>>({});
   /** The open right-click menu: on a project in the sidebar, or anywhere in the main pane. */
   const [menu, setMenu] = useState<{ projectId: string; at: MenuAt; where: "side" | "main"; copy?: string }>();
   const closeMenu = useCallback(() => setMenu(undefined), []);
@@ -629,7 +633,7 @@ export default function App() {
       if (isBusy(p)) return;
       const recap = recapOf(p.messages);
       patch(projectId, { provider, model });
-      dispatch({ type: "foreman", projectId, foreman: { ...p.foreman, sessionId: undefined, handover: recap || undefined, handoverPending: Boolean(recap), recap: true } });
+      dispatch({ type: "foreman", projectId, foreman: { ...p.foreman, sessionId: undefined, handover: recap || undefined, handoverPending: Boolean(recap), recap: true, asks: false } });
       const name = modelName({ ...p, provider, model });
       dispatch({
         type: "say",
@@ -733,7 +737,7 @@ export default function App() {
       patch(projectId, { team, teamSessions: team ? p.teamSessions : undefined, ...(pm ? { provider: pm.provider, model: pm.model, effort: pm.effort } : {}) });
       if (p.fresh) return dispatch({ type: "foreman", projectId, foreman: { ...p.foreman, badge } });
       const recap = recapOf(p.messages);
-      dispatch({ type: "foreman", projectId, foreman: { ...p.foreman, badge, sessionId: undefined, handover: recap || undefined, handoverPending: Boolean(recap), recap: true, shouts: 0 } });
+      dispatch({ type: "foreman", projectId, foreman: { ...p.foreman, badge, sessionId: undefined, handover: recap || undefined, handoverPending: Boolean(recap), recap: true, shouts: 0, asks: false } });
       const names = team ? team.bots.map((id) => botsRef.current.find((b) => b.id === id)?.name).filter(Boolean).join(", ") : "";
       const line = pm ? `${pm.name} is PM now, with ${names}.` : "Back to the standard crew.";
       dispatch({ type: "say", projectId, message: sys(`${line}${recap ? " They get a recap of this chat with your next order." : ""}`) });
@@ -1230,10 +1234,11 @@ export default function App() {
       const skill = out.skill;
       const sent = buildPrompt(skill ? (out.args ?? "") : words, added);
       let prompt = sent;
-      if (foreman.handoverPending && foreman.handover) {
-        prompt = foreman.recap ? withRecap(foreman.handover, sent) : withHandover(foreman.handover, sent);
-        dispatch({ type: "foreman", projectId: p.id, foreman: { ...foreman, handoverPending: false } });
-      }
+      const handing = Boolean(foreman.handoverPending && foreman.handover);
+      if (handing && foreman.handover) prompt = foreman.recap ? withRecap(foreman.handover, sent) : withHandover(foreman.handover, sent);
+      // Once per session, the agent learns how to ask a question the boss answers with a picker.
+      if (!foreman.asks) prompt = withPreamble(ASK_RULES, prompt);
+      if (handing || !foreman.asks) dispatch({ type: "foreman", projectId: p.id, foreman: { ...foreman, handoverPending: handing ? false : foreman.handoverPending, asks: true } });
       // A new session doesn't know who it's playing: the bot's personality and notes go first.
       if (bot && !foreman.sessionId) prompt = withPreamble(botPreamble(bot, notesFile(folder)), prompt);
       if (team && !foreman.sessionId) {
@@ -1673,6 +1678,8 @@ export default function App() {
   useEffect(() => feat({ type: "tokens", total: totals.total }), [feat, totals.total]);
 
   const shift = selected ? currentShift(selected) : undefined;
+  const pending = selected ? pendingAsk(selected) : undefined;
+  const asking = selected && pending && askAway[selected.id] !== pending.reply.id ? pending : undefined;
   const openSession = session && latest(session.projectId);
   const sessionHelper = openSession && session ? findHelper(openSession, session.helperId) : undefined;
   const moodShort = !selected?.foreman ? "foreman on the way" : boiling || heat >= 95 ? "has left their body" : selected.warned ? "updating their resume" : LEVELS[level].mood.replace(/^is /, "");
@@ -1872,6 +1879,7 @@ export default function App() {
                     btw={btws[selected.id]}
                     onBtw={(question) => void askBtw(selected.id, question)}
                     onCloseBtw={() => closeBtw(selected.id)}
+                    ask={asking && { id: asking.reply.id, ask: asking.ask, who: bossName(selected), onAnswer: (text) => void send({ words: text, keys: [], mods: NO_MODS, images: [] }), onDismiss: () => setAskAway((a) => ({ ...a, [selected.id]: asking.reply.id })) }}
                     sendKey={settings.keys.send}
                     shutUpKey={settings.keys.shutUp}
                     voice={settings.voice.on ? { key: settings.keys.voice, shoutCaps: settings.voice.shoutCaps } : undefined}
