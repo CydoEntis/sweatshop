@@ -3,6 +3,8 @@ import { ACHIEVEMENTS, fraction, GROUPS, sameDay, standing, TIER_POINTS, type Ac
 import { Modal } from "../../shared/ui/Dialogs";
 import { Medal, TIER_COLOR, TIER_NAME } from "./Medal";
 import { ShareButton } from "./ShareButton";
+import { FriendsBoard } from "./FriendsBoard";
+import type { Stats } from "../../shared/storage";
 
 const GROUP_LINE: Record<Group, string> = {
   "Starting out": "Your first days on the floor.",
@@ -72,45 +74,52 @@ function Card({ a, progress }: { a: Achievement; progress: Progress }) {
   );
 }
 
-export function TrophiesDialog({ progress, onClose }: { progress: Progress; onClose: () => void }) {
+export function TrophiesDialog({ progress, stats, onClose }: { progress: Progress; stats: Stats; onClose: () => void }) {
   const [filter, setFilter] = useState<Filter>("all");
+  const [friends, setFriends] = useState(false);
   const has = (a: Achievement) => Boolean(progress.unlocked[a.id]);
   const shown = (a: Achievement) => (filter === "all" ? true : filter === "got" ? has(a) : !has(a));
   const stand = standing(progress, new Date());
   return (
     <Modal label="Achievements" width={1100} onClose={onClose}>
       <div className="ach">
-        <Hero stand={stand} has={has} onClose={onClose} />
-        <div className="ach-body scrolly">
-          <div className="row gap12 wrap">
-            <div className="seg" role="radiogroup" aria-label="Show">
-              {FILTERS.map(([id, label]) => (
-                <button key={id} type="button" role="radio" aria-checked={filter === id} className={filter === id ? "on" : ""} onClick={() => setFilter(id)}>
-                  {label}
-                </button>
-              ))}
-            </div>
-            {stand.today.length > 0 && (
-              <span className="row gap6 wrap">
-                <span className="small dim2">Today:</span>
-                {stand.today.map((a) => (
-                  <span key={a.id} className="ach-chip" style={{ color: TIER_COLOR[a.tier] }}>
-                    {a.name}
-                  </span>
-                ))}
-              </span>
-            )}
+        <Hero stand={stand} has={has} friends={friends} onFriends={() => setFriends(!friends)} onClose={onClose} />
+        {friends ? (
+          <div className="ach-body scrolly">
+            <FriendsBoard progress={progress} stats={stats} />
           </div>
-          {GROUPS.map((g) => (
-            <GroupSection key={g} group={g} progress={progress} has={has} shown={shown} />
-          ))}
-        </div>
+        ) : (
+          <div className="ach-body scrolly">
+            <div className="row gap12 wrap">
+              <div className="seg" role="radiogroup" aria-label="Show">
+                {FILTERS.map(([id, label]) => (
+                  <button key={id} type="button" role="radio" aria-checked={filter === id} className={filter === id ? "on" : ""} onClick={() => setFilter(id)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {stand.today.length > 0 && (
+                <span className="row gap6 wrap">
+                  <span className="small dim2">Today:</span>
+                  {stand.today.map((a) => (
+                    <span key={a.id} className="ach-chip" style={{ color: TIER_COLOR[a.tier] }}>
+                      {a.name}
+                    </span>
+                  ))}
+                </span>
+              )}
+            </div>
+            {GROUPS.map((g) => (
+              <GroupSection key={g} group={g} progress={progress} has={has} shown={shown} />
+            ))}
+          </div>
+        )}
       </div>
     </Modal>
   );
 }
 
-function Hero({ stand, has, onClose }: { stand: Standing; has: (a: Achievement) => boolean; onClose: () => void }) {
+function Hero({ stand, has, friends, onFriends, onClose }: { stand: Standing; has: (a: Achievement) => boolean; friends: boolean; onFriends: () => void; onClose: () => void }) {
   const { got, next } = stand;
   return (
     <div className="ach-hero">
@@ -148,6 +157,9 @@ function Hero({ stand, has, onClose }: { stand: Standing; has: (a: Achievement) 
           </span>
         </span>
       )}
+      <button type="button" className={`btn-light small-btn${friends ? " on" : ""}`} aria-pressed={friends} onClick={onFriends}>
+        {friends ? "Back to achievements" : "Friends board"}
+      </button>
       <button type="button" className="close ach-close" aria-label="Close achievements" onClick={onClose}>
         ×
       </button>

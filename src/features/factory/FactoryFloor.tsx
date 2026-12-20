@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import type { FactoryAct, FloorView, HandedIn } from "../../shared/api";
+import type { FactoryAct, FloorView, HandedIn, SandboxSupport } from "../../shared/api";
+import { SandboxBadge } from "../sandbox/SandboxBadge";
 import { compactNumber, folderColor, withCommas } from "../../shared/format";
 import type { Provider } from "../../shared/types";
 import { ErrorBody, ErrorNote } from "../../shared/ui/ErrorNote";
@@ -24,6 +25,8 @@ export type FloorProps = {
   view: FloorView | undefined;
   error: string | undefined;
   onRetry: () => void;
+  /** Whether Claude Code can sandbox commands here. */
+  sandbox?: SandboxSupport;
   burst: Burst | undefined;
   sentBack: Record<string, number>;
   now: number;
@@ -173,6 +176,17 @@ function FloorDown({ error, onRetry }: { error: string; onRetry: () => void }) {
   );
 }
 
+/** The shield in the floor's header: lit when Claude Code stations run their commands in its
+ * sandbox, and a click switches it. Codex stations always run in Codex's own. */
+function FloorSandbox({ on, support, onToggle }: { on: boolean; support?: SandboxSupport; onToggle: (on: boolean) => void }) {
+  const codex = "Codex stations always use Codex's own sandbox.";
+  if (support && !support.available) return <SandboxBadge guard={{ on: false, text: `Claude Code stations aren't sandboxed: ${support.why ?? "no sandbox here"}. ${codex}` }} />;
+  const text = on
+    ? `Claude Code stations run their commands in its sandbox: writes stay in the job's copy, and only code and package hosts are reachable. ${codex} Click to turn it off.`
+    : `Claude Code stations aren't sandboxed. ${codex} Click to sandbox them.`;
+  return <SandboxBadge guard={{ on, text }} onClick={() => onToggle(!on)} />;
+}
+
 /** The factory floor: every job on the line, by station, and the controls for the whole floor. */
 export function FactoryFloor(p: FloorProps) {
   const { view, now, act } = p;
@@ -217,6 +231,7 @@ export function FactoryFloor(p: FloorProps) {
               <button type="button" className="icon-btn" title={paused ? "Resume the floor" : "Pause the floor"} aria-label={paused ? "Resume the floor" : "Pause the floor"} onClick={() => void act({ do: "pause", paused: !paused })}>
                 <Stroke d={paused ? ICON.play : ICON.pause} size={15} width={2.4} />
               </button>
+              <FloorSandbox on={view?.floor.sandbox ?? false} support={p.sandbox} onToggle={(on) => void act({ do: "sandbox", on })} />
               <button type="button" className="icon-btn" title="Factory setup" aria-label="Factory setup" onClick={() => p.onSetup({ repo: p.repo || undefined })}>
                 <Stroke d={ICON.gear} size={15} width={2} />
               </button>

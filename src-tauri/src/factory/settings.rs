@@ -49,6 +49,9 @@ pub struct Floor {
     /// Tokens the floor may spend in a day; it holds every job once they're spent.
     #[serde(default)]
     pub budget: Option<u64>,
+    /// Claude Code stations run their commands in its sandbox.
+    #[serde(default)]
+    pub sandbox: bool,
 }
 
 impl Floor {
@@ -107,17 +110,8 @@ fn read<T: for<'de> Deserialize<'de> + Default>(path: &Path) -> Result<T, String
 
 /// Writes through a temporary file, so a reader never sees half of it.
 fn write<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir).map_err(|e| format!("couldn't make {}: {e}", dir.display()))?;
-    }
     let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())? + "\n";
-    let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
-    fs::write(&tmp, text)
-        .and_then(|()| fs::rename(&tmp, path))
-        .map_err(|e| {
-            let _ = fs::remove_file(&tmp);
-            format!("couldn't save {}: {e}", path.display())
-        })
+    crate::disk::replace_file(path, &text)
 }
 
 pub fn repos(data: &Path) -> Result<Vec<RepoSettings>, String> {

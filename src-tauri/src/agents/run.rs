@@ -42,6 +42,9 @@ pub struct Order {
     /// A factory station's limits; None for an order from the boss.
     #[serde(default)]
     pub guard: Option<Guard>,
+    /// Run Claude Code's commands in its sandbox. Only on this computer; Codex has its own.
+    #[serde(default)]
+    pub sandbox: bool,
 }
 
 /// What a factory station may use. Nobody is watching to approve anything, so the run gets

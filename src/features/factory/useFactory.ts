@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorText, factoryAct, factoryFloor, type FactoryAct, type FloorView } from "../../shared/api";
 import { reportError } from "../../shared/problems";
+import { readSave, writeSave } from "../../shared/saves";
 import type { Feat } from "../achievements/achievements";
 import type { Bonus } from "../rage/score";
 import { allJobs, changes, jobLabel, nextMult, shipBonuses, shippedSince, waitReason, type FloorJob } from "./line";
@@ -41,8 +42,8 @@ export function useFactory({ looking, award, feat, notifyFactory, showToast }: D
     const { looking, award, feat, notifyFactory } = deps.current;
     const old = before.current;
     before.current = jobs;
-    const lastSeen = Number(localStorage.getItem(SEEN_KEY) ?? 0);
-    localStorage.setItem(SEEN_KEY, String(Date.now()));
+    const lastSeen = Number(readSave(SEEN_KEY) ?? 0);
+    writeSave(SEEN_KEY, String(Date.now()));
     if (!old) {
       // The first read since the window opened: anything that shipped since it last looked
       // shipped on the night shift. Nothing else is news yet.

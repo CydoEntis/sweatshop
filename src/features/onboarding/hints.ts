@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { errorText } from "../../shared/api";
 import { logLine } from "../../shared/problems";
+import { readSave, writeSave } from "../../shared/saves";
 
 /** The one-time hints, in the order they win when several could show at once. */
 const HINT_IDS = ["rage", "shutUp", "crew", "skills", "menu", "bots"] as const;
@@ -88,7 +89,7 @@ const KEY = "sweatshop.hints";
 
 function load(): Partial<Saved> | undefined {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = readSave(KEY);
     return raw ? (JSON.parse(raw) as Partial<Saved>) : undefined;
   } catch (error) {
     // A broken save only costs the hints seen so far; they show again.
@@ -97,7 +98,7 @@ function load(): Partial<Saved> | undefined {
   }
 }
 
-export const hints = new Hints(load(), (saved) => localStorage.setItem(KEY, JSON.stringify(saved)));
+export const hints = new Hints(load(), (saved) => writeSave(KEY, JSON.stringify(saved)));
 
 /** Whether this hint shows now. `ready` says whether its moment has come. */
 export function useHint(id: HintId, ready: boolean) {

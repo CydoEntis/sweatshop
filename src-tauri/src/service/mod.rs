@@ -165,6 +165,10 @@ pub enum FactoryAct {
     Budget {
         tokens: Option<u64>,
     },
+    /// Claude Code stations run their commands in its sandbox, or don't.
+    Sandbox {
+        on: bool,
+    },
     /// Look for work now, after the window changed a repo's settings.
     Wake,
     /// The jobs being worked right now.
@@ -666,6 +670,7 @@ async fn factory_act(dir: &Path, floor: &FloorFactory, act: FactoryAct) -> Resul
         FactoryAct::Retry { job } => decide(&job, Decision::Retry)?,
         FactoryAct::Pause { paused } => floor.set_paused(paused)?,
         FactoryAct::Budget { tokens } => floor.set_budget(tokens)?,
+        FactoryAct::Sandbox { on } => floor.set_sandbox(on)?,
         FactoryAct::Wake => floor.wake(),
         FactoryAct::Active => return Ok(json!({ "active": floor.active() })),
     }

@@ -138,3 +138,20 @@
   max-width: none;
   flex: 0 1 auto;
 }
+/* Lit green when an agent's commands are fenced in; grey when they aren't. */
+.sandbox-badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--faint);
+  background: transparent;
+}
+.sandbox-badge.on {
+  color: var(--fx-green, #6fd6a8);
+}
+button.sandbox-badge:hover {
+  background: var(--c-221e1a, #221e1a);
+}

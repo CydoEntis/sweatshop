@@ -196,7 +196,7 @@ export function fileGroups(files: string[]): { name: string; files: string[] }[]
 }
 
 /** How a ticket's id reads: `#93` for a GitHub issue, `ENG-412` for the rest. */
-export const ticketLabel = (source: string | undefined, key: string | undefined) => (key ? (source === "github" ? `#${key}` : key) : "?");
+export const ticketLabel = (source: string | undefined, key: string | undefined) => (key ? (source === "github" && !key.startsWith("#") ? `#${key}` : key) : "?");
 
 export const jobLabel = (v: JobView) => ticketLabel(v.job?.ticket.source, v.job?.ticket.key);
 

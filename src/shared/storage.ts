@@ -1,9 +1,11 @@
 import { restoreProgress, type Progress } from "../features/achievements/achievements";
+import type { Board } from "../features/achievements/brag";
 import { readRoster, STARTER_BOTS, type Bot } from "../features/bots/bots";
 import type { FloorState } from "../features/projects/floor";
 import { DEFAULT_SIDE_VIEW } from "../features/projects/sideView";
 import { errorText } from "./api";
 import { logLine, reportError } from "./problems";
+import { readSave, writeSave } from "./saves";
 import type { Keys, Project, Settings } from "./types";
 
 /** v3: the floor redesign (shifts, helper sessions, per-project heat). Older saves are left alone. */
@@ -18,6 +20,8 @@ const RECENT_FAR_KEY = "sweatshop.recentFar.v1";
 const CLONE_INTO_KEY = "sweatshop.cloneInto.v1";
 /** Starred models, as "provider:model". */
 const FAV_MODELS_KEY = "sweatshop.favModels.v1";
+/** Friends' brag codes and the name you go by on the board. */
+const BOARD_KEY = "sweatshop.board.v1";
 const MAX_RECENT = 6;
 
 export type Stats = {
@@ -56,6 +60,7 @@ const DEFAULT_SETTINGS: Settings = {
   font: "inter",
   chatSize: 15,
   sideView: DEFAULT_SIDE_VIEW,
+  sandbox: false,
 };
 
 /** What each save holds, in the boss's words, for "Couldn't save your …". */
@@ -69,7 +74,7 @@ const WHAT: Record<string, string> = {
 const what = (key: string) => WHAT[key] ?? "recent picks";
 
 function read<T>(key: string): T | undefined {
-  const raw = localStorage.getItem(key);
+  const raw = readSave(key);
   if (!raw) return undefined;
   try {
     return JSON.parse(raw) as T;
@@ -82,20 +87,12 @@ function read<T>(key: string): T | undefined {
 }
 
 function keepBroken(key: string, raw: string) {
-  try {
-    localStorage.setItem(`${key}.broken`, raw);
-  } catch (error) {
-    logLine(`couldn't keep the broken ${key}: ${errorText(error)}`);
-  }
+  writeSave(`${key}.broken`, raw, (error) => logLine(`couldn't keep the broken ${key}: ${errorText(error)}`));
 }
 
 function write(key: string, value: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch (error) {
-    // The next save tries again; the card counts the repeats instead of stacking them.
-    reportError(`Couldn't save your ${what(key)}`, error);
-  }
+  // The next save tries again; the card counts the repeats instead of stacking them.
+  writeSave(key, JSON.stringify(value), (error) => reportError(`Couldn't save your ${what(key)}`, error));
 }
 
 /** The roster; a first launch starts with the starter bots. */
@@ -157,3 +154,9 @@ export const saveCloneInto = (folder: string) => write(CLONE_INTO_KEY, folder);
 
 export const loadFavModels = (): string[] => read<string[]>(FAV_MODELS_KEY) ?? [];
 export const saveFavModels = (keys: string[]) => write(FAV_MODELS_KEY, keys);
+
+export function loadBoard(): Board {
+  const saved = read<Partial<Board>>(BOARD_KEY);
+  return { me: typeof saved?.me === "string" ? saved.me : "", friends: Array.isArray(saved?.friends) ? saved.friends : [] };
+}
+export const saveBoard = (board: Board) => write(BOARD_KEY, board);

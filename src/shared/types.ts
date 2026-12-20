@@ -276,6 +276,8 @@ export type Settings = {
   chatSize: number;
   /** How the sidebar groups and sorts projects. */
   sideView: SideView;
+  /** Claude Code runs chat commands in its sandbox, where this computer has one. */
+  sandbox: boolean;
 };
 
 /** Where notification cards sit: top or bottom, then left, middle or right. */

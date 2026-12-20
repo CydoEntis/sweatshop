@@ -60,6 +60,9 @@ import { useClock } from "./useClock";
 import { useSendOrder } from "./useSendOrder";
 import { useShortcuts } from "./useShortcuts";
 import { reportError } from "../shared/problems";
+import { clearSaves } from "../shared/saves";
+import { guardOf } from "../features/sandbox/sandbox";
+import { useSandboxSupport } from "../features/sandbox/useSandboxSupport";
 
 const TOAST_MS = 2600;
 
@@ -163,6 +166,7 @@ export default function App() {
   }, [floor.selectedId]);
   const { alerts, unread, dismissAlert, openAlert, previewAlert, notifyEnd, notifyFactory } = useAlerts({ floor: floorApi, settingsRef, botsRef, openFactoryJob });
   const factory = useFactory({ looking: factoryOpen, award: score.award, feat, notifyFactory, showToast });
+  const sandbox = useSandboxSupport();
   const factoryTally = tally(allJobs(factory.view), factory.view?.active ?? []);
   useCopyOnSelect(settings.copyOnSelect, showToast);
 
@@ -403,13 +407,25 @@ export default function App() {
           }}
         />
         <main className="main" style={{ background: MAIN_BG[glow] }} onContextMenu={onMainMenu}>
-          {selected && <PaneHead project={selected} accent={accent} mood={mood} moodShort={moodShort} tokens={totals.total} wasted={totals.wasted} onTokens={() => setModal("tokens")} />}
+          {selected && (
+            <PaneHead
+              project={selected}
+              accent={accent}
+              mood={mood}
+              moodShort={moodShort}
+              tokens={totals.total}
+              wasted={totals.wasted}
+              guard={guardOf({ provider: selected.provider, permissionMode: settings.permissionMode, sandbox: settings.sandbox, support: sandbox, remote: Boolean(selected.machine) })}
+              onTokens={() => setModal("tokens")}
+            />
+          )}
           {factoryOpen ? (
             <CrashGuard where="The factory" fallback={(crash, retry) => <PaneCrash crash={crash} retry={retry} what="The factory floor" still="Jobs keep running in the background. Try again, or open a project." />}>
               <FactoryFloor
                 view={factory.view}
                 error={factory.error}
                 onRetry={() => void factory.refresh()}
+                sandbox={sandbox}
                 burst={factory.burst}
                 sentBack={factory.sentBack}
                 now={now}
@@ -476,7 +492,7 @@ export default function App() {
       <FxLayer canvasRef={stage.canvas} flash={fx.flash} shout={fx.shout} banner={fx.banner} accent={accent} words={!reduced && settings.words} />
       <ShiftConfirms ask={modal} project={selected} onClose={closeModal} onFire={(id) => void crew.fire(id)} onClean={(id) => void crew.cleanHouse(id)} onScrap={(id) => void crew.scrap(id)} />
       {menu && menuProject && <ContextMenu at={menu.at} label={`${projectLabel(menuProject)} actions`} onClose={closeMenu} items={projectMenu(menuProject, menu.where, floorOpen, menuActions, menu.copy)} />}
-      {modal === "trophies" && <TrophiesDialog progress={progress} onClose={closeModal} />}
+      {modal === "trophies" && <TrophiesDialog progress={progress} stats={score.stats} onClose={closeModal} />}
       <Alerts
         spot={settings.notify.spot}
         top={
@@ -533,8 +549,9 @@ export default function App() {
           onTab={setSettingsTab}
           onChange={setSettings}
           onReset={() => {
-            localStorage.clear();
-            location.reload();
+            clearSaves()
+              .then(() => location.reload())
+              .catch((e: unknown) => reportError("Couldn't start over", e));
           }}
           onClose={closeModal}
           updates={updates}

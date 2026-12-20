@@ -393,6 +393,12 @@ impl<S: Stations, F: Forge> Factory<S, F> {
         Ok(())
     }
 
+    pub fn set_sandbox(&self, on: bool) -> Result<(), String> {
+        let mut floor = settings::floor(&self.data)?;
+        floor.sandbox = on;
+        settings::save_floor(&self.data, &floor)
+    }
+
     pub fn set_paused(&self, paused: bool) -> Result<(), String> {
         let mut floor = settings::floor(&self.data)?;
         floor.paused = paused;

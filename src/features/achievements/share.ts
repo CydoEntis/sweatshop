@@ -1,4 +1,5 @@
-import type { Achievement, Tier } from "./achievements";
+import { achievement, ACHIEVEMENTS, type Achievement, type Tier } from "./achievements";
+import type { Brag } from "./brag";
 
 /** The share card's size: what X, Bluesky and Reddit show in full under a post. */
 const CARD_W = 1200;
@@ -65,6 +66,21 @@ const TEXT_RIGHT = 70;
 
 /** Draws the achievement's card, the size social sites show in full, as a PNG. */
 export async function drawCard(info: CardInfo): Promise<Blob> {
+  const { canvas, ctx } = await canvasOf();
+
+  paintBackground(ctx, info.color);
+  const medal = await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(info.medalSvg)}`);
+  ctx.drawImage(medal, 80, 150, 300, 300);
+  paintWords(ctx, info);
+  paintFooter(ctx, await loadImage(info.logo), `Unlocked ${dateOf(info.at)}`);
+  return png(canvas);
+}
+
+const png = (canvas: HTMLCanvasElement) => new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("couldn't make the picture"))), "image/png"));
+const dateOf = (at: number) => new Date(at).toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" });
+const num = (n: number) => n.toLocaleString("en-US");
+
+async function canvasOf(): Promise<{ canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D }> {
   // A font the page hasn't used yet isn't loaded; the card would fall back to another.
   await Promise.all([`italic 900 68px ${DISPLAY}`, `italic 800 28px ${DISPLAY}`, `500 32px ${DISPLAY}`].map((f) => document.fonts.load(f)));
   const canvas = document.createElement("canvas");
@@ -72,14 +88,45 @@ export async function drawCard(info: CardInfo): Promise<Blob> {
   canvas.height = CARD_H;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("this window can't draw pictures");
+  return { canvas, ctx };
+}
 
-  paintBackground(ctx, info.color);
-  const medal = await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(info.medalSvg)}`);
-  ctx.drawImage(medal, 80, 150, 300, 300);
-  paintWords(ctx, info);
-  paintFooter(ctx, await loadImage(info.logo), info.at);
+/** A short post about a boss's standing, with their code for friends to add. */
+export function bragText(b: Brag, code: string): string {
+  return `${b.rank} in Sweatshop: ${num(b.score)} points, ${b.got} of ${ACHIEVEMENTS.length} achievements, best streak ${b.bestStreak}. Beat me: ${code} ${TAGS}`;
+}
 
-  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("couldn't make the picture"))), "image/png"));
+/** The boss's report card: rank, score, rage stats and the hardest achievements earned. */
+export async function drawBragCard(b: Brag, logo: string, colors: Record<Tier, string>): Promise<Blob> {
+  const { canvas, ctx } = await canvasOf();
+  const copper = "#ff9f1c";
+  paintBackground(ctx, copper);
+  const x = 80;
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = copper;
+  ctx.font = `italic 800 28px ${DISPLAY}`;
+  ctx.fillText("BOSS REPORT CARD", x, 110);
+  ctx.fillStyle = "#f5efe6";
+  ctx.font = `italic 900 68px ${DISPLAY}`;
+  ctx.fillText(wrap(ctx, b.name, CARD_W - 2 * x, 1)[0] ?? "", x, 190);
+  ctx.fillStyle = "#b8ad9f";
+  ctx.font = `500 32px ${DISPLAY}`;
+  ctx.fillText(`${b.rank} · level ${b.level}`, x, 240);
+  ctx.fillStyle = copper;
+  ctx.font = `italic 900 68px ${DISPLAY}`;
+  ctx.fillText(`${num(b.score)} pts`, x, 330);
+  ctx.fillStyle = "#b8ad9f";
+  ctx.font = `500 28px ${DISPLAY}`;
+  ctx.fillText(`${b.got} of ${ACHIEVEMENTS.length} achievements · best streak ${b.bestStreak} · ${num(b.yells)} yells · ${num(b.fired)} fired`, x, 385);
+  b.best.forEach((id, i) => {
+    const a = achievement(id);
+    if (!a) return;
+    ctx.fillStyle = colors[a.tier];
+    ctx.font = `italic 800 30px ${DISPLAY}`;
+    ctx.fillText(wrap(ctx, a.name, CARD_W - 2 * x, 1)[0] ?? "", x, 445 + i * 40);
+  });
+  paintFooter(ctx, await loadImage(logo), dateOf(b.at));
+  return png(canvas);
 }
 
 function paintBackground(ctx: CanvasRenderingContext2D, color: string) {
@@ -121,14 +168,12 @@ function paintWords(ctx: CanvasRenderingContext2D, info: CardInfo) {
   ctx.fillText(`${info.tierName.toUpperCase()} · +${info.points.toLocaleString("en-US")}`, TEXT_X, y);
 }
 
-function paintFooter(ctx: CanvasRenderingContext2D, logo: HTMLImageElement, at: number) {
+function paintFooter(ctx: CanvasRenderingContext2D, logo: HTMLImageElement, tail: string) {
   ctx.drawImage(logo, 80, CARD_H - 92, 44, 44);
   ctx.fillStyle = "#f5efe6";
   ctx.font = `italic 900 30px ${DISPLAY}`;
   ctx.fillText("SWEATSHOP", 138, CARD_H - 58);
   ctx.fillStyle = "#7d7266";
   ctx.font = `500 22px ${DISPLAY}`;
-  const when = new Date(at).toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" });
-  const tail = `Unlocked ${when}`;
   ctx.fillText(tail, CARD_W - TEXT_RIGHT - ctx.measureText(tail).width, CARD_H - 60);
 }

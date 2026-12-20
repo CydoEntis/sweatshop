@@ -8,6 +8,8 @@ import type { Project, RageLevel } from "../../shared/types";
 import { MARK, WORDMARK } from "../../shared/ui/Brand";
 import { AgentLogo, ICON, PROVIDERS, Stroke } from "../../shared/ui/Icons";
 import { WindowControls } from "../../shared/ui/WindowControls";
+import { SandboxBadge } from "../sandbox/SandboxBadge";
+import type { Guarded } from "../sandbox/sandbox";
 
 /** The window's title bar: the brand, the way into the command palette, and the window's own buttons. Drag it to move the window. */
 export function TitleBar({ level, palette }: { level: RageLevel; palette: { keys: string; onOpen: () => void } }) {
@@ -98,7 +100,7 @@ function RankHex({ level }: { level: number }) {
 }
 
 /** The head of the pane: which project or bot this chat is, what runs it, and what it has cost. */
-export function PaneHead(props: { project: Project; accent: string; mood: string; moodShort: string; tokens: number; wasted: number; onTokens: () => void }) {
+export function PaneHead(props: { project: Project; accent: string; mood: string; moodShort: string; tokens: number; wasted: number; guard: Guarded; onTokens: () => void }) {
   const { project, accent } = props;
   return (
     <div className="pane-head">
@@ -123,6 +125,7 @@ export function PaneHead(props: { project: Project; accent: string; mood: string
         </span>
       </div>
       <span className="grow" />
+      <SandboxBadge guard={props.guard} />
       <button type="button" className="tok" title="Token breakdown" onClick={props.onTokens}>
         <span className="mono strong">
           {compactNumber(props.tokens)} <span className="dim normal">tok</span>

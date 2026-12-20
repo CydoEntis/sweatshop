@@ -1,10 +1,12 @@
 mod accounts;
 mod agents;
 mod bots;
+mod disk;
 mod factory;
 mod problems;
 mod projects;
 mod remote;
+mod saves;
 mod secrets;
 mod service;
 mod share;
@@ -47,6 +49,10 @@ pub fn run() {
             factory::window::factory_ticket_labels,
             factory::window::factory_ticket_text,
             projects::pulls::pull_requests,
+            agents::sandbox::sandbox_support,
+            saves::saves_load,
+            saves::saves_write,
+            saves::saves_clear,
             factory::window::tracker_keys,
             factory::window::tracker_key_save,
             factory::window::tracker_key_remove,

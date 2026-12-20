@@ -20,6 +20,8 @@ export type Run = {
   skills?: { name: string; path: string }[];
   /** A side question (/btw): a throwaway copy of the session with no tools. */
   side?: boolean;
+  /** Claude Code's sandbox around its commands; only on this computer. */
+  sandbox?: boolean;
 };
 
 /** What Claude Code's built-in commands do, for the menu; skills bring no description. */
@@ -189,7 +191,7 @@ export type FactoryConfig = {
 };
 export type RepoView = { settings: RepoSettings; name: string; config: FactoryConfig | null; web: string | null; problem: string | null; jobs: JobView[] };
 export type FloorView = {
-  floor: { paused: boolean; waitingUntil: number | null; waitingWhy: string | null; budget: number | null };
+  floor: { paused: boolean; waitingUntil: number | null; waitingWhy: string | null; budget: number | null; sandbox?: boolean };
   repos: RepoView[];
   spent: number;
   active: string[];
@@ -201,6 +203,7 @@ export type FactoryAct =
   | { do: "retry"; job: string }
   | { do: "pause"; paused: boolean }
   | { do: "budget"; tokens: number | null }
+  | { do: "sandbox"; on: boolean }
   | { do: "wake" };
 export type HandedIn = { jobs: ({ job: string } | { error: string })[] };
 export type ParsedTicket = { text: string; source: string | null; key: string | null; problem: string | null; onLine: boolean };
@@ -281,6 +284,15 @@ export type Pull = {
 /** `repo` is `owner/name`. */
 export type PullPage = { repo: string; pulls: Pull[]; more: boolean };
 export const pullRequests = (folder: string, query: { search?: string; mine?: boolean }, machine?: Remote) => invoke<PullPage>("pull_requests", { folder, machine, query });
+
+/** Whether Claude Code can sandbox commands on this computer, and why not when it can't. */
+export type SandboxSupport = { available: boolean; why: string | null };
+export const sandboxSupport = () => invoke<SandboxSupport>("sandbox_support");
+
+/** The window's saves, as files in Sweatshop's data folder; see shared/saves.ts. */
+export const savesLoad = () => invoke<Record<string, string> | null>("saves_load");
+export const savesWrite = (name: string, text: string) => invoke<void>("saves_write", { name, text });
+export const savesClear = () => invoke<void>("saves_clear");
 
 /** Which trackers have a key saved; never the keys themselves. */
 export const trackerKeys = () => invoke<KeyedTracker[]>("tracker_keys");

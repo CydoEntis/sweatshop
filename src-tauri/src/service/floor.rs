@@ -14,7 +14,7 @@ use crate::agents::events::{PermissionMode, Sink, WorkEvent, finish};
 use crate::agents::run::Guard;
 use crate::factory::driver::{Role, Task};
 use crate::factory::runner::{StationRun, Stations};
-use crate::factory::settings::RepoSettings;
+use crate::factory::settings::{self, RepoSettings};
 use crate::factory::tickets::tracker_read_tools;
 use crate::service::{Order, Provider, RecordSink, Shared};
 
@@ -110,6 +110,7 @@ impl Floor {
         repo: &RepoSettings,
     ) -> Result<StationRun, String> {
         let (guard, mode) = self.guard(task, repo).await?;
+        let sandbox = settings::floor(&self.shared.dir)?.sandbox;
         let order = json!({
             "jobId": run_id,
             "folder": task.cwd.to_string_lossy(),
@@ -118,6 +119,7 @@ impl Floor {
             "effort": repo.effort,
             "permissionMode": mode,
             "guard": guard,
+            "sandbox": sandbox,
         });
         let order = Order::parse(repo.provider, order)?;
         let mut cancel = self.shared.cancels.register(run_id)?;

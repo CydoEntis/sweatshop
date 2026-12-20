@@ -260,12 +260,7 @@ pub fn save(job_dir: &Path, job: &mut Job) -> Result<(), String> {
     validate(job)?;
     let mut text = serde_json::to_string_pretty(job).map_err(|e| e.to_string())?;
     text.push('\n');
-    let tmp = job_dir.join(format!(".job.{}.tmp", std::process::id()));
-    let written = fs::write(&tmp, text).and_then(|()| fs::rename(&tmp, job_dir.join(JOB_FILE)));
-    written.map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("couldn't save {}: {e}", job_dir.join(JOB_FILE).display())
-    })
+    crate::disk::replace_file(&job_dir.join(JOB_FILE), &text)
 }
 
 fn lines(text: &str) -> impl Iterator<Item = &str> {

@@ -11,6 +11,7 @@ use crate::agents::events::{
 };
 use crate::agents::images;
 use crate::agents::run::{Order, Program, Running, items};
+use crate::agents::sandbox;
 use crate::projects::place::Place;
 use crate::remote::Machine;
 use crate::remote::far::Input;
@@ -96,6 +97,11 @@ fn args(run: &ClaudeRun, with_pictures: bool) -> Vec<String> {
         if !guard.mcp {
             args.push("--strict-mcp-config");
         }
+    }
+    let sandbox;
+    if order.sandbox && order.machine.is_none() && !order.side {
+        sandbox = sandbox::settings();
+        args.extend(["--settings", sandbox.as_str()]);
     }
     if let Some(model) = &order.model {
         args.extend(["--model", model.as_str()]);
@@ -733,6 +739,26 @@ mod tests {
         }))
         .unwrap();
         assert!(!args_has(&plain, "--fork-session") && !args_has(&plain, "--tools"));
+    }
+
+    #[test]
+    fn a_sandboxed_order_runs_in_claude_codes_sandbox_here_only() {
+        let order = |extra: serde_json::Value| -> ClaudeRun {
+            let mut v = serde_json::json!({ "jobId": "r1", "folder": ".", "prompt": "q", "permissionMode": "acceptEdits", "sandbox": true });
+            v.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            serde_json::from_value(v).unwrap()
+        };
+        let here = args(&order(serde_json::json!({})), false);
+        let at = here.iter().position(|a| a == "--settings").unwrap();
+        assert!(here[at + 1].contains("\"failIfUnavailable\":true"));
+        let far = order(serde_json::json!({ "machine": { "host": "pi" } }));
+        assert!(!args_has(&far, "--settings"));
+        assert!(!args_has(
+            &order(serde_json::json!({ "sandbox": false })),
+            "--settings"
+        ));
     }
 
     #[test]
