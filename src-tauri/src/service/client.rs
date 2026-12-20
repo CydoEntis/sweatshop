@@ -333,6 +333,19 @@ pub async fn stop_job(service: State<'_, Service>, job_id: String) -> Result<boo
     Ok(answer["ok"] == true)
 }
 
+/// A change to the factory floor. The floor runs in the service, so this starts it if needed.
+#[tauri::command]
+pub async fn factory_act(service: State<'_, Service>, act: Value) -> Result<Value, String> {
+    let mut conn = connect(&service).await?;
+    let answer = conn
+        .request(&json!({ "op": "factory", "act": act }))
+        .await?;
+    match answer.get("error").and_then(Value::as_str) {
+        Some(error) => Err(error.to_owned()),
+        None => Ok(answer),
+    }
+}
+
 /// Asks the service to quit before an update replaces its program; refused while orders run.
 pub async fn quit_for_update(app: &AppHandle) -> Result<(), String> {
     let service = app.state::<Service>();

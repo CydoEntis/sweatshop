@@ -28,6 +28,7 @@ const HIRE_TOOLS: [&str; 2] = ["Agent", "Task"];
 
 fn mode_flag(mode: PermissionMode) -> &'static str {
     match mode {
+        PermissionMode::Guarded => "default",
         PermissionMode::AcceptEdits => "acceptEdits",
         PermissionMode::Plan => "plan",
         PermissionMode::BypassPermissions => "bypassPermissions",
@@ -83,6 +84,18 @@ fn args(run: &ClaudeRun, with_pictures: bool) -> Vec<String> {
         // It can't show its own question prompt without a terminal; Sweatshop's question
         // block (taught with the first order) is how it asks instead.
         args.extend(["--disallowedTools", "AskUserQuestion"]);
+    }
+    let tools;
+    if let Some(guard) = &order.guard {
+        tools = guard.tools.join(",");
+        args.extend(["--tools", tools.as_str()]);
+        if !guard.allow.is_empty() {
+            args.push("--allowedTools");
+            args.extend(guard.allow.iter().map(String::as_str));
+        }
+        if !guard.mcp {
+            args.push("--strict-mcp-config");
+        }
     }
     if let Some(model) = &order.model {
         args.extend(["--model", model.as_str()]);
@@ -194,7 +207,26 @@ pub async fn claude_commands(
     folder: String,
     machine: Option<Machine>,
 ) -> Result<Vec<String>, String> {
-    let place = Place::open(&folder, machine)?;
+    let init = init_message(&folder, machine, "listing its commands").await?;
+    Ok(commands_from_init(&init))
+}
+
+/// The MCP tools Claude Code offers in this folder, by their full names.
+pub async fn mcp_tools(folder: &str) -> Result<Vec<String>, String> {
+    let init = init_message(folder, None, "listing its tools").await?;
+    Ok(strings(&init["tools"])
+        .into_iter()
+        .filter(|t| t.starts_with("mcp__"))
+        .collect())
+}
+
+/// Claude Code's first message in a folder, which lists what it offers there.
+async fn init_message(
+    folder: &str,
+    machine: Option<Machine>,
+    doing: &str,
+) -> Result<Value, String> {
+    let place = Place::open(folder, machine)?;
     let args = owned(&[
         "-p",
         "--output-format",
@@ -206,15 +238,11 @@ pub async fn claude_commands(
     let mut probe = CLAUDE
         .probe_in(&place, COMMANDS_PROBE, &args, input)
         .await?;
-    let found = listen(
-        &mut probe.agent,
-        "Claude Code ended without listing its commands",
-        "Claude Code took too long to list its commands",
-        |value| {
-            (value["type"] == "system" && value["subtype"] == "init")
-                .then(|| Ok(commands_from_init(value)))
-        },
-    )
+    let ended = format!("Claude Code ended without {doing}");
+    let late = format!("Claude Code took too long {doing}");
+    let found = listen(&mut probe.agent, &ended, &late, |value| {
+        (value["type"] == "system" && value["subtype"] == "init").then(|| Ok(value.clone()))
+    })
     .await;
     probe.end().await;
     found

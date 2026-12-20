@@ -83,16 +83,19 @@ pub enum CrewOutcome {
 }
 
 /// How much the foreman may do on its own; each provider maps it to its own settings.
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum PermissionMode {
+    /// Only what the order's guard allows: a run with no screen can't ask for more. Codex
+    /// reads only.
+    Guarded,
     AcceptEdits,
     Plan,
     BypassPermissions,
 }
 
 /// How hard the foreman thinks; both providers take these names as they are.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub enum Effort {
     Low,

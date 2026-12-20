@@ -8,9 +8,14 @@
 //!
 //! The protocol is one JSON object per line. A connection says `hello` with the token first,
 //! then makes one request: `run` (start a job and follow it), `watch` (follow a job from an
-//! event number), `stop`, `attach` (stay connected while a window is open) or `quit`.
+//! event number), `stop`, `attach` (stay connected while a window is open), `factory` (a
+//! change to the factory floor) or `quit`.
+//!
+//! The service also works the factory floor (see `crate::factory`), whose stations are jobs
+//! like any other.
 
 pub mod client;
+mod floor;
 pub mod jobs;
 
 use std::collections::HashMap;
@@ -30,6 +35,10 @@ use tokio::sync::{oneshot, watch};
 use crate::agents::claude::{self, ClaudeRun};
 use crate::agents::codex::{self, CodexRun};
 use crate::agents::events::{Finish, Sink, WorkEvent, finish};
+use crate::factory::forge::Gh;
+use crate::factory::job::Stage;
+use crate::factory::runner::{Decision, Factory};
+use crate::factory::settings;
 use crate::projects::place::make_folder;
 use crate::service::jobs::Jobs;
 use crate::validate;
@@ -118,10 +127,45 @@ pub enum Request {
     Watch { job_id: String, from: usize },
     Stop { job_id: String },
     Attach,
+    Factory { act: FactoryAct },
     Quit,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
+/// A change to the factory floor from the window.
+#[derive(Debug, Deserialize)]
+#[serde(tag = "do", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum FactoryAct {
+    /// Tickets for a repo: ids and links, or with `pasted` one ticket's text.
+    HandIn {
+        repo: String,
+        text: String,
+        #[serde(default)]
+        pasted: bool,
+    },
+    GoOn {
+        job: String,
+        to: Stage,
+        note: Option<String>,
+    },
+    Paste {
+        job: String,
+        text: String,
+    },
+    Retry {
+        job: String,
+    },
+    Pause {
+        paused: bool,
+    },
+    /// Look for work now, after the window changed a repo's settings.
+    Wake,
+    /// The jobs being worked right now.
+    Active,
+}
+
+type FloorFactory = Factory<floor::Floor, Gh>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Provider {
     Claude,
@@ -152,6 +196,7 @@ struct Shared {
     changed: watch::Sender<u64>,
     clients: AtomicUsize,
     last_busy: Mutex<Instant>,
+    floor: OnceLock<Arc<FloorFactory>>,
 }
 
 impl Shared {
@@ -163,6 +208,7 @@ impl Shared {
             changed: watch::channel(0).0,
             clients: AtomicUsize::new(0),
             last_busy: Mutex::new(Instant::now()),
+            floor: OnceLock::new(),
         }
     }
 
@@ -179,7 +225,12 @@ impl Shared {
     }
 
     fn busy(&self) -> bool {
-        self.cancels.running() > 0 || self.clients.load(Ordering::SeqCst) > 0
+        self.cancels.running() > 0
+            || self.clients.load(Ordering::SeqCst) > 0
+            || self
+                .floor
+                .get()
+                .is_some_and(|f| f.busy.load(Ordering::SeqCst) > 0)
     }
 
     fn idle_for(&self) -> Duration {
@@ -306,7 +357,7 @@ impl Sink for RecordSink {
     }
 }
 
-fn note(dir: &Path, message: &str) {
+pub fn note(dir: &Path, message: &str) {
     let when = since_epoch().as_secs();
     if let Ok(mut log) = OpenOptions::new()
         .create(true)
@@ -432,6 +483,15 @@ async fn serve(dir: PathBuf) -> Result<(), String> {
     clear_old_records(&dir);
     let (listener, token) = announce(&dir).await?;
     let shared = Arc::new(Shared::new(dir.clone()));
+    let factory = Factory::new(
+        dir.clone(),
+        floor::Floor {
+            shared: shared.clone(),
+        },
+        Gh,
+    );
+    let _ = shared.floor.set(factory.clone());
+    tokio::spawn(factory.run());
     let (quit_tx, mut quit_rx) = watch::channel(false);
     let quit = Arc::new(quit_tx);
     tokio::select! {
@@ -547,6 +607,14 @@ async fn handle(
             let _ = next().await;
             Ok(())
         }
+        Request::Factory { act } => {
+            let answer = match shared.floor.get() {
+                Some(floor) => factory_act(&shared.dir, floor, act).await,
+                None => Err("the factory isn't running".into()),
+            };
+            let reply = answer.unwrap_or_else(|error| json!({ "error": error }));
+            write_line(&mut write, &reply).await
+        }
         Request::Quit => {
             let running = shared.cancels.running();
             if running > 0 {
@@ -558,6 +626,34 @@ async fn handle(
             Ok(())
         }
     }
+}
+
+async fn factory_act(dir: &Path, floor: &FloorFactory, act: FactoryAct) -> Result<Value, String> {
+    let decide = |job: &str, decision| floor.decide(&settings::floor_job(dir, job)?, decision);
+    match act {
+        FactoryAct::HandIn { repo, text, pasted } => {
+            if !settings::repos(dir)?.iter().any(|r| r.path == repo) {
+                return Err(format!("{repo} has no factory"));
+            }
+            let jobs: Vec<Value> = floor
+                .hand_in(Path::new(&repo), &text, pasted)
+                .await
+                .into_iter()
+                .map(|made| match made {
+                    Ok(job) => json!({ "job": job }),
+                    Err(error) => json!({ "error": error }),
+                })
+                .collect();
+            return Ok(json!({ "jobs": jobs }));
+        }
+        FactoryAct::GoOn { job, to, note } => decide(&job, Decision::GoOn { to, note })?,
+        FactoryAct::Paste { job, text } => decide(&job, Decision::Paste(text))?,
+        FactoryAct::Retry { job } => decide(&job, Decision::Retry)?,
+        FactoryAct::Pause { paused } => floor.set_paused(paused)?,
+        FactoryAct::Wake => floor.wake(),
+        FactoryAct::Active => return Ok(json!({ "active": floor.active() })),
+    }
+    Ok(json!({ "ok": true }))
 }
 
 fn still_running(count: usize) -> String {

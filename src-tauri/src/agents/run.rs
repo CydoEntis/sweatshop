@@ -39,6 +39,39 @@ pub struct Order {
     /// session as it was.
     #[serde(default)]
     pub side: bool,
+    /// A factory station's limits; None for an order from the boss.
+    #[serde(default)]
+    pub guard: Option<Guard>,
+}
+
+/// What a factory station may use. Nobody is watching to approve anything, so the run gets
+/// only these tools and runs on its own only these commands; Claude Code refuses the rest.
+#[derive(Debug, Default, Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Guard {
+    /// Claude Code's built-in tools it may use; empty means none.
+    pub tools: Vec<String>,
+    /// Permission rules it may use without asking, like `Bash(git diff:*)`.
+    pub allow: Vec<String>,
+    /// Keeps the user's MCP servers, to read a ticket through them.
+    pub mcp: bool,
+}
+
+const MAX_GUARD_ENTRY: usize = 400;
+
+impl Guard {
+    fn check(&self) -> Result<(), String> {
+        let bad = self.tools.iter().chain(&self.allow).find(|e| {
+            e.is_empty()
+                || e.starts_with('-')
+                || e.len() > MAX_GUARD_ENTRY
+                || e.chars().any(char::is_control)
+        });
+        match bad {
+            Some(entry) => Err(format!("invalid tool rule: {entry:?}")),
+            None => Ok(()),
+        }
+    }
 }
 
 impl Order {
@@ -51,6 +84,9 @@ impl Order {
         }
         if let Some(model) = &self.model {
             validate::model(model)?;
+        }
+        if let Some(guard) = &self.guard {
+            guard.check()?;
         }
         Place::open(&self.folder, self.machine.clone())
     }

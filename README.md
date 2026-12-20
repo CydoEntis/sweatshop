@@ -142,6 +142,43 @@ run, so a team uses several times what one foreman does. Shut up stops the PM an
 the PM sends it to the Fired pile and puts the project back on the standard crew; changing the crew
 between orders gives the new one a recap of the chat.
 
+## Factory
+
+The factory turns tickets into draft pull requests with nobody typing. It has no screens yet: the
+engine runs in the background service, and the floor comes with the design.
+
+**The line.** Each ticket becomes a job that moves down fixed stations: intake (accept, reject or
+ask; rate the risk; flag UI or security), plan, build, checks (the repo's own commands), review
+(always a code reviewer, plus UI or security reviewers when flagged) and sign-off. A failed check or
+review sends the job back to the builder, at most twice; then it waits for you. A high-risk job (or
+every job, if you choose) waits for you to approve its plan before anything is built. When the checks
+first pass, the branch is pushed and a draft pull request opened with your own `gh` login; sign-off
+marks it ready. Sweatshop never merges.
+
+**Tickets** come in as ids or links: GitHub issues through `gh`, local files in `.factory/tickets/`,
+pasted text, and Linear or Plane tickets read by the agent through your own connection to that
+tracker in Claude Code (its MCP server). Sweatshop stores no tracker login and writes nothing back to
+the tracker. A ticket the agent can't read waits for you to paste its text.
+
+**What each station may do.** Nobody is watching to approve anything, so each station gets only the
+tools its job needs: planners, reviewers and the approver read and run read-only git; the builder
+edits its own worktree and runs only the repo's checks, its setup commands and the commands you
+allowed; the ticket reader gets only the read tools of your tracker connection. Claude Code refuses
+everything else. Codex stations run read-only, except the builder, which writes only its worktree.
+Each station is told what it needs in its message, so reviewers never see the builder's report.
+Sweatshop commits the builder's work itself.
+
+**Files.** The rules and files are Maiker Factory's, so a repo set up for that plugin works here and
+its board can read Sweatshop's jobs: settings in `.factory/local.json` (never committed: setup adds
+the factory's paths to git's own exclude list) or a team's `.factory/config.json`, the line's agents
+in `.factory/pipeline.json`, and one folder per job in `.factory/jobs/` with its `job.json` and each
+station's report. Which repos have a factory, the agent that works them, and the floor's pause live in
+Sweatshop's data folder (`factory/`). A usage limit pauses the whole floor for 20 minutes; a job that
+breaks stops alone until you try it again.
+
+`cargo test live_line -- --ignored` runs the whole line once with the real Claude Code on a small
+model, in a throwaway repo.
+
 ## Closing the window
 
 Orders run in a background service, not in the window: the same program started with
@@ -243,7 +280,8 @@ components, tests and styles) sits in one folder.
 - `src/app/`: the window that puts the features together. `src/styles.css` only lists the
   stylesheets in cascade order; each rule lives beside its feature.
 - `src-tauri/src/`: `agents/` (running Claude Code and Codex), `service/` (the background
-  service and the window's connection to it), `projects/` (folders, git, clones, files),
+  service and the window's connection to it), `factory/` (the ticket line: its rules, stations
+  and the loop the service runs), `projects/` (folders, git, clones, files),
   `remote/` (ssh and jobs on other machines), and one file each for accounts, bots, share,
   updates, voice, the window's log (`problems.rs`) and input checks.
 

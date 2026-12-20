@@ -1,6 +1,7 @@
 mod accounts;
 mod agents;
 mod bots;
+mod factory;
 mod problems;
 mod projects;
 mod remote;
@@ -31,6 +32,13 @@ pub fn run() {
             service::client::agent_run,
             service::client::agent_watch,
             service::client::stop_job,
+            service::client::factory_act,
+            factory::window::factory_floor,
+            factory::window::factory_file,
+            factory::window::factory_setup,
+            factory::window::factory_remove,
+            factory::window::factory_suggest,
+            factory::window::factory_tracker_check,
             agents::codex::codex_models,
             agents::claude::claude_models,
             agents::codex::codex_skills,
