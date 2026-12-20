@@ -73,8 +73,6 @@ export function Sidebar({
   access,
   onAddMachine,
   onSettings,
-  score,
-  sound,
   view,
   onView,
   update,
@@ -102,9 +100,6 @@ export function Sidebar({
   access: Access;
   onAddMachine: () => void;
   onSettings: () => void;
-  /** Your score, rank and achievements, above Settings. */
-  score: ReactNode;
-  sound: { on: boolean; onToggle: () => void };
   /** How the project list is grouped and sorted. */
   view: SideView;
   onView: (view: SideView) => void;
@@ -287,7 +282,7 @@ export function Sidebar({
 
         </>
       )}
-      <SideFoot projects={work} machines={machines} filter={shownFilter} onFilter={setFilter} onAddMachine={onAddMachine} onSettings={onSettings} update={update} score={score} sound={sound} />
+      <SideFoot projects={work} machines={machines} filter={shownFilter} onFilter={setFilter} onAddMachine={onAddMachine} onSettings={onSettings} update={update} />
 
       {hovered && hover && <HoverCard project={hovered} heat={heats[hovered.id] ?? 0} now={now} access={access} top={hover.top} left={hover.left} />}
     </aside>
@@ -542,8 +537,6 @@ function SideFoot({
   onAddMachine,
   onSettings,
   update,
-  score,
-  sound,
 }: {
   projects: Project[];
   machines: Machine[];
@@ -552,9 +545,6 @@ function SideFoot({
   onAddMachine: () => void;
   onSettings: () => void;
   update?: { version: string; onOpen: () => void };
-  /** Your score, rank and achievements, above Settings. */
-  score: ReactNode;
-  sound: { on: boolean; onToggle: () => void };
 }) {
   const [open, setOpen] = useState(false);
   const foot = useRef<HTMLDivElement>(null);
@@ -617,32 +607,27 @@ function SideFoot({
           </button>
         </div>
       )}
-      <button type="button" className={`mach-switch${open ? " open" : ""}`} aria-haspopup="menu" aria-expanded={open} title="Show the projects on one machine, or on all of them" onClick={() => setOpen(!open)}>
-        <span className="sm-icon">
-          <Stroke d={filter === THIS_PC ? MONITOR : ICON.server} size={14} />
-        </span>
-        <span className="sm-text">
-          <span className="sm-name">{current}</span>
-          <span className="sm-detail">{projectsText(currentCount)}</span>
-        </span>
-        <span className="chev" style={{ transform: open ? "rotate(-90deg)" : "rotate(90deg)" }}>
-          <Stroke d={ICON.chevron} size={9} width={3.2} />
-        </span>
-      </button>
-      {score}
+      {update && (
+        <button type="button" className="side-update" title={`Sweatshop ${update.version} is out. Install it from Settings.`} onClick={update.onOpen}>
+          Update to {update.version}
+        </button>
+      )}
       <div className="side-bottom">
-        <button type="button" className="side-settings" onClick={onSettings}>
-          <Stroke d={ICON.gear} size={15} />
-          Settings
+        <button type="button" className={`mach-switch${open ? " open" : ""}`} aria-haspopup="menu" aria-expanded={open} title="Show the projects on one machine, or on all of them" onClick={() => setOpen(!open)}>
+          <span className="sm-icon">
+            <Stroke d={filter === THIS_PC ? MONITOR : ICON.server} size={14} />
+          </span>
+          <span className="sm-text">
+            <span className="sm-name">{current}</span>
+            <span className="sm-detail">{projectsText(currentCount)}</span>
+          </span>
+          <span className="chev" style={{ transform: open ? "rotate(-90deg)" : "rotate(90deg)" }}>
+            <Stroke d={ICON.chevron} size={9} width={3.2} />
+          </span>
         </button>
-        <button type="button" className="icon-btn ghost side-sound" aria-pressed={sound.on} aria-label={sound.on ? "Sound on" : "Sound off"} title={sound.on ? "Sound on" : "Sound off"} onClick={sound.onToggle}>
-          <Stroke d={sound.on ? ICON.soundOn : ICON.soundOff} size={16} />
+        <button type="button" className="side-icon side-gear" aria-label="Settings" title="Settings" onClick={onSettings}>
+          <Stroke d={ICON.gear} size={16} />
         </button>
-        {update && (
-          <button type="button" className="side-update" title={`Sweatshop ${update.version} is out. Install it from Settings.`} onClick={update.onOpen}>
-            Update to {update.version}
-          </button>
-        )}
       </div>
     </div>
   );

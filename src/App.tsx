@@ -75,7 +75,6 @@ const CHAT_GAP = 4;
 const MAX_ALERTS = 3;
 
 /** Calm, Stern, Livid, UNHINGED, and boiling over. */
-const HEAD_BG = ["#110F0D", "#14100C", "#1A0F0A", "#22090C", "#2A070A"] as const;
 const MAIN_BG = [
   "var(--bg)",
   "linear-gradient(to top, #FF9F1C14, transparent 35%), var(--bg)",
@@ -1706,11 +1705,9 @@ export default function App() {
     <div ref={rootRef} className={`app${quaking && !reduced ? " boil" : ""}${reduced ? " still" : ""}`} style={{ borderTop: `${TOP_BAR[stage]} solid ${accent}` }} onKeyDown={onRootKey}>
       <BotDefs />
       <div className="vignette" aria-hidden style={{ boxShadow: VIGNETTE[stage] }} />
-      <TitleBar level={level} headBg={HEAD_BG[stage]} />
-      <div className="body">
-          <Sidebar
-            update={updates.offer && { version: updates.offer.version, onOpen: () => openSettings("updates") }}
-            score={
+      <TitleBar
+        level={level}
+        score={
               <ScoreCard
                 accent={accent}
                 score={stats.score}
@@ -1723,8 +1720,11 @@ export default function App() {
                 trophies={{ got: Object.keys(progress.unlocked).length, total: ACHIEVEMENTS.length }}
                 onOpen={openTrophies}
               />
-            }
-            sound={{ on: settings.sound, onToggle: () => setSettings((s) => ({ ...s, sound: !s.sound })) }}
+        }
+      />
+      <div className="body">
+          <Sidebar
+            update={updates.offer && { version: updates.offer.version, onOpen: () => openSettings("updates") }}
             view={settings.sideView}
             onView={(sideView) => setSettings((s) => ({ ...s, sideView }))}
             projects={floor.projects}
