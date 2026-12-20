@@ -354,7 +354,10 @@ function ProjectCard({
       ) : (
         <button type="button" className="sc-head" aria-current={on} onClick={onSelect} onDoubleClick={onStartRename}>
           {unread && <span className={`unread-dot${unread === "needs" ? " needs" : ""}`} aria-label={unread === "needs" ? "Needs you" : "New"} />}
-          <span className={`sc-title${p.fresh ? " draft" : ""}`}>{sessionTitle(p)}</span>
+          <span className={`sc-title${p.fresh ? " draft" : ""}`}>
+            {sessionTitle(p)}
+            {p.fresh && !p.renamed && <WaveDots />}
+          </span>
           <CardStatus project={p} bucket={bucket} rage={rage} now={now} />
         </button>
       )}
@@ -411,7 +414,7 @@ function ProjectCard({
 }
 
 function CardStatus({ project: p, bucket, rage, now }: { project: Project; bucket: SideBucket; rage: string; now: number }) {
-  if (p.fresh) return <span className="sc-status quiet">draft</span>;
+  if (p.fresh) return null;
   const reply = lastReply(p);
   if (bucket === "working") {
     return (
@@ -540,29 +543,40 @@ function SideFoot({
   update?: { version: string; onOpen: () => void };
   trophies: { got: number; total: number; onOpen: () => void };
 }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
+  const foot = useRef<HTMLDivElement>(null);
   const checks = useMachineChecks(open ? machines : []);
   const count = (id: string) => projects.filter((p) => machineOf(p) === id).length;
   const projectsText = (n: number) => `${n} project${n === 1 ? "" : "s"}`;
-  const pick = (id: string) => onFilter(filter === id ? "all" : id);
-  const showing = filter === "all" ? "" : filter === THIS_PC ? "This PC" : machines.find((m) => m.id === filter)?.name;
+  const pick = (id: MachineFilter) => {
+    onFilter(id);
+    setOpen(false);
+  };
+  const current = filter === THIS_PC ? "This PC" : machines.find((m) => m.id === filter)?.name ?? "All machines";
+  const currentCount = filter === "all" ? projects.length : count(filter);
+
+  // The menu closes on a click anywhere else, or Escape.
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!(e.target instanceof Node && foot.current?.contains(e.target))) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("pointerdown", away);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("pointerdown", away);
+      window.removeEventListener("keydown", key);
+    };
+  }, [open]);
 
   return (
-    <div className="side-foot">
-      <div className="side-mach-bar">
-        <button type="button" className="side-mach-head" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <span className="chev" style={{ transform: open ? "rotate(90deg)" : "none" }}>
-            <Stroke d={ICON.chevron} size={9} width={3.2} />
-          </span>
-          Machines
-          {showing && <span className="side-filter">Showing {showing}</span>}
-        </button>
-        <button type="button" className="side-icon" aria-label="Add a machine" title="Add a machine you reach with ssh" onClick={onAddMachine}>
-          <Stroke d={PLUS} size={13} width={2.2} />
-        </button>
-      </div>
+    <div className="side-foot" ref={foot}>
       {open && (
-        <div className="side-machines msgin">
+        <div className="mach-menu msgin" role="menu" aria-label="Show projects on">
+          <MachineRow name="All machines" detail={projectsText(projects.length)} kind="" icon={ICON.server} dot="" on={filter === "all"} onClick={() => pick("all")} />
           <MachineRow name="This PC" detail={`${OS_NAME} · ${projectsText(count(THIS_PC))}`} kind="Local" icon={MONITOR} dot={ONLINE} on={filter === THIS_PC} onClick={() => pick(THIS_PC)} />
           {machines.map((m) => {
             const c = checks[m.id];
@@ -583,8 +597,25 @@ function SideFoot({
               />
             );
           })}
+          <span className="menu-gap" role="separator" />
+          <button type="button" role="menuitem" className="menu-item mach-add" onClick={() => (setOpen(false), onAddMachine())}>
+            <Stroke d={PLUS} size={13} width={2.2} />
+            Add a machine
+          </button>
         </div>
       )}
+      <button type="button" className={`mach-switch${open ? " open" : ""}`} aria-haspopup="menu" aria-expanded={open} title="Show the projects on one machine, or on all of them" onClick={() => setOpen(!open)}>
+        <span className="sm-icon">
+          <Stroke d={filter === THIS_PC ? MONITOR : ICON.server} size={14} />
+        </span>
+        <span className="sm-text">
+          <span className="sm-name">{current}</span>
+          <span className="sm-detail">{projectsText(currentCount)}</span>
+        </span>
+        <span className="chev" style={{ transform: open ? "rotate(-90deg)" : "rotate(90deg)" }}>
+          <Stroke d={ICON.chevron} size={9} width={3.2} />
+        </span>
+      </button>
       <div className="side-bottom">
         <button type="button" className="side-settings" onClick={onSettings}>
           <Stroke d={ICON.gear} size={15} />
@@ -739,10 +770,10 @@ function MachineRow({
   onClick: () => void;
 }) {
   return (
-    <button type="button" className={`side-machine${on ? " on" : ""}${faded ? " faded" : ""}`} aria-pressed={on} title={tip ?? (on ? "Show every machine's projects" : `Show only projects on ${name}`)} onClick={onClick}>
+    <button type="button" role="menuitemradio" className={`side-machine${on ? " on" : ""}${faded ? " faded" : ""}`} aria-checked={on} title={tip} onClick={onClick}>
       <span className="sm-icon">
         <Stroke d={icon} size={14} />
-        <span className="sm-dot" style={{ background: dot, boxShadow: dot === ONLINE ? `0 0 6px ${dot}` : "none" }} />
+        {dot && <span className="sm-dot" style={{ background: dot, boxShadow: dot === ONLINE ? `0 0 6px ${dot}` : "none" }} />}
       </span>
       <span className="sm-text">
         <span className="sm-name">{name}</span>
@@ -805,5 +836,16 @@ function RenameField({ initial, placeholder, onDone }: { initial: string; placeh
         }
       }}
     />
+  );
+}
+
+/** Three dots rising one after another, so a draft reads as still being written. */
+function WaveDots() {
+  return (
+    <span className="wave-dots" aria-hidden>
+      <span>.</span>
+      <span>.</span>
+      <span>.</span>
+    </span>
   );
 }

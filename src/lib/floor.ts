@@ -283,12 +283,29 @@ export function lastOrder(project: Project): Order | undefined {
 /** The sidebar's headline for a project: the boss's own name for it, else what they last asked for. */
 export function sessionTitle(p: Project): string {
   if (p.renamed) return p.name;
-  if (p.fresh) return firstLine(p.draft ?? "") || "New session";
-  const order = lastOrder(p);
-  return order ? firstLine(order.words) : "No orders yet";
+  if (p.fresh) return DRAFT_TITLE;
+  // Work on its own branch or worktree goes by the branch; otherwise by how the first order began.
+  if (p.branch.mode === "new" || p.branch.worktree) {
+    const branch = p.branch.branch.trim();
+    if (branch) return branch;
+  }
+  const first = p.messages.find((m): m is Order => m.kind === "order" && !m.scrapped && Boolean(m.words.trim()));
+  return first ? firstWords(first.words) : "No orders yet";
 }
 
-const firstLine = (text: string) => text.trim().split("\n")[0]?.trim() ?? "";
+/** What an unsent project is called in the sidebar until it gets its first order. */
+export const DRAFT_TITLE = "Drafting";
+const TITLE_WORDS = 6;
+const TITLE_CHARS = 48;
+
+/** The start of an order, short enough for a title. */
+export function firstWords(text: string): string {
+  const line = text.trim().split("\n")[0]?.trim() ?? "";
+  const words = line.split(/\s+/);
+  const short = words.slice(0, TITLE_WORDS).join(" ");
+  const cut = short.length > TITLE_CHARS ? short.slice(0, TITLE_CHARS).trimEnd() : short;
+  return cut.length < line.length ? `${cut.replace(/[\s.,;:!?-]+$/, "")}…` : cut;
+}
 
 /** Where the sidebar files a project: the ones that want the boss come first. */
 export type SideBucket = "needs" | "working" | "idle";

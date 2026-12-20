@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { canSlip, currentShift, grade, projectTokens, wasted } from "./crew";
-import { applyEvent, floorReducer, freshProject, isBlankDraft, isBusy, lastOrder, projectLabel, recapOf, RECAP_CHARS, restore, sessionTitle, sideBucket, type FloorState } from "./floor";
+import { applyEvent, firstWords, floorReducer, freshProject, isBlankDraft, isBusy, lastOrder, projectLabel, recapOf, RECAP_CHARS, restore, sessionTitle, sideBucket, type FloorState } from "./floor";
 import { NO_MODS, type Order, type Reply, type WorkEvent } from "./types";
 
 const reply = (): Reply => ({ kind: "reply", id: "r1", who: "4120", text: "", tools: [], crew: [], done: false, shift: 1, title: "t" });
@@ -140,11 +140,21 @@ describe("the sidebar", () => {
   const said = (words: string, id: string): Order => ({ ...order(), id, words });
   const answered = (text: string, extra: Partial<Reply> = {}): Reply => ({ ...reply(), text, done: true, ...extra });
 
-  it("heads a project with the boss's name for it, else their latest order", () => {
-    const p = { ...freshProject(), fresh: false, messages: [said("make it fast\nplease", "o1"), answered("ok")] };
+  it("heads a project with the boss's name for it, else its branch, else how the first order began", () => {
+    const p = { ...freshProject(), fresh: false, messages: [said("make it fast\nplease", "o1"), answered("ok"), said("now make it pretty", "o2")] };
     expect(sessionTitle(p)).toBe("make it fast");
     expect(sessionTitle({ ...p, renamed: true, name: "Speed run" })).toBe("Speed run");
     expect(sessionTitle({ ...p, messages: [] })).toBe("No orders yet");
+    expect(sessionTitle({ ...p, branch: { mode: "new", branch: "sweat/roads", pull: false, worktree: false } })).toBe("sweat/roads");
+    expect(sessionTitle({ ...p, branch: { mode: "existing", branch: "dev", pull: false, worktree: true } })).toBe("dev");
+    expect(sessionTitle({ ...p, branch: { mode: "existing", branch: "dev", pull: false, worktree: false } })).toBe("make it fast");
+    expect(sessionTitle({ ...freshProject(), draft: "half typed" })).toBe("Drafting");
+  });
+
+  it("cuts a long first order down to its first few words", () => {
+    expect(firstWords("GET THESE THINGS WORKING RIGHT NOW OR ELSE!!!")).toBe("GET THESE THINGS WORKING RIGHT NOW…");
+    expect(firstWords("fix it")).toBe("fix it");
+    expect(firstWords("a, b, c, d, e, f, g")).toBe("a, b, c, d, e, f…");
   });
 
   it("files a project with an error or a failed helper under needs you", () => {
