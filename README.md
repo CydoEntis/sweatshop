@@ -263,11 +263,14 @@ The code stays in this private repository; the installers go to the public
 [CydoEntis/sweatshop-releases](https://github.com/CydoEntis/sweatshop-releases), which is also
 where the app looks for updates (Settings → Updates: Stable or Nightly).
 
-- **Stable:** `scripts/release.sh X.Y.Z` (`--dry-run` says what it would do). It sets the version,
-  commits it on `main`, tags `vX.Y.Z` and pushes; the tag starts the Build workflow.
+- **Branches:** work lands on `dev`, the default branch. `main` only moves at a release, so it is
+  always the last stable version.
+- **Stable:** from `dev`, `scripts/release.sh X.Y.Z` (`--dry-run` says what it would do). It sets
+  the version on `dev`, brings `main` up to it, tags `vX.Y.Z` and pushes; the tag starts the Build
+  workflow.
 - **Nightly:** the Build workflow runs every night at 09:00 UTC and replaces the `nightly`
-  pre-release with a build of `main`, skipping nights when `main` hasn't changed. Run it by hand
-  from the Actions tab.
+  pre-release with a build of `dev`, skipping nights when `dev` hasn't changed. Run it by hand
+  from the Actions tab, on `dev`.
 - Nothing builds on an ordinary push, to keep within the free Actions minutes of a private repo.
 
 The workflow checks the code, builds the Windows installer (NSIS) and the Linux AppImage and

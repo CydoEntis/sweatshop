@@ -1,8 +1,9 @@
 # Checks, builds the Windows and Linux installers, and publishes them to the public
 # CydoEntis/sweatshop-releases repository with the update manifest the app reads.
 #   - A tag vX.Y.Z (scripts/release.sh) makes a stable release.
-#   - Every night, and on demand, main becomes the `nightly` pre-release, unless main hasn't
-#     changed since the last nightly.
+#   - Every night, and on demand, dev becomes the `nightly` pre-release, unless dev hasn't
+#     changed since the last nightly. dev is the repository's default branch, which is the one
+#     a schedule runs on.
 # Nothing runs on an ordinary push: the private repository's free Actions minutes are kept for
 # builds people install.
 name: Build
@@ -60,8 +61,8 @@ jobs:
             echo "tag=$REF_NAME" >> "$GITHUB_OUTPUT"
             echo "build=true" >> "$GITHUB_OUTPUT"
           else
-            if [[ "$REF_NAME" != "main" ]]; then
-              echo "::error::nightlies are built from main"
+            if [[ "$REF_NAME" != "dev" ]]; then
+              echo "::error::nightlies are built from dev"
               exit 1
             fi
             # Above the current release and below the next one, so stable installs on the
@@ -71,7 +72,7 @@ jobs:
             echo "channel=nightly" >> "$GITHUB_OUTPUT"
             echo "tag=nightly" >> "$GITHUB_OUTPUT"
             if [[ "$EVENT" == "schedule" && "$SEEN" == "true" ]]; then
-              echo "main hasn't changed since the last nightly"
+              echo "dev hasn't changed since the last nightly"
               echo "build=false" >> "$GITHUB_OUTPUT"
             else
               echo "build=true" >> "$GITHUB_OUTPUT"
