@@ -4,6 +4,7 @@ import { homePath, worktreePreview } from "../lib/format";
 import { loadRecentOn } from "../lib/storage";
 import type { BranchPlan, Machine, Project } from "../lib/types";
 import { ICON, Stroke } from "./Icons";
+import { Skeleton } from "./Skeleton";
 
 type ChipId = "folder" | "branch";
 
@@ -251,7 +252,7 @@ function GithubList({ query, into, onClone, onChangeInto }: { query: string; int
           )}
         </span>
       </span>
-      {!gh && !problem && <span className="dim small pad">Asking GitHub for your repos…</span>}
+      {!gh && !problem && <Skeleton rows={3} icon label="Asking GitHub for your repos" />}
       {problem && <span className="err small pad">{problem}</span>}
       {gh?.state === "missing" && (
         <span className="dim small pad">
@@ -547,6 +548,7 @@ function RemoteFolders({ machine, project, onFolder, onClone }: { machine: Machi
             <span className="mono small ellipsis">{d}</span>
           </button>
         ))}
+        {loading && !inside.length && <Skeleton rows={4} icon label={`Reading folders on ${machine.name}`} />}
         {dir && !loading && inside.length === 0 && <span className="dim small pad">{q ? "No folder here matches." : "No folders in here."}</span>}
         {dir && <GithubList query={q} into={`${into} on ${machine.name}`} onClone={(repo) => onClone(repo, dir.path)} />}
       </div>

@@ -5,6 +5,7 @@ import { CLAUDE_MODELS, codexEfforts, EFFORTS, modelKey, type ModelChoice } from
 import { loadFavModels, saveFavModels } from "../lib/storage";
 import type { Effort, Project, Provider } from "../lib/types";
 import { AgentLogo, ICON, PROVIDERS, Stroke } from "./Icons";
+import { Skeleton } from "./Skeleton";
 
 type Tab = "fav" | Provider;
 const TABS: Tab[] = ["fav", "claude", "codex"];
@@ -230,7 +231,7 @@ export function ModelPicker({
               </button>
             )}
             {!shown.length && <p className="mp-empty">{tab === "fav" && !q ? "No favourites yet. Star a model to pin it here." : "No models match."}</p>}
-            {!q && tab === "codex" && !codex.models && !codex.problem && <p className="mp-empty">Asking Codex for its models…</p>}
+            {!q && tab === "codex" && !codex.models && !codex.problem && <Skeleton rows={4} icon label="Asking Codex for its models" />}
             {codex.problem && (q || tab === "codex") && <p className="mp-empty err">{codex.problem}</p>}
           </div>
         </div>

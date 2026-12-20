@@ -8,6 +8,7 @@ import { BotPortrait } from "./BotPortrait";
 import { MASCOT } from "./Brand";
 import { AgentLogo } from "./Icons";
 import { LookControls } from "./LookControls";
+import { Skeleton } from "./Skeleton";
 
 const AGENTS: Provider[] = ["claude", "codex"];
 const COPIED_MS = 1400;
@@ -204,6 +205,7 @@ function AgentCard({ id, account, picked, onPick }: { id: Provider; account?: Ac
           {text}
         </span>
       </button>
+      {state === "checking" && <Skeleton rows={2} widths={["70%", "45%"]} label={`Checking ${how.name}`} />}
       {state === "missing" && <Steps lines={[["Install it", how.install], ["then sign in", how.signIn]]} />}
       {state === "out" && <Steps lines={[["Sign in", how.signIn]]} />}
       {usable && <span className="tiny dim">{picked ? "New foremen start as this one." : "Pick to start new foremen as this one."}</span>}

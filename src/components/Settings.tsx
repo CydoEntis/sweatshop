@@ -11,6 +11,7 @@ import { BotPortrait } from "./BotPortrait";
 import type { Updates } from "../lib/useUpdates";
 import { Modal } from "./Dialogs";
 import { LookControls } from "./LookControls";
+import { Skeleton } from "./Skeleton";
 
 export type SettingsTab = "general" | "models" | "permissions" | "bots" | "notifications" | "effects" | "keys" | "machines" | "updates";
 
@@ -456,6 +457,7 @@ function AccountRow({ id, account }: { id: keyof Accounts; account?: Account }) 
           {pill[0]}
         </span>
       </div>
+      {state === "checking" && <Skeleton rows={2} widths={["40%", "25%"]} label={`Checking ${how.name}`} />}
       {account?.who && <span className="small">{account.who}</span>}
       {account?.version && <span className="mono tiny dim">{account.version}</span>}
       {account?.detail && state !== "in" && <span className="tiny dim">{account.detail}</span>}

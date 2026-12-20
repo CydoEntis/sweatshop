@@ -16,6 +16,7 @@ import { modelLabel } from "../lib/models";
 import { ModelPicker } from "./ModelPicker";
 import { Pickers } from "./Pickers";
 import { MicButton, useVoice, VoiceStatus } from "./Voice";
+import { Skeleton, SkeletonBlock } from "./Skeleton";
 
 const KEY_WINDOW_MS = 3000;
 const MAX_KEYS_KEPT = 12;
@@ -470,7 +471,12 @@ export function Composer(props: {
                   </div>
                 </Fragment>
               ))}
-              {draft === "/" && props.agentSkills.loading && <span className="skills-note">Asking {agentLabel} for its skills…</span>}
+              {draft === "/" && props.agentSkills.loading && (
+                <>
+                  <span className="skills-note">Asking {agentLabel} for its skills…</span>
+                  <Skeleton rows={3} icon label={`Asking ${agentLabel} for its skills`} />
+                </>
+              )}
               {draft === "/" && props.agentSkills.error && <span className="skills-note">Couldn't list {agentLabel}'s skills: {props.agentSkills.error}</span>}
               <span className="hint">↑↓ choose · Tab completes · Enter uses · Esc closes</span>
             </div>
@@ -525,7 +531,7 @@ export function Composer(props: {
             <div className="thumbs">
               {images.map((img) => (
                 <span key={img.path} className="thumb" title={folderName(img.path)}>
-                  {img.url ? <img src={img.url} alt={folderName(img.path)} /> : <span className="dim small">…</span>}
+                  {img.url ? <img src={img.url} alt={folderName(img.path)} /> : <SkeletonBlock label="Loading the picture" />}
                   <button type="button" aria-label="Remove picture" onClick={() => setImages(images.filter((i) => i.path !== img.path))}>
                     ×
                   </button>
@@ -675,7 +681,7 @@ function BtwCard({ btw, onClose, onToast }: { btw: Btw; onClose: () => void; onT
         </button>
       </div>
       <div className="btw-body scrolly">
-        {btw.answer ? <Markdown text={btw.answer} onCopied={onToast} /> : !btw.error && <span className="dim">Thinking…</span>}
+        {btw.answer ? <Markdown text={btw.answer} onCopied={onToast} /> : !btw.error && <Skeleton rows={3} label="Thinking" />}
         {btw.error && <div className="btw-error">{btw.error}</div>}
       </div>
       <div className="tiny dim2">{btw.done ? "Not added to the chat. The foreman never saw this." : "Answering from what the foreman knows, without touching anything…"}</div>
