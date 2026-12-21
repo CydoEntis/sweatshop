@@ -135,9 +135,7 @@ export function Sidebar({
         <>
           <SideHead title="Projects" count={visible.length}>
             <ViewMenu view={view} open={viewing} onOpen={setViewing} onView={onView} />
-            <NewButton label="New project" title={`New project (${showCombo(newKey)})`} onClick={onNew}>
-              New
-            </NewButton>
+            <NewButton label="New project" title={`New project (${showCombo(newKey)})`} onClick={onNew} />
           </SideHead>
           <div className="scrolly side-scroll" onScroll={hover.hide}>
             {work.length === 0 && <p className="side-empty">No projects yet.</p>}

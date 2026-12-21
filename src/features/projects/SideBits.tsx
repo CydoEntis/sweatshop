@@ -16,12 +16,11 @@ export function SideHead({ title, count, children }: { title: string; count?: nu
   );
 }
 
-/** The add button in a list's head: a short word, with the whole action as its name. */
-export function NewButton({ label, title, onClick, children }: { label: string; title?: string; onClick: () => void; children: ReactNode }) {
+/** The add button in a list's head: a plus, with the whole action in its tooltip. */
+export function NewButton({ label, title, onClick }: { label: string; title?: string; onClick: () => void }) {
   return (
     <button type="button" className="side-new" aria-label={label} title={title ?? label} onClick={onClick}>
-      <Stroke d={PLUS} size={13} width={2.4} />
-      {children}
+      <Stroke d={PLUS} size={14} width={2.4} />
     </button>
   );
 }

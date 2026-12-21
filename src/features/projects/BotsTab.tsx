@@ -48,9 +48,7 @@ export function BotsTab({
         <button type="button" className="side-icon" aria-label="Open the Break Room" title="Break Room" onClick={onHall}>
           <Stroke d={ICON.floor} size={14} width={2.2} />
         </button>
-        <NewButton label="Build a bot" onClick={onBuild}>
-          Build
-        </NewButton>
+        <NewButton label="Build a bot" onClick={onBuild} />
       </SideHead>
       <div className="scrolly side-scroll" onScroll={onHoverOut}>
         {roster.length === 0 && <p className="side-empty">No bots. Build one.</p>}

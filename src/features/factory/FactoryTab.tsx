@@ -11,9 +11,7 @@ export function FactoryTab({ view, showing, repo, onOpen, onSetup }: { view: Flo
   return (
     <>
       <SideHead title="Factories" count={repos.length}>
-        <NewButton label="New factory" title="Set up a factory on a repo" onClick={onSetup}>
-          New
-        </NewButton>
+        <NewButton label="New factory" title="Set up a factory on a repo" onClick={onSetup} />
       </SideHead>
       <div className="scrolly side-scroll">
         {repos.length === 0 ? (
