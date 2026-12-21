@@ -2,7 +2,7 @@
 # Usage: scripts/release.sh X.Y.Z [--dry-run]
 # Sets the version on dev, brings main up to dev, tags vX.Y.Z on main and pushes all three. The
 # tag starts the Build workflow, which checks, builds the Windows and Linux installers and
-# publishes them, with the update manifest, to CydoEntis/sweatshop-releases.
+# publishes them, with the update manifest, to CydoEntis/sweatshop.
 set -euo pipefail
 
 version="${1:-}"
@@ -41,4 +41,4 @@ git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Ca
 git commit -q -m "chore(release): v$version"
 git tag -a "v$version" -m "Sweatshop $version"
 git push -q origin dev "HEAD:main" "v$version"
-echo "pushed v$version; the Build workflow publishes it to CydoEntis/sweatshop-releases"
+echo "pushed v$version; the Build workflow publishes it to CydoEntis/sweatshop"

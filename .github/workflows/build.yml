@@ -1,11 +1,10 @@
-# Checks, builds the Windows and Linux installers, and publishes them to the public
-# CydoEntis/sweatshop-releases repository with the update manifest the app reads.
+# Checks, builds the Windows and Linux installers, and publishes them as this repository's
+# releases, with the update manifest the app reads.
 #   - A tag vX.Y.Z (scripts/release.sh) makes a stable release.
 #   - Every night, and on demand, dev becomes the `nightly` pre-release, unless dev hasn't
 #     changed since the last nightly. dev is the repository's default branch, which is the one
 #     a schedule runs on.
-# Nothing runs on an ordinary push: the private repository's free Actions minutes are kept for
-# builds people install.
+# Nothing runs on an ordinary push: a full build takes about half an hour.
 name: Build
 
 on:
@@ -21,9 +20,6 @@ concurrency:
 
 permissions:
   contents: read
-
-env:
-  RELEASES_REPO: CydoEntis/sweatshop-releases
 
 jobs:
   plan:
@@ -135,6 +131,8 @@ jobs:
   publish:
     needs: [plan, build]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
         with:
@@ -155,7 +153,8 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
         run: |
           if [[ "$CHANNEL" == "stable" ]]; then
-            previous="$(git describe --tags --abbrev=0 "$REF_NAME^" 2>/dev/null || true)"
+            # Only version tags: the nightly's tag lives in this repository too.
+            previous="$(git describe --tags --match 'v*' --abbrev=0 "$REF_NAME^" 2>/dev/null || true)"
             range="${previous:+$previous..}$REF_NAME"
           else
             range="-20 HEAD"
@@ -165,24 +164,20 @@ jobs:
           [[ -s notes.md ]] || echo "- Small fixes" > notes.md
           cat notes.md
       - run: node scripts/update-manifest.mjs "${{ needs.plan.outputs.version }}" "${{ needs.plan.outputs.tag }}" out notes.md
-      - name: Publish to the releases repository
+      - name: Publish the release
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           CHANNEL: ${{ needs.plan.outputs.channel }}
           VERSION: ${{ needs.plan.outputs.version }}
           TAG: ${{ needs.plan.outputs.tag }}
         run: |
-          if [[ -z "$GH_TOKEN" ]]; then
-            echo "::error::the RELEASES_TOKEN secret isn't set; see the README's Releases section"
-            exit 1
-          fi
           if [[ "$CHANNEL" == "nightly" ]]; then
             # One nightly at a time: the old one's files go, so the manifest never points at them.
-            gh release delete nightly -R "$RELEASES_REPO" --cleanup-tag --yes 2>/dev/null || true
-            gh release create nightly out/* -R "$RELEASES_REPO" --target main --prerelease \
+            gh release delete nightly --cleanup-tag --yes 2>/dev/null || true
+            gh release create nightly out/* --target "$GITHUB_SHA" --prerelease \
               --title "Nightly $VERSION" --notes-file notes.md
           else
-            gh release create "$TAG" out/* -R "$RELEASES_REPO" --target main --latest \
+            gh release create "$TAG" out/* --latest \
               --title "Sweatshop $VERSION" --notes-file notes.md
           fi
       - name: Remember this commit as built

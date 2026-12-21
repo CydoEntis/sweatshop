@@ -10,7 +10,7 @@ export type Tone = "needs" | "copper" | "amber" | "quiet";
 
 export type SectionInfo = { id: Section; icon: string; label: string; desc: string; count: number; tone: Tone; unread?: boolean };
 
-const HOW_IT_WORKS = "https://github.com/CydoEntis/sweatshop-releases#readme";
+const HOW_IT_WORKS = "https://github.com/CydoEntis/sweatshop#readme";
 
 /** A section that wants a look: one with a badge, or with unread news. */
 const calling = (s: SectionInfo) => (s.count > 0 && s.tone !== "quiet") || Boolean(s.unread);

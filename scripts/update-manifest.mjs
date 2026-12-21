@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "no
 import { join } from "node:path";
 
 const [version, tag, dir, notesFile] = process.argv.slice(2);
-const base = `https://github.com/CydoEntis/sweatshop-releases/releases/download/${tag}`;
+const base = `https://github.com/CydoEntis/sweatshop/releases/download/${tag}`;
 const files = readdirSync(dir);
 const signed = (suffix) => {
   const file = files.find((f) => f.endsWith(suffix));

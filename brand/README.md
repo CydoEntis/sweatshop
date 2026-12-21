@@ -10,7 +10,7 @@ horizontal logo. Replace them with full-size exports when the designer has them.
 | File | Use |
 | --- | --- |
 | `mascot.png` | The app (`src/assets/brand/mascot.png`) at every size, and the favicon |
-| `logo-horizontal.png` | The README (`docs/logo.png`) and anywhere wide |
+| `logo-horizontal.png` | The README (`docs/img/logo.png`) and anywhere wide |
 | `logo-stacked.png` | Square spaces |
 | `wordmark.png` | The wordmark plate alone: the app's top bar (`src/assets/brand/wordmark.png`) |
 | `app-icon-1024.png` | The app icon on Windows and Linux |

@@ -7,11 +7,10 @@ use std::sync::{Mutex, MutexGuard};
 use tauri::{AppHandle, Emitter, Manager, State, Url};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-const STABLE: &str =
-    "https://github.com/CydoEntis/sweatshop-releases/releases/latest/download/latest.json";
+const STABLE: &str = "https://github.com/CydoEntis/sweatshop/releases/latest/download/latest.json";
 /// The nightly pre-release keeps one fixed tag, rebuilt in place.
 const NIGHTLY: &str =
-    "https://github.com/CydoEntis/sweatshop-releases/releases/download/nightly/latest.json";
+    "https://github.com/CydoEntis/sweatshop/releases/download/nightly/latest.json";
 
 /// The update the last check found, waiting for the boss to install it.
 #[derive(Default)]
