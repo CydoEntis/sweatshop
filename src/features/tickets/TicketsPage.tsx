@@ -1,14 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { openWeb, type TicketSource } from "../../shared/api";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { errorText, openWeb, trackerKeySave, type TicketSource } from "../../shared/api";
 import { folderColor, plural } from "../../shared/format";
 import { reportError } from "../../shared/problems";
-import { ErrorNote } from "../../shared/ui/ErrorNote";
+import { CopyButton, ErrorNote } from "../../shared/ui/ErrorNote";
 import { ICON, Stroke } from "../../shared/ui/Icons";
 import { Age, Initials, Labels } from "../../shared/ui/PageBits";
 import { Select } from "../../shared/ui/Select";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import { TrackerLogo } from "../../shared/ui/TrackerLogo";
-import { Switch } from "../settings/controls";
 import { TicketPage } from "./TicketPage";
 import {
   GROUPS,
@@ -22,9 +21,12 @@ import {
   statusTone,
   TICKET_SORTS,
   ticketId,
+  viewCounts,
+  VIEWS,
   type Filters,
   type Group,
   type OnLine,
+  type Place,
   type Priority,
   type Row,
   type StatusTone,
@@ -37,8 +39,8 @@ export type TicketActions = {
   onOpenJob: (dir: string) => void;
   /** Puts the ticket in a chat for the project in that folder, as the order to send. */
   onWork: (repo: string, t: Row) => void;
-  /** Settings → Machines & accounts, to connect a tracker. */
-  onConnect: () => void;
+  /** A repo's factory settings, or setting one up (on this repo, when one is given). */
+  onFactory: (repo?: string) => void;
   onPaste: () => void;
   onCopied: (what: string) => void;
 };
@@ -57,29 +59,28 @@ export function openTicket(t: Row) {
   if (t.url) openWeb(t.url).catch((e: unknown) => reportError("Couldn't open the ticket", e));
 }
 
-/** The repo's tickets from every tracker it can read, to pick and hand to the factory. Read only toward the tracker. */
+/** One repo's tickets from its factory's tracker, to pick and hand to that factory. Read only toward the tracker. */
 export function TicketsPage({ tickets, filters, onFilters, now, act }: { tickets: Tickets; filters: Filters; onFilters: (f: Filters) => void; now: number; act: TicketActions }) {
-  const [source, setSource] = useState<TicketSource | "all">("all");
   const [sort, setSort] = useState<TicketSort>("updated");
   const [up, setUp] = useState(false);
   const [group, setGroup] = useState<Group>("none");
   const [open, setOpen] = useState<string>();
   const [result, setResult] = useState<string>();
   const set = (patch: Partial<Filters>) => onFilters({ ...filters, ...patch });
-  const { line, mine } = tickets;
-  const from = source === "all" ? tickets.rows : tickets.rows.filter((t) => t.source === source);
+  const { line, mine, place, source, load } = tickets;
   const shown = sortTickets(
-    from.filter((t) => keepTicket(t, filters, line, mine)),
+    tickets.rows.filter((t) => keepTicket(t, filters, line, mine)),
     sort,
     up,
   );
   const groups = groupTickets(shown, group);
   const flat = groups.flatMap((g) => g.rows);
   const labels = useMemo(() => [...new Set(tickets.rows.flatMap((t) => t.labels.map((l) => l.name)))].sort(), [tickets.rows]);
+  const counts = viewCounts(tickets.rows, line, mine);
   const opened = flat.find((t) => ticketId(t) === open) ?? tickets.rows.find((t) => ticketId(t) === open);
   const batchIndex = (t: Row) => tickets.batch.findIndex((b) => ticketId(b) === ticketId(t));
-  const repo = tickets.repo;
-  const repoName = repo?.name ?? "";
+  const pickable = Boolean(tickets.repo?.config);
+  const repoName = place?.name ?? "";
 
   const send = async (list: Row[]) => {
     setResult(undefined);
@@ -88,22 +89,41 @@ export function TicketsPage({ tickets, filters, onFilters, now, act }: { tickets
     setResult(done.failed.length ? `${plural(done.ok, "ticket")} handed in. Not taken: ${bad}` : `${plural(done.ok, "ticket")} handed in to ${repoName}.`);
   };
 
-  if (!repo) {
+  if (!place) {
     return (
-      <div className="pg-host">
-        <div className="pg">
-          <div className="pg-main">
-            <header className="pg-head">
-              <h1 className="disp it">Tickets</h1>
-            </header>
-            <p className="pg-empty">Tickets go into a repo's factory. Set up a factory first, and its tickets show here.</p>
-          </div>
+      <PageShell>
+        <PageHead />
+        <div className="tk-state">
+          <h2 className="disp it">No repos yet</h2>
+          <p className="dim">Tickets go to a repo's factory. Open a project in a git repo, or set up a factory, and its tickets show here.</p>
+          <button type="button" className="btn-cream" onClick={() => act.onFactory()}>
+            <Stroke d={ICON.factory} size={14} />
+            Set up a factory
+          </button>
         </div>
-      </div>
+      </PageShell>
     );
   }
 
-  const bar = <BatchBar tickets={tickets} repoName={repoName} onSend={() => void send(tickets.batch)} onPaste={act.onPaste} />;
+  const head = <PageHead place={place} source={source} ok={Boolean(load && !load.error && !load.loading)} loading={tickets.loading} onRefresh={tickets.refresh} />;
+  if (!source) {
+    return (
+      <PageShell>
+        {head}
+        <NoFactory name={repoName} onSetup={() => act.onFactory(place.path)} onBrowse={tickets.browse} />
+      </PageShell>
+    );
+  }
+  if (load?.error) {
+    return (
+      <PageShell>
+        {head}
+        <NotConnected place={place} source={source} error={load.error} onCheck={tickets.refresh} onOtherTracker={() => act.onFactory(place.path)} />
+      </PageShell>
+    );
+  }
+
+  const bar = pickable ? <BatchBar tickets={tickets} repoName={repoName} onSend={() => void send(tickets.batch)} onPaste={act.onPaste} /> : <BrowseBar name={repoName} onSetup={() => act.onFactory(place.path)} />;
   if (opened) {
     const i = flat.findIndex((t) => ticketId(t) === open);
     return (
@@ -114,6 +134,7 @@ export function TicketsPage({ tickets, filters, onFilters, now, act }: { tickets
           place={i >= 0 ? { n: i + 1, of: flat.length } : undefined}
           onLine={line.get(ticketId(opened))}
           inBatch={batchIndex(opened) >= 0}
+          pickable={pickable}
           handing={tickets.handing}
           result={result}
           onBack={() => setOpen(undefined)}
@@ -123,7 +144,7 @@ export function TicketsPage({ tickets, filters, onFilters, now, act }: { tickets
           }}
           onSend={() => void send([opened])}
           onBatch={() => tickets.toggle(opened)}
-          repo={repo.settings.path}
+          repo={place.path}
           act={act}
         />
         {bar}
@@ -131,127 +152,92 @@ export function TicketsPage({ tickets, filters, onFilters, now, act }: { tickets
     );
   }
 
+  const empty = !tickets.loading && tickets.rows.length === 0;
   return (
     <div className="pg-host">
       <div className="pg">
         <div className="pg-main">
-          <header className="pg-head">
-            <h1 className="disp it">Tickets</h1>
-            <span className="pg-lead">Read only. Pick some, hand them to the factory.</span>
-            <span className="grow" />
-            <button type="button" className="pg-refresh" disabled={tickets.loading} onClick={tickets.refresh} title="Ask the trackers again">
-              <Stroke d={ICON.retry} size={13} />
-              {tickets.loading ? "Updating…" : "Updated"}
-            </button>
-            <Select
-              label="Into"
-              value={repo.settings.path}
-              options={tickets.repos.map((r) => ({ value: r.settings.path, name: `Into ${r.name}`, extra: <i className="fx-dot" style={{ background: folderColor(r.name) }} /> }))}
-              onChange={tickets.pickRepo}
-            />
-          </header>
-          <div className="pg-tabs" role="tablist" aria-label="Source">
-            <SourceTab on={source === "all"} name="All" count={tickets.rows.length} onClick={() => setSource("all")} />
-            {tickets.sources.map((s) => {
-              const l = tickets.loaded[s];
-              return (
-                <SourceTab
-                  key={s}
-                  on={source === s}
-                  source={s}
-                  name={SOURCE_NAMES[s]}
-                  count={l?.error ? undefined : l?.rows.length}
-                  off={Boolean(l?.error)}
-                  onClick={() => setSource(s)}
+          {head}
+          {empty ? (
+            <NoTickets source={source} web={place.repo?.web ?? null} onRefresh={tickets.refresh} />
+          ) : (
+            <>
+              <div className="pg-tabs" role="tablist" aria-label="Views">
+                {VIEWS.map((v) => (
+                  <button key={v.id} type="button" role="tab" aria-selected={filters.view === v.id} className={`pg-filter${filters.view === v.id ? " on" : ""}`} onClick={() => set({ view: v.id })}>
+                    {v.name}
+                    <span className="pg-count">{counts[v.id]}</span>
+                  </button>
+                ))}
+                <span className="grow" />
+                <Select label="Group" value={group} options={GROUPS.map((g) => ({ value: g.id, name: g.id === "none" ? "Group" : `Group: ${g.name}` }))} onChange={setGroup} />
+                <Select label="Sort" value={sort} options={TICKET_SORTS.map((s) => ({ value: s.id, name: `Sort: ${s.name}` }))} onChange={setSort} />
+                <button type="button" className="icon-btn" aria-label={up ? "Oldest first" : "Newest first"} onClick={() => setUp(!up)}>
+                  <Stroke d={up ? ICON.up : ICON.down} size={13} width={2.4} />
+                </button>
+              </div>
+              <div className="pg-tools">
+                <label className="pg-search">
+                  <Stroke d={ICON.search} size={13} />
+                  <input className="field" placeholder="Search id, title or label" value={filters.search} onChange={(e) => set({ search: e.target.value })} />
+                </label>
+                <Select label="Status" value={filters.status} options={STATUS_OPTIONS} onChange={(status) => set({ status })} />
+                <Select label="Label" value={filters.label} options={[{ value: "", name: "Label: any" }, ...labels.map((l) => ({ value: l, name: l }))]} onChange={(label) => set({ label })} />
+                <Select
+                  label="Priority"
+                  value={filters.priority}
+                  options={[{ value: "" as Priority | "", name: "Priority: any" }, ...PRIORITIES.map((p) => ({ value: p, name: cap(p) }))]}
+                  onChange={(priority) => set({ priority })}
                 />
-              );
-            })}
-            <span className="grow" />
-            <Select label="Group" value={group} options={GROUPS.map((g) => ({ value: g.id, name: g.id === "none" ? "Group" : `Group: ${g.name}` }))} onChange={setGroup} />
-            <Select label="Sort" value={sort} options={TICKET_SORTS.map((s) => ({ value: s.id, name: `Sort: ${s.name}` }))} onChange={setSort} />
-            <button type="button" className="icon-btn" aria-label={up ? "Oldest first" : "Newest first"} onClick={() => setUp(!up)}>
-              <Stroke d={up ? ICON.up : ICON.down} size={13} width={2.4} />
-            </button>
-          </div>
-          <div className="pg-tools">
-            <label className="pg-search">
-              <Stroke d={ICON.search} size={13} />
-              <input className="field" placeholder="Search id, title or label" value={filters.search} onChange={(e) => set({ search: e.target.value })} />
-            </label>
-            <span className="pg-switch">
-              <Switch on={filters.view === "mine"} label="Assigned to me" onChange={() => set({ view: filters.view === "mine" ? "open" : "mine" })} />
-              Assigned to me
-            </span>
-            <span className="pg-switch">
-              <Switch on={filters.hideOnLine} label="Hide ones on the line" onChange={() => set({ hideOnLine: !filters.hideOnLine })} />
-              Hide ones on the line
-            </span>
-            <Select label="Status" value={filters.status} options={STATUS_OPTIONS} onChange={(status) => set({ status })} />
-            <Select label="Label" value={filters.label} options={[{ value: "", name: "Label: any" }, ...labels.map((l) => ({ value: l, name: l }))]} onChange={(label) => set({ label })} />
-            <Select
-              label="Priority"
-              value={filters.priority}
-              options={[{ value: "" as Priority | "", name: "Priority: any" }, ...PRIORITIES.map((p) => ({ value: p, name: cap(p) }))]}
-              onChange={(priority) => set({ priority })}
-            />
-          </div>
+              </div>
+              {load?.more && <p className="pg-note small dim">{SOURCE_NAMES[source]} has more than 50 open. Showing the newest 50; search to narrow.</p>}
+              {result && <p className="pg-note small">{result}</p>}
 
-          {tickets.sources.map((s) => {
-            const l = tickets.loaded[s];
-            if (!l?.error)
-              return l?.more ? (
-                <p key={s} className="pg-note small dim">
-                  {SOURCE_NAMES[s]} has more than 50 open. Showing the newest 50; search to narrow.
-                </p>
-              ) : null;
-            return <SourceProblem key={s} source={s} error={l.error} onConnect={act.onConnect} />;
-          })}
-          {result && <p className="pg-note small">{result}</p>}
-
-          <div className="pg-table scrolly" role="table" aria-label="Tickets">
-            <div className="pg-row pg-th tk-cols" role="row">
-              <span />
-              <span>Id</span>
-              <span>Title</span>
-              <span className="tk-wide">Labels</span>
-              <span>Status</span>
-              <span>Priority</span>
-              <span />
-              <span>Age</span>
-              <span />
-            </div>
-            {tickets.loading && tickets.rows.length === 0 ? (
-              <Skeleton rows={7} label="Loading tickets" icon />
-            ) : flat.length === 0 ? (
-              <p className="pg-empty">
-                {tickets.rows.length ? "Nothing matches. Clear the search or a filter." : tickets.sources.length ? "No open tickets." : "No tracker to read: connect GitHub, Linear or Plane."}
-              </p>
-            ) : (
-              groups.map((g) => (
-                <div key={g.id} className="col gap2" role="rowgroup">
-                  {g.name && (
-                    <span className="tk-group">
-                      {g.name} <span className="dim">{g.rows.length}</span>
-                    </span>
-                  )}
-                  {g.rows.map((t) => (
-                    <TicketRow
-                      key={ticketId(t)}
-                      t={t}
-                      now={now}
-                      place={batchIndex(t)}
-                      onLine={line.get(ticketId(t))}
-                      onOpen={() => setOpen(ticketId(t))}
-                      onBatch={() => tickets.toggle(t)}
-                      onSend={() => void send([t])}
-                      onWork={() => act.onWork(repo.settings.path, t)}
-                      onOpenJob={act.onOpenJob}
-                    />
-                  ))}
+              <div className="pg-table scrolly" role="table" aria-label="Tickets">
+                <div className="pg-row pg-th tk-cols" role="row">
+                  <span />
+                  <span>Id</span>
+                  <span>Title</span>
+                  <span className="tk-wide">Labels</span>
+                  <span>Status</span>
+                  <span>Priority</span>
+                  <span />
+                  <span>Age</span>
+                  <span />
                 </div>
-              ))
-            )}
-          </div>
+                {tickets.loading && tickets.rows.length === 0 ? (
+                  <Skeleton rows={7} label="Loading tickets" icon />
+                ) : flat.length === 0 ? (
+                  <p className="pg-empty">Nothing matches. Clear the search or a filter.</p>
+                ) : (
+                  groups.map((g) => (
+                    <div key={g.id} className="col gap2" role="rowgroup">
+                      {g.name && (
+                        <span className="tk-group">
+                          {g.name} <span className="dim">{g.rows.length}</span>
+                        </span>
+                      )}
+                      {g.rows.map((t) => (
+                        <TicketRow
+                          key={ticketId(t)}
+                          t={t}
+                          now={now}
+                          place={batchIndex(t)}
+                          pickable={pickable}
+                          onLine={line.get(ticketId(t))}
+                          onOpen={() => setOpen(ticketId(t))}
+                          onBatch={() => tickets.toggle(t)}
+                          onSend={() => void send([t])}
+                          onWork={() => act.onWork(place.path, t)}
+                          onOpenJob={act.onOpenJob}
+                        />
+                      ))}
+                    </div>
+                  ))
+                )}
+              </div>
+            </>
+          )}
         </div>
       </div>
       {bar}
@@ -259,13 +245,178 @@ export function TicketsPage({ tickets, filters, onFilters, now, act }: { tickets
   );
 }
 
-function SourceTab({ on, name, source, count, off, onClick }: { on: boolean; name: string; source?: TicketSource; count?: number; off?: boolean; onClick: () => void }) {
+function PageShell({ children }: { children: ReactNode }) {
   return (
-    <button type="button" role="tab" aria-selected={on} className={`pg-filter${on ? " on" : ""}`} onClick={onClick}>
-      {source && <SourceTile source={source} />}
-      {name}
-      <span className="pg-count">{off ? "off" : (count ?? "…")}</span>
-    </button>
+    <div className="pg-host">
+      <div className="pg">
+        <div className="pg-main">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/** The page's head: which repo, which tracker (a green dot once it reads), and when it last asked. */
+function PageHead({ place, source, ok, loading, onRefresh }: { place?: Place; source?: TicketSource; ok?: boolean; loading?: boolean; onRefresh?: () => void }) {
+  const where = place?.repo?.config;
+  const detail = source === "linear" ? (where?.project ? `team ${where.project}` : null) : source === "plane" ? (where?.project ? `project ${where.project}` : null) : source === "github" ? (place?.repo?.web?.replace("https://github.com/", "") ?? null) : null;
+  return (
+    <header className="pg-head">
+      <h1 className="disp it">Tickets</h1>
+      {place && (
+        <span className="tk-chip mono">
+          <i className="fx-dot" style={{ background: folderColor(place.name) }} />
+          {place.name}
+        </span>
+      )}
+      {source && (
+        <span className="tk-chip">
+          <SourceTile source={source} />
+          <b>{source === "github" ? "GitHub issues" : SOURCE_NAMES[source]}</b>
+          {detail && <span className="mono tiny dim">{detail}</span>}
+          {ok && <i className="tk-ok" title="Connected" />}
+        </span>
+      )}
+      <span className="grow" />
+      {onRefresh && source && (
+        <button type="button" className="pg-refresh" disabled={loading} onClick={onRefresh} title="Ask the tracker again">
+          <Stroke d={ICON.retry} size={13} />
+          {loading ? "Updating…" : "Updated"}
+        </button>
+      )}
+    </header>
+  );
+}
+
+/** A repo with no factory: what the page is for, and two ways on. */
+function NoFactory({ name, onSetup, onBrowse }: { name: string; onSetup: () => void; onBrowse: () => void }) {
+  return (
+    <div className="tk-state">
+      <h2 className="disp it">Tickets go to a factory</h2>
+      <p className="dim">This page lists a repo's open tickets so you can pick a batch and hand it to that repo's factory, which turns each one into a draft pull request. {name} doesn't have a factory yet.</p>
+      <ol className="tk-steps">
+        <li>
+          <b>Set up a factory</b>
+          <span className="small dim">Pick the repo, where its tickets live, and the commands it runs. About a minute.</span>
+        </li>
+        <li>
+          <b>Pick tickets here</b>
+          <span className="small dim">Order matters: the factory works them in the order you pick.</span>
+        </li>
+        <li>
+          <b>Review the draft PRs</b>
+          <span className="small dim">The factory opens drafts. You merge.</span>
+        </li>
+      </ol>
+      <div className="row gap10 wrap">
+        <button type="button" className="btn-cream" onClick={onSetup}>
+          <Stroke d={ICON.factory} size={14} />
+          Set up a factory for {name}
+        </button>
+        <button type="button" className="pg-btn" onClick={onBrowse}>
+          <Stroke d={ICON.eye} size={13} />
+          Just browse its GitHub issues
+        </button>
+      </div>
+      <span className="small faint">Browsing needs no setup: it uses your gh login. You can open any issue and work on it in a chat, but not hand it in.</span>
+    </div>
+  );
+}
+
+/** The tracker can't be read: which one and why, a key to fix it right here, or another tracker. */
+function NotConnected({ place, source, error, onCheck, onOtherTracker }: { place: Place; source: TicketSource; error: string; onCheck: () => void; onOtherTracker: () => void }) {
+  const [key, setKey] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const keyed = source === "linear" || source === "plane";
+  const gh = source === "github" && /auth|login|logged/i.test(error);
+  const check = async () => {
+    setProblem(undefined);
+    if (keyed && key.trim()) {
+      setSaving(true);
+      try {
+        await trackerKeySave(source, key.trim(), place.repo?.config?.planeUrl ?? undefined);
+        setKey("");
+      } catch (e) {
+        setProblem(errorText(e));
+        return;
+      } finally {
+        setSaving(false);
+      }
+    }
+    onCheck();
+  };
+  return (
+    <div className="tk-state">
+      <h2 className="disp it">Can't read {SOURCE_NAMES[source]} yet</h2>
+      <p className="dim">
+        {place.name}'s factory takes its tickets from {SOURCE_NAMES[source]}, but Sweatshop can't reach it. Fix it here and the list loads.
+      </p>
+      <div className="tk-fix">
+        <div className="row gap10">
+          <SourceTile source={source} />
+          <b>{SOURCE_NAMES[source]}</b>
+          <span className="grow" />
+          <span className="tk-off">Not connected yet</span>
+        </div>
+        <ErrorNote className="small" text={problem ?? error} />
+        {keyed && (
+          <input className="field mono" type="password" aria-label={`${SOURCE_NAMES[source]} API key`} placeholder={`${SOURCE_NAMES[source]} API key, kept in the OS keychain`} value={key} onChange={(e) => setKey(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void check()} />
+        )}
+        {gh && (
+          <span className="wz-copy mono">
+            gh auth login
+            <CopyButton text="gh auth login" label="Copy gh auth login" />
+          </span>
+        )}
+        <div className="row gap10">
+          <button type="button" className="btn-cream" disabled={saving} onClick={() => void check()}>
+            <Stroke d={ICON.retry} size={13} width={2.2} />
+            {saving ? "Saving…" : "Check again"}
+          </button>
+          <span className="small dim">Sweatshop only reads tickets. It never edits, comments or moves them.</span>
+        </div>
+      </div>
+      <button type="button" className="wz-edit" onClick={onOtherTracker}>
+        Use a different tracker for this factory
+      </button>
+    </div>
+  );
+}
+
+/** Read fine, and nothing's open. */
+function NoTickets({ source, web, onRefresh }: { source: TicketSource; web: string | null; onRefresh: () => void }) {
+  const link = source === "github" && web ? `${web}/issues` : null;
+  return (
+    <div className="tk-state">
+      <h2 className="disp it">No open tickets in {SOURCE_NAMES[source]}</h2>
+      <p className="dim">Everything's closed, or nothing's been filed yet. New tickets show here once they're open.</p>
+      <div className="row gap10">
+        <button type="button" className="pg-btn" onClick={onRefresh}>
+          <Stroke d={ICON.retry} size={13} />
+          Refresh
+        </button>
+        {link && (
+          <a className="pg-btn" href={link} target="_blank" rel="noreferrer">
+            <Stroke d={ICON.out} size={13} />
+            Open GitHub issues
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** While just browsing: nothing can be handed in, and the way to change that. */
+function BrowseBar({ name, onSetup }: { name: string; onSetup: () => void }) {
+  return (
+    <footer className="tk-batch tk-browse">
+      <Stroke d={ICON.eye} size={14} />
+      <span className="grow small">Just browsing. Set up a factory for {name} to hand these in.</span>
+      <button type="button" className="btn-cream" onClick={onSetup}>
+        <Stroke d={ICON.factory} size={14} />
+        Set up a factory
+      </button>
+    </footer>
   );
 }
 
@@ -275,22 +426,6 @@ export function SourceTile({ source }: { source: TicketSource }) {
       <TrackerLogo source={source} size={14} />
     </span>
   );
-}
-
-function SourceProblem({ source, error, onConnect }: { source: TicketSource; error: string; onConnect: () => void }) {
-  const noKey = /key|connect|sign in|not set up/i.test(error) && source !== "github";
-  if (noKey) {
-    return (
-      <div className="pg-problem row gap8">
-        <Stroke d={ICON.lock} size={13} />
-        <span className="grow small">{SOURCE_NAMES[source]} isn't connected.</span>
-        <button type="button" className="pg-btn" onClick={onConnect}>
-          Connect
-        </button>
-      </div>
-    );
-  }
-  return <ErrorNote className="small pg-problem" lead={`Couldn't list ${SOURCE_NAMES[source]} tickets`} text={error} />;
 }
 
 export function OnLineChip({ at, onOpen }: { at: OnLine; onOpen: (dir: string) => void }) {
@@ -333,6 +468,7 @@ function TicketRow({
   t,
   now,
   place,
+  pickable,
   onLine,
   onOpen,
   onBatch,
@@ -343,6 +479,7 @@ function TicketRow({
   t: Row;
   now: number;
   place: number;
+  pickable: boolean;
   onLine?: OnLine;
   onOpen: () => void;
   onBatch: () => void;
@@ -363,11 +500,13 @@ function TicketRow({
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
         if (e.key === "Enter") onOpen();
-        else if (e.key.toLowerCase() === "x" && !onLine) onBatch();
-        else if (e.key.toLowerCase() === "f" && !onLine) onSend();
+        else if (e.key.toLowerCase() === "x" && !onLine && pickable) onBatch();
+        else if (e.key.toLowerCase() === "f" && !onLine && pickable) onSend();
       }}
     >
-      {onLine ? (
+      {!pickable ? (
+        <span />
+      ) : onLine ? (
         <span className="tk-lock" title="Already on the line">
           <Stroke d={ICON.lock} size={12} />
         </span>
@@ -396,9 +535,11 @@ function TicketRow({
       <span>{t.assignees[0] ? <Initials name={t.assignees[0]} /> : null}</span>
       <Age at={t.updated} now={now} />
       <span className="pg-actions">
-        <button type="button" className="icon-btn" title="Send to the factory now (F)" aria-label="Send to the factory now" disabled={Boolean(onLine)} onClick={stop(onSend)}>
-          <Stroke d={ICON.factory} size={13} />
-        </button>
+        {pickable && (
+          <button type="button" className="icon-btn" title="Send to the factory now (F)" aria-label="Send to the factory now" disabled={Boolean(onLine)} onClick={stop(onSend)}>
+            <Stroke d={ICON.factory} size={13} />
+          </button>
+        )}
         <button type="button" className="icon-btn" title="Work on it in a chat" aria-label="Work on it in a chat" onClick={stop(onWork)}>
           <Stroke d={ICON.chat} size={13} />
         </button>

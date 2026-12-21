@@ -26,14 +26,13 @@ export const liveFilter = (filter: MachineFilter, machines: readonly Machine[]) 
 
 export const inFilter = (p: Project, filter: MachineFilter) => filter === ALL || machineOf(p) === filter;
 
-/** Machines (this PC and the ssh ones, each a filter for the list above), then Settings. */
+/** Your score and rank, then the machines (this PC and the ssh ones, each a filter for the list above). */
 export function SideFoot({
   projects,
   machines,
   filter,
   onFilter,
   onAddMachine,
-  onSettings,
   update,
   score,
 }: {
@@ -42,7 +41,6 @@ export function SideFoot({
   filter: MachineFilter;
   onFilter: (f: MachineFilter) => void;
   onAddMachine: () => void;
-  onSettings: () => void;
   update?: { version: string; onOpen: () => void };
   score: ReactNode;
 }) {
@@ -91,8 +89,8 @@ export function SideFoot({
             <Stroke d={ICON.chevron} size={9} width={3.2} />
           </span>
         </button>
-        <button type="button" className="side-icon side-gear" aria-label="Settings" title="Settings" onClick={onSettings}>
-          <Stroke d={ICON.gear} size={16} />
+        <button type="button" className="side-icon side-gear" aria-label="Add a machine" title="Add a machine" onClick={onAddMachine}>
+          <Stroke d={PLUS} size={14} width={2.2} />
         </button>
       </div>
     </div>

@@ -765,3 +765,94 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ——— Tickets: the repo and tracker in the head, and the states before a list ——— */
+.tk-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  background: var(--c-1e1a16, #1e1a16);
+  color: var(--ink);
+}
+.tk-ok {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--good);
+}
+.tk-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  max-width: 680px;
+  margin: 28px auto 0;
+  padding: 0 24px;
+}
+.tk-state h2 {
+  margin: 0;
+  font-size: 26px;
+}
+.tk-state p {
+  margin: 0;
+  line-height: 1.55;
+}
+.tk-steps {
+  list-style: none;
+  counter-reset: step;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: var(--c-171411, #171411);
+}
+.tk-steps li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  column-gap: 12px;
+}
+.tk-steps li::before {
+  content: counter(step);
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--yellow);
+  background: var(--c-221d18, #221d18);
+}
+.tk-fix {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: var(--c-171411, #171411);
+}
+.tk-off {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--orange);
+  background: #ff9f1c1f;
+}
+.tk-browse {
+  color: var(--yellow);
+  background: #f5c54214;
+}
+.tk-browse .grow {
+  color: var(--ink2);
+}

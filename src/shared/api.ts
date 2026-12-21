@@ -328,6 +328,11 @@ export const factoryRemove = (repo: string) => invoke<void>("factory_remove", { 
 export const factorySuggest = (repo: string) => invoke<Suggested>("factory_suggest", { repo });
 /** Whether the agent can read this tracker's tickets through its own connection to it. */
 export const factoryTrackerCheck = (repo: string, tracker: string) => invoke<boolean>("factory_tracker_check", { repo, tracker });
+/** Lists a source's open tickets for a repo with no factory yet, to show setup can read them. */
+export const factoryTicketsTry = (repo: string, source: { tracker: string; project: string | null; workspace: string | null; planeUrl: string | null }) =>
+  invoke<{ count: number; more: boolean }>("factory_tickets_try", { repo, source });
+/** A folder's GitHub page, when its origin is on GitHub. */
+export const factoryRepoWeb = (repo: string) => invoke<string | null>("factory_repo_web", { repo });
 
 export const logProblem = (message: string) => invoke<void>("log_problem", { message });
 /** The end of the window's and the service's logs, with tokens hidden. */

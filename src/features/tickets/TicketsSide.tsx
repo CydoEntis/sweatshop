@@ -1,37 +1,46 @@
+import { ICON, Stroke } from "../../shared/ui/Icons";
 import { SideItem, SideList } from "../../shared/ui/SideList";
 import { SourceTile } from "./TicketsPage";
-import { SOURCE_NAMES, VIEWS, viewCounts, type Filters } from "./tickets";
+import { SOURCE_NAMES, sourceOf, type Place } from "./tickets";
 import type { Tickets } from "./useTickets";
 
-/** The Tickets section of the sidebar: the views, and each tracker with its count or a way to connect it. */
-export function TicketsSide({ tickets, filters, onFilters, onConnect }: { tickets: Tickets; filters: Filters; onFilters: (f: Filters) => void; onConnect: () => void }) {
-  const counts = viewCounts(tickets.rows, tickets.line, tickets.mine);
-  const missing = (["linear", "plane"] as const).filter((s) => !tickets.sources.includes(s));
+/** What the list says under a repo: its tracker and open count, that it can't be read, or that it has no factory. */
+function placeLine(place: Place, tickets: Tickets): { text: string; off?: boolean } {
+  const source = sourceOf(place, false);
+  if (!source) return { text: "No factory" };
+  if (place.path !== tickets.place?.path || !tickets.load || tickets.load.loading) return { text: SOURCE_NAMES[source] };
+  if (tickets.load.error) return { text: `${SOURCE_NAMES[source]} · not connected`, off: true };
+  return { text: `${SOURCE_NAMES[source]} · ${tickets.load.rows.length}${tickets.load.more ? "+" : ""} open` };
+}
+
+/** The Tickets section of the sidebar: each repo with its tracker, then a way to set up another factory. */
+export function TicketsSide({ tickets, onNewFactory }: { tickets: Tickets; onNewFactory: () => void }) {
   return (
     <div className="scrolly side-scroll">
-      <SideList title="Views">
-        {VIEWS.map((v) => (
-          <SideItem key={v.id} on={filters.view === v.id} label={v.name} count={counts[v.id]} onClick={() => onFilters({ ...filters, view: v.id })} />
-        ))}
-      </SideList>
-      <SideList title="Sources">
-        {tickets.sources.map((s) => {
-          const l = tickets.loaded[s];
+      <SideList title="Repos">
+        {tickets.places.map((p) => {
+          const line = placeLine(p, tickets);
+          const here = p.path === tickets.place?.path;
           return (
             <SideItem
-              key={s}
-              icon={<SourceTile source={s} />}
-              label={SOURCE_NAMES[s]}
-              count={l?.error ? undefined : l?.rows.length}
-              action={l?.error ? "Connect" : undefined}
-              onClick={l?.error ? onConnect : () => onFilters({ ...filters, search: "" })}
+              key={p.path}
+              on={here}
+              icon={<SourceTile source={sourceOf(p, true) ?? "github"} />}
+              label={p.name}
+              sub={line.text}
+              subTone={line.off ? "copper" : undefined}
+              count={here && tickets.batch.length ? tickets.batch.length : undefined}
+              tone="amber"
+              onClick={() => tickets.pick(p.path)}
             />
           );
         })}
-        {missing.map((s) => (
-          <SideItem key={s} icon={<SourceTile source={s} />} label={SOURCE_NAMES[s]} action="Connect" onClick={onConnect} />
-        ))}
+        {tickets.places.length === 0 && <p className="side-empty">No repos yet. Open a project first.</p>}
       </SideList>
+      <button type="button" className="side-add-row" onClick={onNewFactory}>
+        <Stroke d={ICON.plus} size={13} width={2.4} />
+        New factory
+      </button>
     </div>
   );
 }

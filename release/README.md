@@ -159,8 +159,10 @@ works through them in the background, even with the window closed:
 
 ![The Tickets page](img/tickets.png)
 
-The **Tickets** page lists the open tickets of the repo they'd go into, from GitHub, Linear and Plane
-together, with their labels, status, priority and who has them. Search and filter them, press **+**
+The **Tickets** page shows one repo at a time, from the tracker its factory reads (GitHub, Linear or
+Plane), with labels, status, priority and who has them. Pick the repo in the sidebar. A repo with no
+factory yet can be set up from there, or just browsed through its GitHub issues. Search and filter
+them, press **+**
 (or X) to add tickets to a batch in the order you want them worked, then hand the batch to the
 factory. Open a ticket to read it in full, send it straight in (F), or put it in a chat on its repo
 as an order to edit and send. Tickets already on the line show where they are.

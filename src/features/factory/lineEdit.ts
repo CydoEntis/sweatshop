@@ -2,12 +2,24 @@ import type { Line, LineReviewer, LineView, Pick } from "../../shared/api";
 
 /** The stations with one agent each, in line order, and the built-in agent each starts with. */
 export const STATIONS = [
-  { key: "intake", n: 1, name: "Intake", does: "Reads the ticket, takes it or turns it down, rates the risk and flags the areas it touches.", builtIn: "intake" },
-  { key: "spec", n: 2, name: "Blueprint", does: "Writes the plan the builder follows.", builtIn: "spec-writer" },
-  { key: "build", n: 3, name: "Assembly", does: "Builds the change in its own copy of the repo. Your checks run after.", builtIn: "builder" },
-  { key: "approve", n: 5, name: "Sign-off", does: "Reads the plan, the change and every review, and signs it off.", builtIn: "approver" },
+  { key: "intake", n: 1, name: "Intake", does: "Reads the ticket, accepts or rejects it, rates the risk and flags areas.", builtIn: "intake" },
+  { key: "spec", n: 2, name: "Blueprint", does: "Writes the plan: files to touch, approach, tests to add.", builtIn: "spec-writer" },
+  { key: "build", n: 3, name: "Assembly", does: "Builds it in its own copy of the repo (a worktree), then runs your checks.", builtIn: "builder" },
+  { key: "approve", n: 5, name: "Sign-off", does: "Final approval: checks once more, writes the PR description, opens the draft.", builtIn: "approver" },
 ] as const;
 export type StationKey = (typeof STATIONS)[number]["key"];
+
+/** Station 4 has no agent of its own: each of its reviewers has one. */
+export const INSPECTION = { key: "review", n: 4, name: "Inspection", does: "The reviewers. Code always runs; others join when Intake flags their area." } as const;
+/** The five stations in line order. */
+export const LINE = [...STATIONS.slice(0, 3), INSPECTION, STATIONS[3]] as const;
+export type TileKey = (typeof LINE)[number]["key"];
+
+/** Who works a station, in a word or two. */
+export const workedBy = (pick: Pick) => (pick.kind === "builtIn" ? "Built-in" : pick.kind === "custom" ? "Your instructions" : "Agent file");
+
+/** The areas Intake can flag: each reviewer with an area adds it. */
+export const flaggedAreas = (line: Line) => [...new Set(line.review.flatMap((r) => (r.when ? [r.when] : [])))];
 
 /** Sweatshop's own reviewers, and the reviewer name each is first given. */
 export const REVIEWER_BUILT_INS = [
@@ -54,10 +66,13 @@ export function freshName(review: LineReviewer[], base = "extra"): string {
   return `${base}-${n}`;
 }
 
-/** A new reviewer, starting from the code reviewer's instructions to edit. */
-export function newReviewer(line: Line, view: LineView): LineReviewer {
-  const name = freshName(line.review);
-  return { name, when: name, pick: { kind: "custom", text: builtInText(view, "code-reviewer") } };
+/** The built-in a reviewer starts with: Sweatshop's own reviewer for its area, else the code reviewer. */
+export const builtInFor = (name: string) => REVIEWER_BUILT_INS.find((b) => b.reviewer === name)?.name ?? "code-reviewer";
+
+/** A new reviewer, joining when Intake flags `when` (its own name by default). */
+export function newReviewer(line: Line, name = "", when?: string): LineReviewer {
+  const fresh = name || freshName(line.review);
+  return { name: fresh, when: when ?? fresh, pick: { kind: "builtIn", name: builtInFor(fresh) } };
 }
 
 /** Reviewer names and areas are lowercase letters, digits and dashes, like the engine wants. */

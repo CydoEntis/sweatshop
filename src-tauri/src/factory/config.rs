@@ -96,6 +96,14 @@ pub fn read_layers(repo: &Path) -> Result<Option<Map<String, Value>>, String> {
     Ok(Some(merged))
 }
 
+/// Settings that only read tickets, for a repo not set up yet: the defaults, with this source.
+pub fn for_source(source: Map<String, Value>) -> Result<Config, String> {
+    let mut cfg = defaults();
+    cfg.insert("checks".into(), json!([]));
+    cfg.extend(source);
+    parse(&cfg).map_err(|problems| problems.join("; "))
+}
+
 pub fn load(repo: &Path) -> Result<Config, String> {
     let Some(merged) = read_layers(repo)? else {
         return Err(format!(
@@ -412,6 +420,21 @@ pub fn write_local(repo: &Path, values: &Map<String, Value>) -> Result<(), Strin
 mod tests {
     use super::*;
     use crate::factory::state::tests::{temp, ticket, write};
+
+    #[test]
+    fn a_source_alone_makes_settings_that_read_tickets() {
+        let Value::Object(source) = json!({"tracker": "linear", "project": "ENG"}) else {
+            unreachable!()
+        };
+        let cfg = for_source(source).unwrap();
+        assert_eq!(cfg.tracker, "linear");
+        assert_eq!(cfg.project.as_deref(), Some("ENG"));
+        assert!(cfg.checks.is_empty());
+        let Value::Object(odd) = json!({"tracker": "jira"}) else {
+            unreachable!()
+        };
+        assert!(for_source(odd).is_err());
+    }
 
     fn job_with(key: &str) -> Job {
         let jobs = temp(&format!("cfg-{key}"));

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { errorText, factoryTickets, trackerKeys, type FloorView, type KeyedTracker, type TicketSource } from "../../shared/api";
+import { errorText, factoryTickets, type FloorView, type TicketSource } from "../../shared/api";
+import { folderName } from "../../shared/format";
 import { allJobs } from "../factory/line";
 import { handInListed } from "../factory/pick";
-import { onLineIndex, sourcesFor, ticketId, toggleBatch, type Row } from "./tickets";
+import { onLineIndex, placesFor, sourceOf, ticketId, toggleBatch, type Row } from "./tickets";
 
 /** Lists are asked again after this long while the page is open. */
 const FRESH_MS = 60_000;
@@ -11,6 +12,7 @@ export type SourceLoad = { rows: Row[]; mine: Set<string>; more: boolean; error?
 export type HandInResult = { ok: number; failed: { key: string; error: string }[] };
 
 const EMPTY: SourceLoad = { rows: [], mine: new Set(), more: false, loading: true, at: 0 };
+const NONE = new Set<string>();
 
 /** One tracker's open tickets, and which of them are the boss's. Files have no assignees to ask about. */
 async function loadSource(repo: string, source: TicketSource): Promise<Omit<SourceLoad, "loading" | "at">> {
@@ -25,56 +27,54 @@ async function loadSource(repo: string, source: TicketSource): Promise<Omit<Sour
   };
 }
 
-/** The tickets of the repo they'd go into, from every tracker it can read, and the batch picked to hand in. */
-export function useTickets({ factory, looking, onHandedIn }: { factory: FloorView | undefined; looking: boolean; onHandedIn: () => void }) {
+/**
+ * One repo's tickets, read from its factory's tracker (or, for a repo with no factory, its GitHub
+ * issues while just browsing), and the batch picked to hand in.
+ */
+export function useTickets({ factory, folders, looking, onHandedIn }: { factory: FloorView | undefined; folders: string[]; looking: boolean; onHandedIn: () => void }) {
   const repos = factory?.repos;
-  const [repo, setRepo] = useState("");
-  const repoView = repos?.find((r) => r.settings.path === repo) ?? repos?.[0];
-  const repoPath = repoView?.settings.path ?? "";
-  const [keys, setKeys] = useState<KeyedTracker[]>([]);
-  const sources = useMemo(() => sourcesFor(repoView, keys), [repoView, keys]);
-  const [loaded, setLoaded] = useState<Partial<Record<TicketSource, SourceLoad>>>({});
+  const places = useMemo(() => placesFor(repos ?? [], folders, folderName), [repos, folders]);
+  const [path, setPath] = useState("");
+  const [browsing, setBrowsing] = useState<string[]>([]);
+  const place = places.find((p) => p.path === path) ?? places[0];
+  const repoView = place?.repo;
+  const repoPath = place?.path ?? "";
+  const source = sourceOf(place, browsing.includes(repoPath));
+  const [load, setLoad] = useState<SourceLoad>();
   const [batch, setBatch] = useState<Row[]>([]);
   const [handing, setHanding] = useState(false);
   const asked = useRef("");
 
-  const loadKeys = useCallback(() => {
-    trackerKeys().then(setKeys, () => setKeys([]));
-  }, []);
-
   const refresh = useCallback(() => {
-    if (!repoPath) return;
-    const ask = `${repoPath}|${Date.now()}`;
+    if (!repoPath || !source) return;
+    const ask = `${repoPath}|${source}|${Date.now()}`;
     asked.current = ask;
-    setLoaded((had) => Object.fromEntries(sources.map((s) => [s, { ...(had[s] ?? EMPTY), loading: true }])));
-    for (const source of sources) {
-      void loadSource(repoPath, source).then((got) => {
-        if (asked.current !== ask) return;
-        setLoaded((had) => ({ ...had, [source]: { ...got, loading: false, at: Date.now() } }));
-      });
-    }
-  }, [repoPath, sources]);
+    setLoad((had) => ({ ...(had ?? EMPTY), loading: true }));
+    void loadSource(repoPath, source).then((got) => {
+      if (asked.current === ask) setLoad({ ...got, loading: false, at: Date.now() });
+    });
+  }, [repoPath, source]);
 
-  useEffect(() => {
-    if (looking) loadKeys();
-  }, [looking, loadKeys]);
-
-  const sourcesKey = `${repoPath}|${sources.join(",")}`;
-  const stale = sources.some((s) => Date.now() - (loaded[s]?.at ?? 0) > FRESH_MS && !loaded[s]?.loading);
+  const sourceKey = `${repoPath}|${source ?? ""}`;
+  const stale = Boolean(source) && Date.now() - (load?.at ?? 0) > FRESH_MS && !load?.loading;
   useEffect(() => {
     if (looking && stale) refresh();
-  }, [looking, sourcesKey]); // a new repo or tracker asks again, and so does opening the page after a while; not every render
+  }, [looking, sourceKey]); // a new repo or tracker asks again, and so does opening the page after a while; not every render
 
-  const pickRepo = useCallback((path: string) => {
-    setRepo(path);
+  const pick = useCallback((next: string) => {
+    setPath(next);
     setBatch([]);
-    setLoaded({});
+    setLoad(undefined);
   }, []);
+  const browse = useCallback(() => {
+    setBrowsing((b) => (b.includes(repoPath) ? b : [...b, repoPath]));
+    setLoad(undefined);
+  }, [repoPath]);
 
   const jobs = useMemo(() => allJobs(factory, repoPath), [factory, repoPath]);
   const line = useMemo(() => onLineIndex(jobs), [jobs]);
-  const rows = useMemo(() => sources.flatMap((s) => loaded[s]?.rows ?? []), [sources, loaded]);
-  const mine = useMemo(() => new Set(sources.flatMap((s) => [...(loaded[s]?.mine ?? [])])), [sources, loaded]);
+  const rows = load?.rows ?? [];
+  const mine = load?.mine ?? NONE;
 
   const handIn = useCallback(
     async (tickets: Row[]): Promise<HandInResult> => {
@@ -105,17 +105,20 @@ export function useTickets({ factory, looking, onHandedIn }: { factory: FloorVie
   );
 
   return {
-    repos: repos ?? [],
+    /** The factory repos, for handing in pasted ids. */
+    repos: repos?.filter((r) => r.config) ?? [],
+    places,
+    place,
     repo: repoView,
-    pickRepo,
-    sources,
-    loaded,
+    pick,
+    browse,
+    source,
+    load,
     rows,
     mine,
     line,
-    loading: sources.some((s) => !loaded[s] || loaded[s]?.loading),
+    loading: Boolean(source) && (!load || load.loading),
     refresh,
-    reloadKeys: loadKeys,
     batch,
     toggle: (t: Row) => setBatch((b) => toggleBatch(b, t)),
     clearBatch: () => setBatch([]),

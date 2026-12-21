@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Line, LineView } from "../../shared/api";
-import { freshName, lineProblem, newReviewer, pickFrom, pickValue, shownText } from "./lineEdit";
+import { flaggedAreas, freshName, lineProblem, newReviewer, pickFrom, pickValue, shownText, workedBy } from "./lineEdit";
 
 const line: Line = {
   intake: { kind: "builtIn", name: "intake" },
@@ -33,7 +33,8 @@ describe("editing the line", () => {
 
   it("names new reviewers apart", () => {
     expect(freshName([{ name: "extra", when: null, pick: line.build }])).toBe("extra-2");
-    expect(newReviewer(line, view)).toEqual({ name: "extra", when: "extra", pick: { kind: "custom", text: "You review." } });
+    expect(newReviewer(line)).toEqual({ name: "extra", when: "extra", pick: { kind: "builtIn", name: "code-reviewer" } });
+    expect(newReviewer(line, "ui", "frontend")).toEqual({ name: "ui", when: "frontend", pick: { kind: "builtIn", name: "reviewer-ui" } });
   });
 
   it("finds problems before saving", () => {
@@ -41,5 +42,10 @@ describe("editing the line", () => {
     expect(lineProblem({ ...line, review: [...line.review, { name: "Perf", when: null, pick: line.build }] })).toContain("lowercase");
     expect(lineProblem({ ...line, review: [...line.review, { ...line.review[0]! }] })).toContain("Two reviewers");
     expect(lineProblem({ ...line, build: { kind: "custom", text: " " } })).toContain("empty");
+  });
+
+  it("names who works a station and the areas intake can flag", () => {
+    expect(workedBy({ kind: "repo", name: "careful" })).toBe("Agent file");
+    expect(flaggedAreas({ ...line, review: [...line.review, { name: "ui", when: "ui", pick: line.intake }, { name: "ui2", when: "ui", pick: line.intake }] })).toEqual(["ui"]);
   });
 });

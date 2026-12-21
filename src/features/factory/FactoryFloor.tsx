@@ -9,11 +9,13 @@ import type { Provider, SandboxMode } from "../../shared/types";
 import { ErrorBody, ErrorNote } from "../../shared/ui/ErrorNote";
 import { ICON, Stroke } from "../../shared/ui/Icons";
 import { Select } from "../../shared/ui/Select";
-import { FactorySetup } from "./FactorySetup";
+import { FactorySettings } from "./FactorySettings";
+import { FactoryWizard } from "./FactoryWizard";
 import { HandIn } from "./HandIn";
 import { JobCard, ShippedRow, type CardActs } from "./JobCard";
 import { JobDrawer } from "./JobDrawer";
 import { allJobs, holdReason, isShipped, LANES, laneOf, shipBonuses, tally, todayStart, type FloorJob, type LaneId } from "./line";
+import { LINE } from "./lineEdit";
 import type { Burst } from "./useFactory";
 
 const ALL = "";
@@ -86,26 +88,38 @@ function ShipBurst({ burst }: { burst: Burst | undefined }) {
   );
 }
 
+/** Before any factory: what one does, the way in, and the five stations it runs a ticket through. */
 function NoFactory({ onSetup }: { onSetup: () => void }) {
   return (
-    <div className="fx-empty">
-      <span className="fx-empty-icon">
-        <Stroke d={ICON.factory} size={34} width={1.8} />
-      </span>
-      <h2 className="disp it">Tickets in. Pull requests out.</h2>
-      <p className="dim">Hand the factory a ticket. A crew reads it, plans it, builds it, runs your checks, inspects it and opens a draft pull request. It stops for you when a plan is risky or a job keeps failing.</p>
-      <div className="fx-pills">
-        {LANES.filter((l) => l.id !== "needs-human").map((l) => (
-          <span key={l.id}>
-            <b className="mono">{l.n}</b> {l.name}
-          </span>
-        ))}
+    <div className="fx-hello">
+      <div className="fx-hello-pitch">
+        <h2 className="disp it">
+          Tickets in.
+          <br />
+          Draft pull requests out.
+        </h2>
+        <p className="dim">A factory watches one repo's tickets. Hand it a batch and each ticket goes down the line on its own until it's a draft pull request. You approve risky plans, yell when it's wrong, and merge.</p>
+        <div className="row gap10">
+          <button type="button" className="btn-hot" onClick={onSetup}>
+            <Stroke d={ICON.factory} size={15} width={2} />
+            Set up a factory
+          </button>
+        </div>
+        <span className="small faint">Four short steps, about a minute. Everything else gets a sensible default you can change later.</span>
       </div>
-      <button type="button" className="btn-hot" onClick={onSetup}>
-        <Stroke d={ICON.plus} size={14} width={2.6} />
-        Set up a factory
-      </button>
-      <span className="tiny faint">Tickets stay where they are. The factory reads them and never changes them.</span>
+      <ol className="fx-hello-line" aria-label="The line">
+        <li className="tiny strong dim fx-hello-label">THE LINE</li>
+        {LINE.map((t) => (
+          <li key={t.key} className="fx-hello-st">
+            <span className="fx-tile-n mono">{t.n}</span>
+            <span className="col gap2">
+              <b>{t.name}</b>
+              <span className="small dim">{t.does}</span>
+            </span>
+          </li>
+        ))}
+        <li className="fx-hello-out small strong">→ Draft pull request. You merge.</li>
+      </ol>
     </div>
   );
 }
@@ -235,6 +249,24 @@ export function FactoryFloor(p: FloorProps) {
   const paused = view?.floor.paused ?? false;
 
   if (!view) return p.error ? <FloorDown error={p.error} onRetry={p.onRetry} /> : <FloorSkeleton />;
+  const editing = p.setup?.repo ? repos.find((r) => r.settings.path === p.setup?.repo && r.config) : undefined;
+  if (editing) return <FactorySettings repo={editing} budget={view.floor.budget} onBudget={(tokens) => void act({ do: "budget", tokens })} onBack={() => p.onSetup(undefined)} />;
+  if (p.setup)
+    return (
+      <FactoryWizard
+        repos={repos}
+        folders={p.folders}
+        start={p.setup.repo}
+        agent={p.agent}
+        budget={view.floor.budget}
+        onStarted={(repo) => {
+          p.onSetup(undefined);
+          p.onRepo(repo);
+          void act({ do: "wake" });
+        }}
+        onClose={() => p.onSetup(undefined)}
+      />
+    );
   return (
     <div className="fx-floor">
       <header className="fx-head">
@@ -256,7 +288,7 @@ export function FactoryFloor(p: FloorProps) {
                 <Stroke d={paused ? ICON.play : ICON.pause} size={15} width={2.4} />
               </button>
               <FloorSandbox mode={view?.floor.sandbox ?? "off"} onPick={(mode) => void act({ do: "sandbox", mode })} />
-              <button type="button" className="icon-btn" title="Factory setup" aria-label="Factory setup" onClick={() => p.onSetup({ repo: p.repo || undefined })}>
+              <button type="button" className="icon-btn" title="Factory settings" aria-label="Factory settings" onClick={() => p.onSetup({ repo: p.repo || repos[0]?.settings.path })}>
                 <Stroke d={ICON.gear} size={15} width={2} />
               </button>
               <button type="button" className={`pane-prs${p.pulls.failing ? " bad" : ""}`} title="The factory's pull requests" onClick={p.pulls.onOpen}>
@@ -360,21 +392,6 @@ export function FactoryFloor(p: FloorProps) {
           onRepo={setHandTo}
           onHandIn={(text, pasted) => act<HandedIn>({ do: "handIn", repo: handTo, text, pasted })}
           onClose={() => setHandIn(false)}
-        />
-      )}
-      {p.setup && (
-        <FactorySetup
-          repos={repos}
-          start={p.setup.repo}
-          folders={p.folders}
-          agent={p.agent}
-          budget={view?.floor.budget ?? null}
-          onSaved={(repo, budget) => {
-            p.onSetup(undefined);
-            p.onRepo(repo);
-            void act({ do: "budget", tokens: budget }).then(() => act({ do: "wake" }));
-          }}
-          onClose={() => p.onSetup(undefined)}
         />
       )}
     </div>

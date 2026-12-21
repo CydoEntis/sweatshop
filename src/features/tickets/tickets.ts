@@ -6,17 +6,26 @@ export type Row = ListedTicket & { source: TicketSource };
 
 export const SOURCE_NAMES: Record<TicketSource, string> = { github: "GitHub", linear: "Linear", plane: "Plane", files: "Files" };
 
-/** Where a repo's tickets can be read from: GitHub when it's on GitHub, the trackers with a key
- * saved, and its own ticket folder when that's its tracker. Its own tracker comes first. */
-export function sourcesFor(repo: RepoView | undefined, keys: readonly string[]): TicketSource[] {
-  if (!repo) return [];
-  const own = repo.config?.tracker;
-  const all: TicketSource[] = [];
-  if (repo.web?.startsWith("https://github.com/") || own === "github") all.push("github");
-  if (keys.includes("linear") || own === "linear") all.push("linear");
-  if (keys.includes("plane") || own === "plane") all.push("plane");
-  if (own === "files") all.push("files");
-  return all.sort((a, b) => Number(b === own) - Number(a === own));
+const SOURCES = Object.keys(SOURCE_NAMES) as TicketSource[];
+
+/** A repo the Tickets page lists: one with a factory, or a project folder that could get one. */
+export type Place = { path: string; name: string; repo?: RepoView };
+
+/** One folder however it was typed: Windows paths come back with either slash and any case. */
+const pathKey = (path: string) => path.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+
+/** Factory repos first, then the project folders that have none yet. */
+export function placesFor(repos: readonly RepoView[], folders: readonly string[], nameOf: (path: string) => string): Place[] {
+  const withFactory = repos.filter((r) => r.config).map((r) => ({ path: r.settings.path, name: r.name, repo: r }));
+  const known = new Set(withFactory.map((p) => pathKey(p.path)));
+  return [...withFactory, ...folders.filter((f) => !known.has(pathKey(f))).map((path) => ({ path, name: nameOf(path) }))];
+}
+
+/** Where a place's tickets are read from: its factory's tracker, or its GitHub issues while just browsing one with no factory. */
+export function sourceOf(place: Place | undefined, browsing: boolean): TicketSource | undefined {
+  const own = place?.repo?.config?.tracker;
+  if (own) return SOURCES.find((s) => s === own);
+  return place && browsing ? "github" : undefined;
 }
 
 /** Where a ticket already is on the line: still moving, waiting on you, or done with a PR. */
@@ -71,14 +80,14 @@ export function priorityOf(t: Pick<ListedTicket, "priority" | "labels">): Priori
 }
 export const PRIORITY_BARS: Record<Priority, number> = { urgent: 4, high: 3, medium: 2, low: 1, none: 0 };
 
-export type Filters = { view: View; search: string; hideOnLine: boolean; status: string; label: string; priority: Priority | "" };
-export const NO_FILTERS: Filters = { view: "open", search: "", hideOnLine: false, status: "", label: "", priority: "" };
+export type Filters = { view: View; search: string; status: string; label: string; priority: Priority | "" };
+export const NO_FILTERS: Filters = { view: "open", search: "", status: "", label: "", priority: "" };
 
 /** `mine` is the set of tickets the tracker says are assigned to the boss. */
 export function keepTicket(t: Row, f: Filters, line: Map<string, OnLine>, mine: Set<string>): boolean {
   const id = ticketId(t);
   if (f.view === "mine" && !mine.has(id)) return false;
-  if ((f.view === "off" || f.hideOnLine) && line.has(id)) return false;
+  if (f.view === "off" && line.has(id)) return false;
   if (f.view === "urgent" && !["urgent", "high"].includes(priorityOf(t))) return false;
   if (f.status && statusTone(t.status) !== f.status) return false;
   if (f.label && !t.labels.some((l) => l.name === f.label)) return false;
@@ -109,7 +118,6 @@ export const GROUPS = [
   { id: "none", name: "No grouping" },
   { id: "status", name: "Status" },
   { id: "priority", name: "Priority" },
-  { id: "source", name: "Source" },
 ] as const;
 export type Group = (typeof GROUPS)[number]["id"];
 
@@ -119,9 +127,9 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function groupTickets(rows: Row[], group: Group): { id: string; name: string; rows: Row[] }[] {
   if (group === "none") return [{ id: "all", name: "", rows }];
-  const keyOf = (t: Row) => (group === "status" ? statusTone(t.status) : group === "priority" ? priorityOf(t) : t.source);
-  const order: readonly string[] = group === "status" ? STATUS_ORDER : group === "priority" ? PRIORITIES : Object.keys(SOURCE_NAMES);
-  const nameOf = (k: string) => (group === "status" ? STATUS_NAMES[k as StatusTone] : group === "priority" ? cap(k) : SOURCE_NAMES[k as TicketSource]);
+  const keyOf = (t: Row) => (group === "status" ? statusTone(t.status) : priorityOf(t));
+  const order: readonly string[] = group === "status" ? STATUS_ORDER : PRIORITIES;
+  const nameOf = (k: string) => (group === "status" ? STATUS_NAMES[k as StatusTone] : cap(k));
   return order.map((k) => ({ id: k, name: nameOf(k), rows: rows.filter((t) => keyOf(t) === k) })).filter((g) => g.rows.length);
 }
 

@@ -395,8 +395,8 @@ pub async fn factory_tickets(
     query: browse::Query,
     source: Option<String>,
 ) -> Result<browse::Page, String> {
-    let root = factory_repo(&repo)?;
-    browse::list(root, &from(config::load(root)?, source)?, query).await
+    let root = Path::new(&repo);
+    browse::list(root, &browse_config(root, source)?, query).await
 }
 
 #[tauri::command]
@@ -404,8 +404,8 @@ pub async fn factory_ticket_labels(
     repo: String,
     source: Option<String>,
 ) -> Result<Vec<browse::Label>, String> {
-    let root = factory_repo(&repo)?;
-    browse::labels(root, &from(config::load(root)?, source)?).await
+    let root = Path::new(&repo);
+    browse::labels(root, &browse_config(root, source)?).await
 }
 
 /// One ticket's text, to read before handing it in.
@@ -415,8 +415,79 @@ pub async fn factory_ticket_text(
     key: String,
     source: Option<String>,
 ) -> Result<String, String> {
-    let root = factory_repo(&repo)?;
-    browse::text(root, &from(config::load(root)?, source)?, &key).await
+    let root = Path::new(&repo);
+    browse::text(root, &browse_config(root, source)?, &key).await
+}
+
+/// Where the setup would read tickets from, before anything is saved.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrySource {
+    tracker: String,
+    project: Option<String>,
+    workspace: Option<String>,
+    plane_url: Option<String>,
+}
+
+/// What the setup's live check found: the open tickets it could list, and whether there are more.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Reached {
+    count: usize,
+    more: bool,
+}
+
+/// Lists a source's open tickets for a repo that has no factory yet, so setup can show it works.
+#[tauri::command]
+pub async fn factory_tickets_try(repo: String, source: TrySource) -> Result<Reached, String> {
+    let root = Path::new(&repo);
+    if !root.is_dir() {
+        return Err(format!("{repo} isn't a folder"));
+    }
+    if source.tracker == "plane" {
+        browse::plane::address(source.plane_url.as_deref())?;
+    }
+    let mut values = Map::new();
+    values.insert("tracker".into(), json!(source.tracker));
+    values.insert("project".into(), text_or_null(&source.project));
+    values.insert("workspace".into(), text_or_null(&source.workspace));
+    values.insert("plane_url".into(), text_or_null(&source.plane_url));
+    let cfg = config::for_source(values)?;
+    let page = browse::list(root, &cfg, browse::Query::default()).await?;
+    Ok(Reached {
+        count: page.tickets.len(),
+        more: page.more,
+    })
+}
+
+/// A folder's GitHub page, for the setup's repo list.
+#[tauri::command]
+pub async fn factory_repo_web(repo: String) -> Result<Option<String>, String> {
+    let root = Path::new(&repo);
+    if !root.is_dir() {
+        return Err(format!("{repo} isn't a folder"));
+    }
+    Ok(web_page(root).await)
+}
+
+/// Where a repo's tickets are read from: its factory's settings, or for a repo with no factory
+/// yet, only `source`, so its GitHub issues can be browsed before anything is set up.
+fn browse_config(root: &Path, source: Option<String>) -> Result<Config, String> {
+    if !root.is_dir() {
+        return Err(format!("{} isn't a folder", root.display()));
+    }
+    if config::read_layers(root)?.is_some() {
+        return from(config::load(root)?, source);
+    }
+    let Some(source) = source else {
+        return Err(format!(
+            "{} has no factory yet: set it up first",
+            root.display()
+        ));
+    };
+    let mut values = Map::new();
+    values.insert("tracker".into(), json!(source));
+    config::for_source(values)
 }
 
 /// The repo's settings, reading tickets from `source` instead of its own tracker: the Tickets
@@ -526,6 +597,17 @@ pub async fn factory_tracker_check(repo: String, tracker: String) -> Result<bool
 mod tests {
     use super::*;
     use crate::factory::state::tests::{temp, write};
+
+    #[test]
+    fn a_repo_with_no_factory_is_browsed_only_by_a_named_source() {
+        let root = temp("browse-no-factory");
+        assert!(browse_config(&root, None).is_err());
+        assert_eq!(
+            browse_config(&root, Some("github".into())).unwrap().tracker,
+            "github"
+        );
+        assert!(browse_config(&root, Some("jira".into())).is_err());
+    }
 
     #[test]
     fn github_remotes_give_their_page() {

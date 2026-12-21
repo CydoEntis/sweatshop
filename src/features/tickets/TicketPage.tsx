@@ -20,6 +20,8 @@ export function TicketPage(p: {
   place?: { n: number; of: number };
   onLine?: OnLine;
   inBatch: boolean;
+  /** False while just browsing a repo with no factory: nothing can be handed in. */
+  pickable: boolean;
   handing: boolean;
   result?: string;
   onBack: () => void;
@@ -44,7 +46,7 @@ export function TicketPage(p: {
     };
   }, [p.repo, t.key, t.source]);
 
-  const keys = { onBack: p.onBack, onMove: p.onMove, onSend: p.onSend, onBatch: p.onBatch, free: !onLine };
+  const keys = { onBack: p.onBack, onMove: p.onMove, onSend: p.onSend, onBatch: p.onBatch, free: !onLine && p.pickable };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
@@ -112,6 +114,7 @@ export function TicketPage(p: {
                 </span>
               </button>
             ) : (
+              p.pickable && (
               <button type="button" className="btn-cream tk-send" disabled={p.handing} onClick={p.onSend}>
                 <Stroke d={ICON.factory} size={14} />
                 <span className="col">
@@ -119,8 +122,9 @@ export function TicketPage(p: {
                   <span className="tiny mono">into {p.repoName}</span>
                 </span>
               </button>
+              )
             )}
-            {!onLine && (
+            {!onLine && p.pickable && (
               <button type="button" className="pg-btn" onClick={p.onBatch}>
                 <Stroke d={p.inBatch ? ICON.tick : ICON.plus} size={13} width={2.4} />
                 {p.inBatch ? "In the batch" : "Add to batch"}

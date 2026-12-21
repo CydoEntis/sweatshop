@@ -211,7 +211,8 @@ export default function App() {
   const { docker } = useContainerStatus();
   const factoryTally = tally(allJobs(factory.view), factory.view?.active ?? []);
   const pulls = usePulls({ projects: floor.projects, factory: factory.view, looking: page === "pulls" });
-  const tickets = useTickets({ factory: factory.view, looking: page === "tickets", onHandedIn: () => void factory.refresh() });
+  const folders = useFolders({ floor: floorApi, showToast });
+  const tickets = useTickets({ factory: factory.view, folders: folders.recent, looking: page === "tickets", onHandedIn: () => void factory.refresh() });
   const openPulls = useCallback(
     (scope: PullScope, back?: { label: string; go: () => void }) => {
       pulls.setScope(scope);
@@ -220,11 +221,6 @@ export default function App() {
     },
     [openPage, pulls],
   );
-  // A tracker connected in Settings shows up on the Tickets page as soon as Settings closes.
-  const reloadKeys = tickets.reloadKeys;
-  useEffect(() => {
-    if (!modal) reloadKeys();
-  }, [modal, reloadKeys]);
   const openRows = pulls.rows.filter((r) => r.pull.state === "open");
   const factoryPulls = inScope(openRows, { kind: "factory" });
   const pullsNeeding = filterRows(openRows, "review").length;
@@ -255,7 +251,6 @@ export default function App() {
   const onClosed = useCallback((projectId: string) => setSession((s) => (s?.projectId === projectId ? undefined : s)), []);
   const projects = useProjectActions({ floor: floorApi, settingsRef, feat, stopReply: orders.stopReply, showToast, closeFloor, onClosed });
   const { newProject, askClose } = projects;
-  const folders = useFolders({ floor: floorApi, showToast });
   /** "Work on it": the ticket goes into the box of a chat on its repo, to edit and send. A new chat opens there if none is. */
   const workOnTicket = useCallback(
     async (repo: string, t: Row) => {
@@ -497,7 +492,18 @@ export default function App() {
               waiting: factoryTally.waiting,
               running: factoryTally.running,
             },
-            tickets: { list: <TicketsSide tickets={tickets} filters={ticketFilters} onFilters={setTicketFilters} onConnect={() => openSettings("machines")} />, batch: tickets.batch.length },
+            tickets: {
+              list: (
+                <TicketsSide
+                  tickets={tickets}
+                  onNewFactory={() => {
+                    openFactory();
+                    setFactorySetup({});
+                  }}
+                />
+              ),
+              batch: tickets.batch.length,
+            },
             pulls: { list: <PullsSide pulls={pulls} />, needs: pullsNeeding, failing: pullsFailing },
           }}
           bots={{
@@ -534,7 +540,16 @@ export default function App() {
                 filters={ticketFilters}
                 onFilters={setTicketFilters}
                 now={now}
-                act={{ onOpenJob: openFactoryJob, onWork: (repo, t) => void workOnTicket(repo, t), onConnect: () => openSettings("machines"), onPaste: () => setPasting(true), onCopied: showToast }}
+                act={{
+                  onOpenJob: openFactoryJob,
+                  onWork: (repo, t) => void workOnTicket(repo, t),
+                  onFactory: (repo) => {
+                    openFactory();
+                    setFactorySetup({ repo });
+                  },
+                  onPaste: () => setPasting(true),
+                  onCopied: showToast,
+                }}
               />
             </CrashGuard>
           ) : factoryOpen ? (
@@ -600,7 +615,7 @@ export default function App() {
         <HandIn
           repos={tickets.repos}
           repo={tickets.repo.settings.path}
-          onRepo={tickets.pickRepo}
+          onRepo={tickets.pick}
           onHandIn={(text, pasted) => factory.act<HandedIn>({ do: "handIn", repo: tickets.repo?.settings.path ?? "", text, pasted })}
           onClose={() => setPasting(false)}
         />

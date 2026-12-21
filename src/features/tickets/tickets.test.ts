@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { JobView, RepoView } from "../../shared/api";
 import type { FloorJob } from "../factory/line";
-import { groupTickets, keepTicket, NO_FILTERS, onLineIndex, priorityOf, sortTickets, sourcesFor, statusTone, toggleBatch, viewCounts, workOrder, type Row } from "./tickets";
+import { groupTickets, keepTicket, NO_FILTERS, onLineIndex, placesFor, priorityOf, sortTickets, sourceOf, statusTone, toggleBatch, viewCounts, workOrder, type Row } from "./tickets";
 
 const row = (key: string, more: Partial<Row> = {}): Row => ({
   source: "linear",
@@ -17,17 +17,25 @@ const row = (key: string, more: Partial<Row> = {}): Row => ({
   url: null,
   ...more,
 });
-const repo = (tracker: string, web: string | null) => ({ config: { tracker }, web }) as unknown as RepoView;
+const repo = (path: string, tracker: string | null) => ({ settings: { path }, name: path, config: tracker && { tracker } }) as unknown as RepoView;
 const job = (source: string, key: string, more: object): FloorJob => ({
   view: { dir: `/jobs/${key}`, job: { ticket: { source, key }, pr: null, outcome: null, ...more } } as unknown as JobView,
   repo: {} as RepoView,
 });
 
 describe("tickets", () => {
-  it("come from the repo's own tracker first, then the others it can read", () => {
-    expect(sourcesFor(repo("linear", "https://github.com/a/b"), ["plane"])).toEqual(["linear", "github", "plane"]);
-    expect(sourcesFor(repo("files", null), [])).toEqual(["files"]);
-    expect(sourcesFor(undefined, ["linear"])).toEqual([]);
+  it("list factory repos first, then project folders with no factory", () => {
+    const places = placesFor([repo("/a", "linear"), repo("/b", null)], ["/A/", "/c"], (p) => p.slice(1));
+    expect(places.map((p) => [p.path, Boolean(p.repo)])).toEqual([
+      ["/a", true],
+      ["/c", false],
+    ]);
+  });
+
+  it("come from the factory's own tracker, or GitHub while browsing a repo with none", () => {
+    expect(sourceOf({ path: "/a", name: "a", repo: repo("/a", "plane") }, false)).toBe("plane");
+    expect(sourceOf({ path: "/c", name: "c" }, false)).toBeUndefined();
+    expect(sourceOf({ path: "/c", name: "c" }, true)).toBe("github");
   });
 
   it("know where they are on the line", () => {

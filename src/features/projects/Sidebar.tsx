@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { showCombo } from "../../shared/keys";
-import { ICON, Stroke } from "../../shared/ui/Icons";
+import { ICON } from "../../shared/ui/Icons";
 import type { Machine, Project } from "../../shared/types";
 import type { MenuAt } from "../../shared/ui/ContextMenu";
 import type { AlertKind } from "../alerts/notify";
@@ -10,13 +10,13 @@ import { busyBots } from "./cards";
 import { sideBucket } from "./floor";
 import { HoverCard, useHoverCard, type Access } from "./HoverCard";
 import { ProjectCard } from "./ProjectCard";
-import { NewButton, SideHead, SideSection, UnreadDot } from "./SideBits";
+import { NewButton, SideHead, SideSection } from "./SideBits";
 import { inFilter, liveFilter, SideFoot, type MachineFilter } from "./SideFoot";
+import { SectionSwitch, type Section, type SectionInfo } from "./SectionSwitch";
 import { sideGroups, type SideView } from "./sideView";
 import { ViewMenu } from "./ViewMenu";
 
-/** The sidebar's sections; Factory, Tickets and Pull requests also fill the main pane. */
-export type Section = "projects" | "bots" | "factory" | "tickets" | "pulls";
+export type { Section };
 type Flags = Record<string, boolean>;
 
 const flip = (id: string) => (flags: Flags) => ({ ...flags, [id]: !flags[id] });
@@ -107,22 +107,25 @@ export function Sidebar({
   const visible = work.filter((p) => inFilter(p, shownFilter));
   const unreadWhere = (bot: boolean) => Object.keys(unread).some((id) => projects.find((p) => p.id === id && Boolean(p.bot) === bot));
   const hovered = hover.hover && !renaming && projects.find((p) => p.id === hover.hover?.id);
+  const sections: SectionInfo[] = [
+    { id: "projects", icon: ICON.folder, label: "Projects", desc: "Chats with your crews", count: work.filter((p) => sideBucket(p) === "needs").length, tone: "needs", unread: unreadWhere(false) },
+    { id: "bots", icon: ICON.bot, label: "Bots", desc: "Your characters and the Break Room", count: busyBots(projects, bots.roster).size, tone: "quiet", unread: unreadWhere(true) },
+    { id: "factory", icon: ICON.factory, label: "Factory", desc: "Tickets in, draft PRs out", count: pages.factory.waiting || pages.factory.running, tone: pages.factory.waiting ? "copper" : "quiet" },
+    { id: "tickets", icon: ICON.ticket, label: "Tickets", desc: "Pick work for the factory", count: pages.tickets.batch, tone: "amber" },
+    { id: "pulls", icon: ICON.pull, label: "Pull requests", desc: "Open pull requests across repos", count: pages.pulls.needs, tone: pages.pulls.failing ? "needs" : "quiet" },
+  ];
 
   return (
     <aside className="side" aria-label="Sidebar">
-      <nav className="side-nav" aria-label="Sections">
-        <NavItem on={tab === "projects"} icon={ICON.folder} label="Projects" unread={unreadWhere(false)} count={work.filter((p) => sideBucket(p) === "needs").length} tone="needs" onClick={() => onSection("projects")} />
-        <NavItem on={tab === "bots"} icon={ICON.bot} label="Bots" unread={unreadWhere(true)} count={busyBots(projects, bots.roster).size} onClick={() => onSection("bots")} />
-        <NavItem on={tab === "factory"} icon={ICON.factory} label="Factory" count={pages.factory.waiting || pages.factory.running} tone={pages.factory.waiting ? undefined : "quiet"} onClick={() => onSection("factory")} />
-        <NavItem on={tab === "tickets"} icon={ICON.ticket} label="Tickets" count={pages.tickets.batch} tone="amber" onClick={() => onSection("tickets")} />
-        <NavItem on={tab === "pulls"} icon={ICON.pull} label="Pull requests" count={pages.pulls.needs} tone={pages.pulls.failing ? "needs" : undefined} onClick={() => onSection("pulls")} />
+      <div className="side-switch-slot">
+        <SectionSwitch sections={sections} current={tab} onSection={onSection} onSettings={onSettings} />
         <Hint id="bots" ready={tab === "bots"} place="below">
           Bots are characters who remember you. Chat with one, put a few on a team, or build your own in the Break Room.
         </Hint>
         <Hint id="menu" ready={tab === "projects" && work.some((p) => p.messages.some((m) => m.kind === "reply" && m.done))} place="below">
           Right-click a project in this list to rename it, fire its foreman or close it.
         </Hint>
-      </nav>
+      </div>
       {tab === "factory" ? (
         pages.factory.list
       ) : tab === "tickets" ? (
@@ -177,19 +180,8 @@ export function Sidebar({
           </div>
         </>
       )}
-      <SideFoot projects={work} machines={machines} filter={shownFilter} onFilter={setFilter} onAddMachine={onAddMachine} onSettings={onSettings} update={update} score={score} />
+      <SideFoot projects={work} machines={machines} filter={shownFilter} onFilter={setFilter} onAddMachine={onAddMachine} update={update} score={score} />
       {hovered && hover.hover && <HoverCard project={hovered} heat={heats[hovered.id] ?? 0} now={now} access={access} top={hover.hover.top} left={hover.hover.left} />}
     </aside>
-  );
-}
-
-/** A section in the nav, with its badge: red needs you, amber is picked and waiting, copper is busy. */
-function NavItem({ on, icon, label, unread, count, tone, onClick }: { on: boolean; icon: string; label: string; unread?: boolean; count?: number; tone?: "needs" | "amber" | "quiet"; onClick: () => void }) {
-  return (
-    <button type="button" aria-current={on ? "page" : undefined} className={on ? "on" : ""} onClick={onClick}>
-      <Stroke d={icon} size={15} width={2} />
-      {label}
-      {count ? <span className={`side-tab-count${tone ? ` ${tone}` : ""}`}>{count}</span> : unread ? <UnreadDot label="Unread" /> : null}
-    </button>
   );
 }

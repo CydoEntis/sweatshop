@@ -15,6 +15,7 @@ export function SideItem({
   icon,
   label,
   sub,
+  subTone,
   count,
   tone,
   action,
@@ -24,6 +25,8 @@ export function SideItem({
   icon?: ReactNode;
   label: string;
   sub?: string;
+  /** Copper when the line under it is a problem to fix. */
+  subTone?: "copper";
   count?: number;
   tone?: "red" | "copper" | "amber";
   action?: string;
@@ -34,7 +37,7 @@ export function SideItem({
       {icon}
       <span className="col grow minw0">
         <span className="ellipsis">{label}</span>
-        {sub && <span className="tiny dim mono ellipsis">{sub}</span>}
+        {sub && <span className={`tiny mono ellipsis ${subTone === "copper" ? "side-item-off" : "dim"}`}>{sub}</span>}
       </span>
       {action ? <span className="side-item-action">{action}</span> : count !== undefined && <span className={`side-item-count${tone ? ` ${tone}` : ""}`}>{count}</span>}
     </button>

@@ -120,10 +120,14 @@ releases.
 
 ## Bots
 
-The sidebar's **Bots** tab lists your bots (on the bench, idle, fired), with a dot on the ones working
+The sidebar's section switch (Projects, Bots, Factory, Tickets, Pull requests) picks what the
+column lists, with a dot on the closed switch when another section needs you. **Bots** lists your bots (on the bench, idle, fired), with a dot on the ones working
 right now; right-click one to edit, bench, fire or rehire it. A bot is a saved character: a look, a
 personality, which agent it runs on, and a record (orders, tokens burned, times fired, its last 8
-jobs). Eight starter bots come with it, **Build a bot** makes your own, and the hard-hat button
+jobs). **Build a bot** makes one on a single screen: a name (or a random one), a tagline, one of
+eight ready-made characters to start from, the look part by part with ◀ ▶, a strength, a
+personality, its agent and model, and what it says when hired, fired and rehired. Hover or hold
+the portrait to see it rage. The hard-hat button
 opens the Break Room: every bot grouped by where it is (on the clock, on the bench, idle, fired),
 and for the one you pick, what it's doing now, what it's good at, its ratings and its recent work.
 Projects stay on the standard crew unless you pick a bot team.
@@ -168,9 +172,11 @@ pasted text, and Linear or Plane tickets read by the agent through your own conn
 tracker in Claude Code (its MCP server). A ticket the agent can't read waits for you to paste its
 text.
 
-**Picking tickets.** The Tickets page lists the open tickets of the repo they'd go into, from every
-tracker it can read: GitHub issues through `gh`, ticket files, and Linear or Plane once you add a key
-in Settings → Machines & accounts. Press + (or X) to add tickets to a batch, worked in the order
+**Picking tickets.** The Tickets column lists your repos: those with a factory, with their tracker
+and open count, then project folders with none yet. The page shows one repo's open tickets from its
+factory's tracker, with quick views (all open, mine, not on the line, urgent and high). A repo with
+no factory explains the page and offers setup, or a read-only browse of its GitHub issues. A tracker
+that can't be read says why and takes its key or `gh auth login` right there. Press + (or X) to add tickets to a batch, worked in the order
 picked, then hand the batch in; open one to read it in full, send it straight in (F), or put it in a
 chat on its repo as an order to edit and send ("Work on it"). Tickets already on the line show where
 they are. A key is tried
@@ -179,7 +185,7 @@ the Keychain on a Mac, the desktop keyring on Linux); with no secure store it is
 key is sent only to the tracker it belongs to, never shown again, and never written to a file or log.
 Sweatshop only reads: it never changes, comments on or closes a ticket. A picked Linear or Plane
 ticket starts its job with the text already read. Plane needs its address, workspace and project id
-in Factory setup; Linear can be narrowed to one team.
+in the factory's settings; Linear can be narrowed to one team.
 
 **Pull requests.** The Pull requests page lists every GitHub project's pull requests through your
 own `gh`, with their checks, review state and size; the factory's own are linked to the job that
@@ -196,13 +202,13 @@ everything else. Codex stations run read-only, except the builder, which writes 
 Each station is told what it needs in its message, so reviewers never see the builder's report.
 Sweatshop commits the builder's work itself.
 
-**Changing the line.** Factory setup has three tabs. Basics: the repo, where tickets come from, the
-checks, the agent, jobs at once, when to wait for you, the budget and protected folders. Stations:
-who works each station, as Sweatshop's built-in agent, instructions you write there (start from the
-built-in ones with Customise), or one of the repo's agent files in `.claude/agents/`; and the
-reviewers, where you can add your own that join when intake flags their area. Rules: how many times
-a job is sent back before it waits for you, how long checks may run, branch names and a pull request
-footer. Nobody edits the files by hand.
+**Setting up and changing the line.** A new factory is four steps: the repo, where its tickets
+come from (checked live before you can go on), its setup and check commands, then a review. After
+that, **Factory settings** has sections for the line, the agent, limits, commands and checks,
+tickets and pull requests, and saves as you go. The line shows each station as a tile; pick one to
+choose who works it (Sweatshop's built-in agent, instructions you write, or one of the repo's agent
+files in `.claude/agents/`), the areas intake can flag, and the inspection reviewers, where you can
+add your own that join when intake flags their area. Nobody edits the files by hand.
 
 **Files.** Settings are in `.factory/local.json` (never committed: setup adds the factory's paths to
 git's own exclude list) or a team's `.factory/config.json`; the line in `.factory/pipeline.json` and

@@ -65,6 +65,37 @@ export type Bot = {
 };
 
 export const TAG_COLOR: Record<BotTag, string> = { Fast: "#F5C542", Careful: "#6FD6A8", Cheap: "#7FB0FF", Chaotic: "#FF5A6B" };
+export const TAG_LINE: Record<BotTag, string> = { Fast: "Ships quick, cuts corners", Careful: "Slow, tests everything", Cheap: "Fewest tokens", Chaotic: "Who knows" };
+
+/** The parts of a look picked one at a time in the builder, in the order they're listed. */
+export const LOOK_PARTS = [
+  { key: "head", label: "Head", options: HEADS },
+  { key: "eyes", label: "Eyes", options: EYES },
+  { key: "mouth", label: "Mouth", options: MOUTHS },
+  { key: "top", label: "Up top", options: TOPS },
+  { key: "holding", label: "Holding", options: HOLDING },
+  { key: "wear", label: "Wear and tear", options: WEAR },
+] as const satisfies readonly { key: keyof Omit<BotLook, "paint">; label: string; options: readonly string[] }[];
+export type LookPart = (typeof LOOK_PARTS)[number];
+
+/** The next or previous option of one part, wrapping round at either end. */
+export function stepPart(look: BotLook, part: LookPart, by: 1 | -1): BotLook {
+  const options: readonly string[] = part.options;
+  const at = Math.max(0, options.indexOf(look[part.key]));
+  return { ...look, [part.key]: options[(at + by + options.length) % options.length] };
+}
+
+/** Names the builder's dice picks from. */
+export const BOT_NAMES = ["Sprocket", "Gasket", "Rivet", "Crank", "Sputter", "Clank", "Dusty", "Grinder", "Ratchet", "Smudge", "Fuse", "Bolt", "Widget", "Soot", "Clunk", "Gearbox", "Static", "Mildew", "Busby", "Torque"] as const;
+
+/** A random name that isn't the one it has now. */
+export function randomName(current: string, random: () => number = Math.random): string {
+  const others = BOT_NAMES.filter((n) => n !== current);
+  return others[Math.floor(random() * others.length) % others.length] ?? BOT_NAMES[0];
+}
+
+/** "The Intern" goes by "Intern": the first word of the name, without "The". */
+export const shortName = (name: string) => name.trim().replace(/^the\s+/i, "").split(/\s+/)[0] ?? "";
 export const STATUS_WORD: Record<BotStatus, string> = { hire: "Idle", bench: "On the bench", fired: "Fired" };
 
 /** What a bot is good at and should be kept away from, and its ratings (Speed, Care, Thrift, Chaos, 1–5). */
@@ -197,6 +228,12 @@ export const BOT_TEMPLATES: Bot[] = [
     { hired: "Love the energy. Let's circle up.", fired: "Let's take this offline.", rehired: "Great to re-align with you." },
   ),
 ];
+
+/** Starting a bot over from a template: its look, strength, personality and lines; the bot keeps its id, agent and any name it has. */
+export function withTemplate(bot: Bot, template: Bot): Bot {
+  const { look, tag, personality, line, lines } = template;
+  return { ...bot, look, tag, personality, line, lines, from: template.id, name: bot.name.trim() ? bot.name : shortName(template.name) };
+}
 
 /** A new bot that starts as a copy of a template, under its own id. */
 export const fromTemplate = (template: Bot, id: string): Bot => ({ ...template, id, from: template.id, status: "hire", record: NO_RECORD });

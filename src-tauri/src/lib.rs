@@ -46,6 +46,8 @@ pub fn run() {
             factory::window::factory_line,
             factory::window::factory_line_save,
             factory::window::factory_tickets,
+            factory::window::factory_tickets_try,
+            factory::window::factory_repo_web,
             factory::window::factory_ticket_labels,
             factory::window::factory_ticket_text,
             projects::pulls::pull_requests,

@@ -1,19 +1,20 @@
-import type { RepoView } from "../../shared/api";
+import type { FactorySetup, RepoView } from "../../shared/api";
 import type { Provider } from "../../shared/types";
 
 export const TRACKERS = [
-  { value: "github", name: "GitHub issues", desc: "The repo's issues, read with your gh login." },
-  { value: "linear", name: "Linear", desc: "Read with a key from Settings, or the agent's own Linear connection." },
-  { value: "plane", name: "Plane", desc: "Read with a key from Settings, or the agent's own Plane connection." },
-  { value: "files", name: "Files in the repo", desc: "One Markdown file per ticket, in .factory/tickets/." },
+  { value: "github", name: "GitHub issues", desc: "Uses your gh login. No key." },
+  { value: "linear", name: "Linear", desc: "A personal API key, team optional." },
+  { value: "plane", name: "Plane", desc: "Address, workspace and project." },
+  { value: "files", name: "Markdown files", desc: "One .md file per ticket, in the repo." },
 ] as const;
 export type Tracker = (typeof TRACKERS)[number]["value"];
 
+/** The budget's quick picks; 0 is no limit. */
 export const BUDGETS = [
-  { value: 500_000, name: "500k tokens" },
-  { value: 1_000_000, name: "1M tokens" },
-  { value: 2_000_000, name: "2M tokens" },
-  { value: 5_000_000, name: "5M tokens" },
+  { value: 500_000, name: "500k" },
+  { value: 1_000_000, name: "1M" },
+  { value: 2_000_000, name: "2M" },
+  { value: 5_000_000, name: "5M" },
   { value: 0, name: "No limit" },
 ];
 
@@ -26,8 +27,14 @@ export const CHECK_LIMITS = [
   { value: 7200, name: "2 hours" },
 ];
 export const DEFAULT_BRANCH = "factory/{id}-{slug}";
-/** The repo dropdown's last option, which opens the folder picker. */
-export const CHOOSE = "";
+/** The fill-ins the engine knows for branch names and the pull request footer. */
+export const BRANCH_FIELDS = ["id", "slug", "key", "team", "number"] as const;
+export const FOOTER_FIELDS = ["key", "id", "url"] as const;
+/** A made-up ticket, to show what a branch name and footer come out as. */
+const EXAMPLE: Record<string, string> = { id: "eng-442", slug: "dark-mode-flicker", key: "ENG-442", team: "eng", number: "442", url: "https://linear.app/acme/issue/ENG-442" };
+
+/** A branch name or footer with the example ticket's values filled in. */
+export const filled = (template: string) => template.replace(/\{(\w+)\}/g, (all, name: string) => EXAMPLE[name] ?? all);
 
 export type Form = {
   repo: string;
@@ -38,6 +45,9 @@ export type Form = {
   planeUrl: string;
   checks: string[];
   prepare: string[];
+  /** Commands switched off: kept in view to switch back on, never run. */
+  checksOff: string[];
+  prepareOff: string[];
   base: string | null;
   concurrency: number;
   pauseAll: boolean;
@@ -62,6 +72,8 @@ export function blankForm(repo: string, provider: Provider): Form {
     planeUrl: "",
     checks: [],
     prepare: [],
+    checksOff: [],
+    prepareOff: [],
     base: null,
     concurrency: 2,
     pauseAll: false,
@@ -85,6 +97,8 @@ export function formOf(r: RepoView): Form {
     planeUrl: c?.planeUrl ?? "",
     checks: c?.checks ?? [],
     prepare: c?.prepare ?? [],
+    checksOff: [],
+    prepareOff: [],
     base: c?.base ?? null,
     concurrency: c?.concurrency ?? 2,
     pauseAll: c?.pauseAll ?? false,
@@ -97,3 +111,33 @@ export function formOf(r: RepoView): Form {
     prFooter: c?.prFooter ?? "",
   };
 }
+
+const textOrNull = (text: string) => text.trim() || null;
+
+/** What the service saves for a form; `kept` holds what the form doesn't change, from the repo as it is. */
+export function toSetup(form: Form, kept?: RepoView): FactorySetup {
+  return {
+    repo: form.repo,
+    tracker: form.tracker,
+    project: textOrNull(form.project),
+    workspace: textOrNull(form.workspace),
+    planeUrl: textOrNull(form.planeUrl),
+    checks: form.checks.filter((c) => c.trim()),
+    prepare: form.prepare.filter((c) => c.trim()),
+    base: form.base,
+    concurrency: form.concurrency,
+    pauseAll: form.pauseAll,
+    protectedPaths: form.protectedPaths,
+    prFooter: textOrNull(form.prFooter),
+    roundCap: form.roundCap,
+    checkTimeoutS: form.checkTimeoutS,
+    branch: form.branch.trim() || DEFAULT_BRANCH,
+    provider: form.provider,
+    model: form.model || null,
+    effort: kept?.settings.effort ?? null,
+    allow: kept?.settings.allow ?? [],
+  };
+}
+
+/** The parts of a form that decide where tickets come from: a change means checking again. */
+export const sourceOf = (form: Form) => [form.repo, form.tracker, form.project.trim(), form.workspace.trim(), form.planeUrl.trim()].join("\n");
