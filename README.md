@@ -44,7 +44,9 @@ orders right after a reply build a streak multiplier, and ranks run from "Mildly
 effects: Off (base colours only), Low (a first tint), Medium (up to orange, gentle flames, points),
 High (everything, the default) or Extreme (taller flames, more embers, longer shakes, a burning
 window edge). Rage scores the same at every level. All motion switches off under the system's
-reduced-motion setting.
+reduced-motion setting. On start-up the mascot smashes through a brick wall while the app loads
+(about a second and a half; a click or key skips it); with effects Off or reduced motion the logo
+just fades in.
 
 ### Achievements
 

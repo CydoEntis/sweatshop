@@ -1,0 +1,164 @@
+/* ——— The start-up splash: a wall cracks and the mascot punches through ——— */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  overflow: hidden;
+  background: #0a0807;
+  cursor: default;
+  transition: opacity 0.32s ease-in, transform 0.32s ease-in;
+}
+.splash.leaving {
+  opacity: 0;
+  transform: scale(1.06);
+  pointer-events: none;
+}
+.splash-stage {
+  position: absolute;
+  inset: 0;
+}
+.burst .splash-stage {
+  animation: splash-quake 0.9s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* Behind the wall: the furnace the mascot comes out of. */
+.splash-glow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 46%, #ff6a1a55 0%, #ff3b1f22 28%, transparent 60%),
+    radial-gradient(circle at 50% 120%, #ff3b1f40, transparent 55%),
+    #0b0806;
+}
+.burst .splash-glow {
+  animation: splash-heat 1.6s ease-in-out 0.5s infinite alternate;
+}
+
+.splash-logo {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.splash-mascot {
+  width: min(30vmin, 240px);
+  filter: drop-shadow(0 18px 40px #000c) drop-shadow(0 0 30px #ff5a1f55);
+}
+.splash-word {
+  width: min(50vmin, 420px);
+  filter: drop-shadow(0 10px 24px #000c);
+}
+.burst .splash-mascot {
+  animation: splash-punch 0.62s cubic-bezier(0.2, 1.5, 0.4, 1) 0.5s both;
+}
+.burst .splash-word {
+  animation: splash-slam 0.5s cubic-bezier(0.5, 0, 0.3, 1.4) 0.78s both;
+}
+.calm .splash-logo {
+  animation: splash-fade 0.4s ease-out both;
+}
+
+/* The wall: concrete block with mortar lines, in pieces that hold together until the punch. */
+.splash-wall {
+  position: absolute;
+  inset: 0;
+}
+.splash-shard {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 50%, transparent 30%, #0a0807cc 100%),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='92'><rect width='220' height='92' fill='%231b1714'/><rect x='2' y='2' width='106' height='42' fill='%23211c18'/><rect x='112' y='2' width='106' height='42' fill='%231d1916'/><rect x='-53' y='48' width='106' height='42' fill='%23191512'/><rect x='57' y='48' width='106' height='42' fill='%23231e1a'/><rect x='167' y='48' width='106' height='42' fill='%231e1a16'/><path d='M0 0H220M0 46H220M0 0V46M110 0V46M55 46V92M165 46V92' stroke='%230b0907' stroke-width='4'/></svg>") center / 220px 92px,
+    #1b1714;
+  animation: splash-shatter 0.75s cubic-bezier(0.2, 0.7, 0.3, 1) 0.5s both;
+}
+.splash-cracks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  animation: splash-gone 0.12s linear 0.52s both;
+}
+.splash-cracks polyline {
+  fill: none;
+  stroke: #ffb347;
+  stroke-width: 3;
+  stroke-linejoin: round;
+  stroke-dasharray: 2400;
+  stroke-dashoffset: 2400;
+  filter: drop-shadow(0 0 6px #ff6a1a) drop-shadow(0 0 14px #ff3b1f);
+  animation: splash-crack 0.45s cubic-bezier(0.6, 0, 0.9, 0.4) 0.05s forwards;
+}
+.splash-dust {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 2px;
+  background: #8a7a68;
+  opacity: 0;
+  animation: splash-dust 0.9s cubic-bezier(0.1, 0.8, 0.3, 1) both;
+}
+.splash-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 48%, #fff4d6, #ffb347 30%, transparent 70%);
+  opacity: 0;
+}
+.burst .splash-flash {
+  animation: splash-flash 0.32s ease-out 0.5s both;
+}
+
+@keyframes splash-quake {
+  0%, 8% { transform: none; }
+  20% { transform: translate(-1px, 1px); }
+  32% { transform: translate(2px, -1px); }
+  44% { transform: translate(-3px, 2px) rotate(-0.3deg); }
+  56% { transform: translate(9px, -7px) rotate(0.6deg); }
+  64% { transform: translate(-8px, 6px) rotate(-0.5deg); }
+  74% { transform: translate(5px, -3px); }
+  86% { transform: translate(-2px, 1px); }
+  100% { transform: none; }
+}
+@keyframes splash-crack {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes splash-gone {
+  to { opacity: 0; }
+}
+@keyframes splash-shatter {
+  0% { transform: none; opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) rotate(var(--spin)) scale(1.5); opacity: 0; }
+}
+@keyframes splash-punch {
+  0% { transform: scale(0.35) rotate(-8deg); opacity: 0; }
+  40% { opacity: 1; }
+  70% { transform: scale(1.14) rotate(3deg); }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes splash-slam {
+  0% { transform: scale(2.6) rotate(-10deg); opacity: 0; }
+  60% { opacity: 1; }
+  100% { transform: rotate(-3deg); opacity: 1; }
+}
+@keyframes splash-flash {
+  0% { opacity: 0; }
+  20% { opacity: 0.9; }
+  100% { opacity: 0; }
+}
+@keyframes splash-dust {
+  0% { transform: translate(-50%, -50%); opacity: 0.9; }
+  100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(200deg); opacity: 0; }
+}
+@keyframes splash-heat {
+  to { filter: brightness(1.25); }
+}
+@keyframes splash-fade {
+  from { opacity: 0; transform: scale(0.96); }
+}
