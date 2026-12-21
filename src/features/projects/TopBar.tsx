@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from "react";
-import { sessionTitle } from "./floor";
+import { sessionTitle, sideBucket } from "./floor";
 import { compactNumber, withCommas } from "../../shared/format";
 import { isMac, showCombo } from "../../shared/keys";
 import { LEVELS } from "../rage/rage";
@@ -180,6 +180,7 @@ export function PaneHead(props: {
   onPulls?: () => void;
 }) {
   const { project, accent } = props;
+  const bucket = sideBucket(project);
   return (
     <div className="pane-head">
       <div className="where">
@@ -192,12 +193,18 @@ export function PaneHead(props: {
         </span>
         <span className="sub">
           <span className="ellipsis">
-            {/* The folder and branch sit under the message box; up here it's what's working and how it feels. */}
+            {/* The folder and branch sit under the message box; up here it's what the project is doing, then how the foreman feels about it. */}
             {project.bot
               ? "Bot"
               : project.team
                 ? `${project.foreman?.badge ?? "PM"} · PM`
                 : PROVIDERS[project.provider].label}
+            {bucket !== "idle" && (
+              <>
+                {" · "}
+                <span className={`state ${bucket}`}>{bucket === "working" ? "working" : "needs you"}</span>
+              </>
+            )}
             {project.foreman && (
               <>
                 {" · "}

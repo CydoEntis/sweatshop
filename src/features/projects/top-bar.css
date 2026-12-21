@@ -46,6 +46,14 @@
   border-radius: 4px;
   font-size: 10.5px;
 }
+/* What the project is doing; the mood after it is only how the foreman feels about that. */
+.where .state {
+  font-weight: 650;
+  color: var(--ink);
+}
+.where .state.needs {
+  color: #ff8a65;
+}
 .where .mood {
   font-weight: 650;
 }
