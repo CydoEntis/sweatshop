@@ -8,7 +8,13 @@ import type { BotLook } from "../bots/bots";
 import { ChangedFiles, LineCounts, totals } from "./Diff";
 import { Markdown } from "./Markdown";
 import { HelperFace, TaskTags } from "../crew/HelperBits";
-import { Dots } from "../../shared/ui/Dots";
+import { LiveStatus } from "./LiveLine";
+
+/** The last thing the foreman did, to show it is still moving: the tool and what it was pointed at. */
+const lastStep = (m: Reply) => {
+  const t = m.tools[m.tools.length - 1];
+  return t ? `${t.name} ${firstLine(t.detail)}`.trim() : undefined;
+};
 import { crewWord, openSection, quoteOf, type Section } from "./chatText";
 import {
   copyText,
@@ -78,7 +84,7 @@ export function ReplyBlock({
       />
     ) : null;
   if (live && !m.text && !m.crew.length && !m.tools.length)
-    return <Working {...speaker} accent={accent} text="Reading your order…" />;
+    return <Working {...speaker} accent={accent} text="Reading your order…" startedAt={m.startedAt} />;
 
   // A question block shows as a picker over the message box; here only its question stays.
   const { text: words, ask } = splitAsk(m.text);
@@ -128,7 +134,7 @@ export function ReplyBlock({
               </>
             )}
             {m.scrapped && <span className="pill bad">Scrapped</span>}
-            {live && <Dots color={accent} />}
+            {live && <LiveStatus accent={accent} startedAt={m.startedAt} step={lastStep(m)} />}
           </div>
         )}
         {said && (

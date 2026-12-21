@@ -5,6 +5,7 @@ import type { Provider } from "../../shared/types";
 import { BotPortrait } from "../bots/BotPortrait";
 import type { BotLook } from "../bots/bots";
 import { Dots } from "../../shared/ui/Dots";
+import { LiveClock } from "./LiveLine";
 import { ZoomImage } from "../../shared/ui/ZoomImage";
 import { ForemanAvatar, Stroke } from "../../shared/ui/Icons";
 import { reportError } from "../../shared/problems";
@@ -68,12 +69,13 @@ export function Face({ face, heat }: Speaker) {
 }
 
 /** A reply with nothing in it yet: the face, the dots, and what the foreman is up to. */
-export function Working({ accent, text, ...speaker }: Speaker & { accent: string; text: string }) {
+export function Working({ accent, text, startedAt, ...speaker }: Speaker & { accent: string; text: string; startedAt?: number }) {
   return (
     <div className="working">
       <Face {...speaker} />
       <Dots color={accent} />
       {text}
+      {startedAt !== undefined && <LiveClock startedAt={startedAt} />}
     </div>
   );
 }
