@@ -10,15 +10,42 @@
   max-height: 140px;
   overflow: auto;
 }
-.side-update {
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 8px;
+/* In the title bar, by the search box: it breathes a ring so nobody misses that an update is waiting. */
+.update-pill {
+  height: 26px;
+  padding: 0 11px 0 8px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   background: var(--yellow);
   color: var(--c-0a0908, #0a0908);
   font-size: 12px;
   font-weight: 800;
   flex: none;
+  animation: update-ring 2.4s ease-out infinite;
+}
+.update-pill svg {
+  animation: update-hop 2.4s ease-in-out infinite;
+}
+@keyframes update-ring {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--yellow) 55%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 9px transparent;
+  }
+}
+@keyframes update-hop {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(-2px);
+  }
 }
 
 /* ——— Settings → Updates ——— */

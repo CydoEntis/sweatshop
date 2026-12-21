@@ -34,7 +34,6 @@ export function SideFoot({
   onFilter,
   onAddMachine,
   onSettings,
-  update,
   score,
 }: {
   projects: Project[];
@@ -43,7 +42,6 @@ export function SideFoot({
   onFilter: (f: MachineFilter) => void;
   onAddMachine: () => void;
   onSettings: () => void;
-  update?: { version: string; onOpen: () => void };
   score: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -71,11 +69,6 @@ export function SideFoot({
             onAddMachine();
           }}
         />
-      )}
-      {update && (
-        <button type="button" className="side-update" title={`Sweatshop ${update.version} is out. Install it from Settings.`} onClick={update.onOpen}>
-          Update to {update.version}
-        </button>
       )}
       {score}
       <div className="side-bottom">

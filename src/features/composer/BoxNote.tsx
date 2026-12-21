@@ -12,7 +12,8 @@ export function BoxNote({ project, note, swarm, crew, crewOpen, onCrewOpen }: { 
       ) : (
         <>
           <WorkingOn project={project} swarm={swarm} />
-          {crew && (
+          {/* The plain crew is the default and says nothing; the chip appears once a bot team is on, to change or drop it. "Put a bot team on it…" is in the project menu. */}
+          {crew?.team && (
             <span className="crew-note-wrap" data-menu>
               <button type="button" className={`crew-note${crewOpen ? " on" : ""}`} aria-expanded={crewOpen} title="Standard crew, or a bot team run by a PM bot" onClick={() => onCrewOpen(!crewOpen)}>
                 {crew.label}

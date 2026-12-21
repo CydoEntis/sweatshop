@@ -42,7 +42,6 @@ export function Sidebar({
   score,
   view,
   onView,
-  update,
   bots,
   unread,
   section,
@@ -78,7 +77,6 @@ export function Sidebar({
   view: SideView;
   onView: (view: SideView) => void;
   /** A newer Sweatshop, waiting to be installed from Settings. */
-  update?: { version: string; onOpen: () => void };
   /** Projects and bot chats that finished or need the boss since they last looked. */
   unread: Record<string, AlertKind>;
   /** The Bots tab: the roster, each bot's chat, and the doors to the Break Room. */
@@ -180,7 +178,7 @@ export function Sidebar({
           </div>
         </>
       )}
-      <SideFoot projects={work} machines={machines} filter={shownFilter} onFilter={setFilter} onAddMachine={onAddMachine} onSettings={onSettings} update={update} score={score} />
+      <SideFoot projects={work} machines={machines} filter={shownFilter} onFilter={setFilter} onAddMachine={onAddMachine} onSettings={onSettings} score={score} />
       {hovered && hover.hover && <HoverCard project={hovered} heat={heats[hovered.id] ?? 0} now={now} access={access} top={hover.hover.top} left={hover.hover.left} />}
     </aside>
   );

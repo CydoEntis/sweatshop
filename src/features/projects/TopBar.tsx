@@ -16,9 +16,12 @@ import type { Guarded } from "../sandbox/sandbox";
 export function TitleBar({
   level,
   palette,
+  update,
 }: {
   level: RageLevel;
   palette: { keys: string; onOpen: () => void };
+  /** A newer version is out: the pill that says so, and opens Settings → Updates. */
+  update?: { version: string; onOpen: () => void };
 }) {
   return (
     // Drag it to move the window, double-click to maximise.
@@ -53,6 +56,12 @@ export function TitleBar({
         <span className="grow">Search or run a command</span>
         <kbd>{showCombo(palette.keys)}</kbd>
       </button>
+      {update && (
+        <button type="button" className="update-pill" title={`Sweatshop ${update.version} is out. Click to install it.`} onClick={update.onOpen}>
+          <Stroke d={ICON.up} size={13} width={2.6} />
+          Update to {update.version}
+        </button>
+      )}
       <WindowControls />
     </header>
   );

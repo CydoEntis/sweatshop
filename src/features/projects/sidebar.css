@@ -449,9 +449,6 @@
   width: 34px;
   height: 34px;
 }
-.side-foot .side-update {
-  margin: 0 0 6px;
-}
 .sos {
   animation: sos 4.2s steps(1, end) infinite;
 }

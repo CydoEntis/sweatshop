@@ -432,10 +432,9 @@ export default function App() {
     <div ref={stage.root} className={`app${fx.quaking && !reduced ? " boil" : ""}${reduced ? " still" : ""} fx-${settings.effects}${effects.edge && glow >= 3 ? " burning" : ""}`} style={{ borderTop: `${TOP_BAR[glow]} solid ${accent}` }} onKeyDown={onRootKey}>
       <BotDefs />
       <div className="vignette" aria-hidden style={{ boxShadow: VIGNETTE[glow] }} />
-      <TitleBar level={shownLevel} palette={{ keys: settings.keys.palette, onOpen: () => setPalette(true) }} />
+      <TitleBar level={shownLevel} palette={{ keys: settings.keys.palette, onOpen: () => setPalette(true) }} update={updates.offer && { version: updates.offer.version, onOpen: () => openSettings("updates") }} />
       <div className="body">
         <Sidebar
-          update={updates.offer && { version: updates.offer.version, onOpen: () => openSettings("updates") }}
           score={
             <ScoreCard
               accent={accent}
