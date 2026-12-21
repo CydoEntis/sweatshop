@@ -2,10 +2,10 @@ import type { Line, LineReviewer, LineView, Pick } from "../../shared/api";
 
 /** The stations with one agent each, in line order, and the built-in agent each starts with. */
 export const STATIONS = [
-  { key: "intake", name: "01 Intake", does: "Reads the ticket, accepts or turns it down, rates the risk and flags areas.", builtIn: "intake" },
-  { key: "spec", name: "02 Blueprint", does: "Writes the plan the builder follows.", builtIn: "spec-writer" },
-  { key: "build", name: "03 Assembly", does: "Builds the change in its own copy of the repo; your checks run after.", builtIn: "builder" },
-  { key: "approve", name: "05 Sign-off", does: "Reads the plan, the change and every review, and signs it off.", builtIn: "approver" },
+  { key: "intake", n: 1, name: "Intake", does: "Reads the ticket, takes it or turns it down, rates the risk and flags the areas it touches.", builtIn: "intake" },
+  { key: "spec", n: 2, name: "Blueprint", does: "Writes the plan the builder follows.", builtIn: "spec-writer" },
+  { key: "build", n: 3, name: "Assembly", does: "Builds the change in its own copy of the repo. Your checks run after.", builtIn: "builder" },
+  { key: "approve", n: 5, name: "Sign-off", does: "Reads the plan, the change and every review, and signs it off.", builtIn: "approver" },
 ] as const;
 export type StationKey = (typeof STATIONS)[number]["key"];
 

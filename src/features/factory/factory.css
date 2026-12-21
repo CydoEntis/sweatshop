@@ -839,95 +839,6 @@ button.fx-title:hover {
 .fx-link:hover {
   color: var(--ink);
 }
-.fx-setup-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 18px 22px;
-}
-.fx-setup-grid section {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-.fx-setup-grid section.wide {
-  grid-column: 1 / -1;
-}
-.fx-setup-grid .set-label {
-  margin: 0;
-}
-.fx-ticket-line {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: 9px;
-  background: var(--c-1a1612, #1a1612);
-  font-size: 12.5px;
-}
-.fx-ticket-line .fx-dot {
-  background: var(--dim2);
-}
-.fx-ticket-line.ok .fx-dot {
-  background: var(--fx-green);
-}
-.fx-ticket-line.off .fx-dot {
-  background: var(--copper);
-}
-.fx-ticket-line.off strong {
-  color: var(--copper);
-}
-.fx-commands {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.fx-step {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  background: var(--c-221e1a, #221e1a);
-  font-size: 16px;
-  font-weight: 700;
-}
-.fx-step:disabled {
-  opacity: 0.35;
-}
-.fx-step-n {
-  min-width: 22px;
-  text-align: center;
-  font-size: 22px;
-}
-.fx-chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.fx-chip-path {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 4px 3px 9px;
-  border-radius: 7px;
-  background: var(--c-221e1a, #221e1a);
-  font-size: 12px;
-}
-.fx-chip-path button {
-  display: inline-grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
-  color: var(--dim);
-}
-.fx-chip-add {
-  width: 140px;
-}
-.fx-setup-foot {
-  padding-top: 4px;
-}
-
 /* ——— The sidebar's Factory tab ——— */
 .fx-invite,
 .fx-side-repo {
@@ -1011,113 +922,6 @@ button.fx-title:hover {
     animation: none;
   }
 }
-.fx-setup-grid .seg button {
-  white-space: nowrap;
-}
-
-/* ——— Setup: tabs, the stations and the rules ——— */
-.fx-setup-tabs {
-  align-self: flex-start;
-  margin-top: 10px;
-  background: var(--c-0e0c0a, #0e0c0a);
-}
-.fx-setup-grid[hidden] {
-  display: none;
-}
-.fx-line {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.fx-station,
-.fx-station-group {
-  display: flex;
-  gap: 14px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--c-1a1612, #1a1612);
-}
-.fx-station-group {
-  flex-direction: column;
-  gap: 8px;
-}
-.fx-station-name {
-  width: 230px;
-  flex: none;
-}
-.fx-reviewer {
-  padding: 10px 12px;
-  background: var(--c-110f0d, #110f0d);
-  align-items: flex-start;
-}
-.fx-reviewer .fx-station-name {
-  width: 216px;
-}
-.fx-area {
-  width: 96px;
-  height: 26px;
-}
-.fx-source {
-  align-items: center;
-}
-.icon-btn.on {
-  color: var(--ink);
-  background: var(--c-221e1a, #221e1a);
-}
-.fx-instructions {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-.fx-instructions pre,
-.fx-instructions textarea {
-  width: 100%;
-  box-sizing: border-box;
-  height: 220px;
-  margin: 0;
-  padding: 10px 12px;
-  overflow: auto;
-  white-space: pre-wrap;
-  font-size: 11.5px;
-  line-height: 1.5;
-  resize: vertical;
-}
-.fx-instructions pre {
-  border-radius: 8px;
-  background: var(--c-0e0c0a, #0e0c0a);
-  color: var(--dim);
-}
-.fx-add-reviewer {
-  align-self: flex-start;
-}
-.fx-footer {
-  height: 64px;
-  padding: 8px 10px;
-  resize: vertical;
-}
-/* Every tab keeps the dialog the same height, so switching doesn't make it jump. */
-.fx-setup-body {
-  min-height: 560px;
-}
-/* The dialog scrolls as a whole; its parts keep their height instead of squeezing under the foot. */
-.fx-setup-body,
-.fx-setup-foot {
-  flex: none;
-}
-
-/* Plane needs three answers; they share one row and wrap on a narrow dialog. */
-.fx-plane-place {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-.fx-plane-place .grow {
-  flex: 1 1 220px;
-}
-.fx-plane-place label:not(.grow) {
-  flex: 0 1 120px;
-}
 
 /* ——— While the floor loads, and when it can't be read ——— */
 .fx-skel-title {
@@ -1166,5 +970,169 @@ button.fx-title:hover {
   padding: 10px;
   display: flex;
   flex-direction: column;
+  gap: 6px;
+}
+
+/* ——— Factory setup: the Settings layout, a section at a time ——— */
+.fx-setup-title {
+  margin-bottom: 2px;
+}
+.fx-setup-repo {
+  margin: 0 10px 14px;
+}
+.fx-setup-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.fx-setup-main .set-body {
+  flex: 1;
+}
+.fx-setup-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 28px;
+  background: var(--c-110f0d, #110f0d);
+}
+.fx-setup-input {
+  width: 280px;
+  flex: none;
+}
+.fx-setup-input.short {
+  width: 180px;
+}
+.fx-reach .dot {
+  background: var(--dim2);
+}
+.fx-reach.ok .dot {
+  background: var(--good);
+}
+.fx-reach.off .dot {
+  background: var(--bad);
+}
+.fx-reach.off .strong {
+  color: var(--bad);
+}
+.fx-commands {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fx-commands-empty {
+  padding: 2px 4px 4px;
+}
+.fx-command {
+  padding: 6px 10px 6px 16px;
+}
+.fx-command-add .btn-light {
+  height: 34px;
+}
+.fx-protected-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fx-path {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px 3px 10px;
+  border-radius: 7px;
+  background: var(--c-2a231d, #2a231d);
+  color: var(--ink);
+  font-size: 12px;
+}
+.fx-path button {
+  display: grid;
+  place-items: center;
+  color: var(--dim);
+}
+.fx-path button:hover {
+  color: var(--bad);
+}
+.fx-footer-row {
+  align-items: flex-start;
+}
+.fx-footer-text {
+  height: 64px;
+  padding: 8px 10px;
+  resize: vertical;
+}
+
+/* The stations: one card each, numbered, with their instructions opening under them. */
+.fx-line {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fx-line-note {
+  margin: -4px 2px 2px;
+}
+.fx-st {
+  border-radius: 12px;
+  background: var(--raise);
+}
+.fx-st-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 16px;
+}
+.fx-st-n {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--c-2a231d, #2a231d);
+  color: var(--orange);
+  font-size: 12px;
+  font-weight: 800;
+}
+.fx-st-open {
+  gap: 6px;
+}
+.fx-st-name {
+  width: 200px;
+  height: 30px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.fx-st-area {
+  width: 130px;
+  height: 26px;
+  margin: 0;
+}
+.fx-st-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 0 16px 14px 56px;
+}
+.fx-st-text pre,
+.fx-st-text textarea {
+  width: 100%;
+  max-height: 280px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--c-0e0c0a, #0e0c0a);
+  color: var(--ink2);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.fx-st-text textarea {
+  height: 240px;
+  resize: vertical;
+}
+.fx-add-reviewer {
+  align-self: flex-start;
   gap: 6px;
 }
