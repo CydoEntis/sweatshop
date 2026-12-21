@@ -1,45 +1,110 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { errorText, factoryTickets, type FloorView, type TicketSource } from "../../shared/api";
+import {
+  errorText,
+  factoryTickets,
+  trackerKeys,
+  type FloorView,
+  type KeyedTracker,
+  type TicketSource,
+} from "../../shared/api";
+import { reportError } from "../../shared/problems";
 import { folderName } from "../../shared/format";
 import { allJobs } from "../factory/line";
 import { handInListed } from "../factory/pick";
-import { onLineIndex, placesFor, sourceOf, ticketId, toggleBatch, type Row } from "./tickets";
+import {
+  onLineIndex,
+  placesFor,
+  sourcesFor,
+  ticketId,
+  toggleBatch,
+  type Row,
+} from "./tickets";
 
 /** Lists are asked again after this long while the page is open. */
 const FRESH_MS = 60_000;
 
-export type SourceLoad = { rows: Row[]; mine: Set<string>; more: boolean; error?: string; mineError?: string; loading: boolean; at: number };
-export type HandInResult = { ok: number; failed: { key: string; error: string }[] };
+export type SourceLoad = {
+  rows: Row[];
+  mine: Set<string>;
+  more: boolean;
+  error?: string;
+  mineError?: string;
+  loading: boolean;
+  at: number;
+};
+export type HandInResult = {
+  ok: number;
+  failed: { key: string; error: string }[];
+};
 
-const EMPTY: SourceLoad = { rows: [], mine: new Set(), more: false, loading: true, at: 0 };
+const EMPTY: SourceLoad = {
+  rows: [],
+  mine: new Set(),
+  more: false,
+  loading: true,
+  at: 0,
+};
 const NONE = new Set<string>();
 
 /** One tracker's open tickets, and which of them are the boss's. Files have no assignees to ask about. */
-async function loadSource(repo: string, source: TicketSource): Promise<Omit<SourceLoad, "loading" | "at">> {
-  const tag = (rows: { source: string }[]) => rows.map((t) => ({ ...t, source })) as Row[];
-  const [all, mine] = await Promise.allSettled([factoryTickets(repo, {}, source), source === "files" ? Promise.resolve({ tickets: [], more: false }) : factoryTickets(repo, { mine: true }, source)]);
-  if (all.status === "rejected") return { rows: [], mine: new Set(), more: false, error: errorText(all.reason) };
+async function loadSource(
+  repo: string,
+  source: TicketSource,
+): Promise<Omit<SourceLoad, "loading" | "at">> {
+  const tag = (rows: { source: string }[]) =>
+    rows.map((t) => ({ ...t, source })) as Row[];
+  const [all, mine] = await Promise.allSettled([
+    factoryTickets(repo, {}, source),
+    source === "files"
+      ? Promise.resolve({ tickets: [], more: false })
+      : factoryTickets(repo, { mine: true }, source),
+  ]);
+  if (all.status === "rejected")
+    return {
+      rows: [],
+      mine: new Set(),
+      more: false,
+      error: errorText(all.reason),
+    };
   return {
     rows: tag(all.value.tickets),
     more: all.value.more,
-    mine: new Set(mine.status === "fulfilled" ? tag(mine.value.tickets).map(ticketId) : []),
+    mine: new Set(
+      mine.status === "fulfilled" ? tag(mine.value.tickets).map(ticketId) : [],
+    ),
     mineError: mine.status === "rejected" ? errorText(mine.reason) : undefined,
   };
 }
 
 /**
- * One repo's tickets, read from its factory's tracker (or, for a repo with no factory, its GitHub
- * issues while just browsing), and the batch picked to hand in.
+ * One repo's tickets from the tracker picked for it (its factory's by default, else GitHub), and,
+ * for a repo with a factory, the batch picked to hand in.
  */
-export function useTickets({ factory, folders, looking, onHandedIn }: { factory: FloorView | undefined; folders: string[]; looking: boolean; onHandedIn: () => void }) {
+export function useTickets({
+  factory,
+  folders,
+  looking,
+  onHandedIn,
+}: {
+  factory: FloorView | undefined;
+  folders: string[];
+  looking: boolean;
+  onHandedIn: () => void;
+}) {
   const repos = factory?.repos;
-  const places = useMemo(() => placesFor(repos ?? [], folders, folderName), [repos, folders]);
+  const places = useMemo(
+    () => placesFor(repos ?? [], folders, folderName),
+    [repos, folders],
+  );
   const [path, setPath] = useState("");
-  const [browsing, setBrowsing] = useState<string[]>([]);
+  const [keys, setKeys] = useState<KeyedTracker[]>([]);
+  const [chosen, setChosen] = useState<Record<string, TicketSource>>({});
   const place = places.find((p) => p.path === path) ?? places[0];
   const repoView = place?.repo;
   const repoPath = place?.path ?? "";
-  const source = sourceOf(place, browsing.includes(repoPath));
+  const sources = useMemo(() => sourcesFor(place, keys), [place, keys]);
+  const picked = chosen[repoPath];
+  const source = picked && sources.includes(picked) ? picked : sources[0];
   const [load, setLoad] = useState<SourceLoad>();
   const [batch, setBatch] = useState<Row[]>([]);
   const [handing, setHanding] = useState(false);
@@ -51,25 +116,42 @@ export function useTickets({ factory, folders, looking, onHandedIn }: { factory:
     asked.current = ask;
     setLoad((had) => ({ ...(had ?? EMPTY), loading: true }));
     void loadSource(repoPath, source).then((got) => {
-      if (asked.current === ask) setLoad({ ...got, loading: false, at: Date.now() });
+      if (asked.current === ask)
+        setLoad({ ...got, loading: false, at: Date.now() });
     });
   }, [repoPath, source]);
 
   const sourceKey = `${repoPath}|${source ?? ""}`;
-  const stale = Boolean(source) && Date.now() - (load?.at ?? 0) > FRESH_MS && !load?.loading;
+  const stale =
+    Boolean(source) &&
+    Date.now() - (load?.at ?? 0) > FRESH_MS &&
+    !load?.loading;
   useEffect(() => {
     if (looking && stale) refresh();
   }, [looking, sourceKey]); // a new repo or tracker asks again, and so does opening the page after a while; not every render
+
+  // A Linear key saved in Settings shows up as soon as the page is opened again.
+  useEffect(() => {
+    if (!looking) return;
+    trackerKeys()
+      .then(setKeys)
+      .catch((e: unknown) =>
+        reportError("Couldn't read which tracker keys are saved", e),
+      );
+  }, [looking]);
 
   const pick = useCallback((next: string) => {
     setPath(next);
     setBatch([]);
     setLoad(undefined);
   }, []);
-  const browse = useCallback(() => {
-    setBrowsing((b) => (b.includes(repoPath) ? b : [...b, repoPath]));
-    setLoad(undefined);
-  }, [repoPath]);
+  const pickSource = useCallback(
+    (next: TicketSource) => {
+      setChosen((c) => ({ ...c, [repoPath]: next }));
+      setLoad(undefined);
+    },
+    [repoPath],
+  );
 
   const jobs = useMemo(() => allJobs(factory, repoPath), [factory, repoPath]);
   const line = useMemo(() => onLineIndex(jobs), [jobs]);
@@ -86,7 +168,9 @@ export function useTickets({ factory, folders, looking, onHandedIn }: { factory:
         for (const t of tickets) {
           try {
             const done = await handInListed(repoPath, tracker, t);
-            const bad = done.jobs.find((j): j is { error: string } => "error" in j);
+            const bad = done.jobs.find(
+              (j): j is { error: string } => "error" in j,
+            );
             if (bad) out.failed.push({ key: t.key, error: bad.error });
             else out.ok += 1;
           } catch (e) {
@@ -111,8 +195,9 @@ export function useTickets({ factory, folders, looking, onHandedIn }: { factory:
     place,
     repo: repoView,
     pick,
-    browse,
+    sources,
     source,
+    pickSource,
     load,
     rows,
     mine,

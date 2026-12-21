@@ -497,6 +497,11 @@ fn from(mut cfg: Config, source: Option<String>) -> Result<Config, String> {
         if !browse::SOURCES.contains(&source.as_str()) {
             return Err(format!("unknown ticket source: {source}"));
         }
+        if cfg.tracker != source {
+            // The team, workspace and project name places in the factory's own tracker, not this one.
+            cfg.project = None;
+            cfg.workspace = None;
+        }
         cfg.tracker = source;
     }
     Ok(cfg)
@@ -597,6 +602,21 @@ pub async fn factory_tracker_check(repo: String, tracker: String) -> Result<bool
 mod tests {
     use super::*;
     use crate::factory::state::tests::{temp, write};
+
+    #[test]
+    fn another_source_drops_the_factory_trackers_places() {
+        let mut source = Map::new();
+        source.insert("tracker".into(), json!("plane"));
+        source.insert("project".into(), json!("p-1"));
+        source.insert("workspace".into(), json!("ws"));
+        let cfg = config::for_source(source).unwrap();
+        let linear = from(cfg.clone(), Some("linear".into())).unwrap();
+        assert_eq!((linear.project, linear.workspace), (None, None));
+        assert_eq!(
+            from(cfg, Some("plane".into())).unwrap().project.as_deref(),
+            Some("p-1")
+        );
+    }
 
     #[test]
     fn a_repo_with_no_factory_is_browsed_only_by_a_named_source() {

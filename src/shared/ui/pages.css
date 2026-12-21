@@ -801,37 +801,6 @@
   margin: 0;
   line-height: 1.55;
 }
-.tk-steps {
-  list-style: none;
-  counter-reset: step;
-  align-self: stretch;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin: 0;
-  padding: 16px 18px;
-  border-radius: 12px;
-  background: var(--c-171411, #171411);
-}
-.tk-steps li {
-  counter-increment: step;
-  display: grid;
-  grid-template-columns: 26px 1fr;
-  column-gap: 12px;
-}
-.tk-steps li::before {
-  content: counter(step);
-  grid-row: span 2;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--yellow);
-  background: var(--c-221d18, #221d18);
-}
 .tk-fix {
   align-self: stretch;
   display: flex;
@@ -849,10 +818,6 @@
   color: var(--orange);
   background: #ff9f1c1f;
 }
-.tk-browse {
-  color: var(--yellow);
-  background: #f5c54214;
-}
-.tk-browse .grow {
-  color: var(--ink2);
+.tk-offer > svg {
+  color: var(--dim);
 }

@@ -172,11 +172,12 @@ pasted text, and Linear or Plane tickets read by the agent through your own conn
 tracker in Claude Code (its MCP server). A ticket the agent can't read waits for you to paste its
 text.
 
-**Picking tickets.** The Tickets column lists your repos: those with a factory, with their tracker
-and open count, then project folders with none yet. The page shows one repo's open tickets from its
-factory's tracker, with quick views (all open, mine, not on the line, urgent and high). A repo with
-no factory explains the page and offers setup, or a read-only browse of its GitHub issues. A tracker
-that can't be read says why and takes its key or `gh auth login` right there. Press + (or X) to add tickets to a batch, worked in the order
+**Picking tickets.** The Tickets column lists your repos: those with a factory, then project folders
+with none. No factory is needed to see tickets: a repo shows its GitHub issues, and Linear once its
+key is saved; a factory's own tracker comes first and the head switches between them. Quick views
+cover all open, mine, not on the line, and urgent and high. Any ticket can be read in full or put in
+a chat as an order; a repo with no factory offers one at the foot of the page. A tracker that can't
+be read says why and takes its key or `gh auth login` right there. With a factory, press + (or X) to add tickets to a batch, worked in the order
 picked, then hand the batch in; open one to read it in full, send it straight in (F), or put it in a
 chat on its repo as an order to edit and send ("Work on it"). Tickets already on the line show where
 they are. A key is tried

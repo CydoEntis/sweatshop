@@ -6,11 +6,27 @@ import { ICON, Stroke } from "../../shared/ui/Icons";
 import { Age, Initials, LabelChip } from "../../shared/ui/PageBits";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import { Markdown } from "../chat/Markdown";
-import { OnLineChip, openTicket, PriorityMark, SourceTile, StatusPill, ticketLabel, type TicketActions } from "./TicketsPage";
+import {
+  OnLineChip,
+  openTicket,
+  PriorityMark,
+  SourceTile,
+  StatusPill,
+  ticketLabel,
+  type TicketActions,
+} from "./TicketsPage";
 import { SOURCE_NAMES, type OnLine, type Row } from "./tickets";
 
 /** The factory's copy starts with "# title"; the page shows the title itself. */
-const withoutTitle = (text: string, title: string) => text.replace(new RegExp(`^#\\s*${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\n`), "").trim();
+const withoutTitle = (text: string, title: string) =>
+  text
+    .replace(
+      new RegExp(
+        `^#\\s*${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\n`,
+      ),
+      "",
+    )
+    .trim();
 
 /** One ticket, read in full, like the tracker's own page. Keys: F send, X batch, J/K next and previous, Esc back. */
 export function TicketPage(p: {
@@ -46,11 +62,23 @@ export function TicketPage(p: {
     };
   }, [p.repo, t.key, t.source]);
 
-  const keys = { onBack: p.onBack, onMove: p.onMove, onSend: p.onSend, onBatch: p.onBatch, free: !onLine && p.pickable };
+  const keys = {
+    onBack: p.onBack,
+    onMove: p.onMove,
+    onSend: p.onSend,
+    onBatch: p.onBatch,
+    free: !onLine && p.pickable,
+  };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
-      if (e.ctrlKey || e.metaKey || e.altKey || el?.closest("input, textarea, [contenteditable], [role=dialog]")) return;
+      if (
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        el?.closest("input, textarea, [contenteditable], [role=dialog]")
+      )
+        return;
       const k = e.key.toLowerCase();
       if (k === "escape") keys.onBack();
       else if (k === "j") keys.onMove(1);
@@ -89,16 +117,41 @@ export function TicketPage(p: {
               {p.place.n} of {p.place.of}
             </span>
           )}
-          <button type="button" className="icon-btn" aria-label="Previous ticket (K)" title="Previous (K)" onClick={() => p.onMove(-1)}>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Previous ticket (K)"
+            title="Previous (K)"
+            onClick={() => p.onMove(-1)}
+          >
             <Stroke d={ICON.up} size={13} width={2.4} />
           </button>
-          <button type="button" className="icon-btn" aria-label="Next ticket (J)" title="Next (J)" onClick={() => p.onMove(1)}>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Next ticket (J)"
+            title="Next (J)"
+            onClick={() => p.onMove(1)}
+          >
             <Stroke d={ICON.down} size={13} width={2.4} />
           </button>
-          <button type="button" className="icon-btn" aria-label="Copy the id" title="Copy the id" onClick={() => void copyId()}>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Copy the id"
+            title="Copy the id"
+            onClick={() => void copyId()}
+          >
             <Stroke d={ICON.copy} size={13} />
           </button>
-          <button type="button" className="icon-btn" aria-label={`Open in ${SOURCE_NAMES[t.source]}`} title={`Open in ${SOURCE_NAMES[t.source]}`} disabled={!t.url} onClick={() => openTicket(t)}>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={`Open in ${SOURCE_NAMES[t.source]}`}
+            title={`Open in ${SOURCE_NAMES[t.source]}`}
+            disabled={!t.url}
+            onClick={() => openTicket(t)}
+          >
             <Stroke d={ICON.out} size={13} />
           </button>
         </div>
@@ -106,41 +159,76 @@ export function TicketPage(p: {
           <h1 className="tk-h1">{t.title}</h1>
           <div className="row gap8 wrap">
             {onLine ? (
-              <button type="button" className="btn-cream tk-send" onClick={() => p.act.onOpenJob(onLine.dir)}>
+              <button
+                type="button"
+                className="btn-cream tk-send"
+                onClick={() => p.act.onOpenJob(onLine.dir)}
+              >
                 <Stroke d={ICON.factory} size={14} />
                 <span className="col">
-                  <span>{onLine.kind === "pr" ? `PR #${onLine.pr}` : onLine.kind === "waiting" ? "Waiting on you" : `In ${onLine.station}`}</span>
+                  <span>
+                    {onLine.kind === "pr"
+                      ? `PR #${onLine.pr}`
+                      : onLine.kind === "waiting"
+                        ? "Waiting on you"
+                        : `In ${onLine.station}`}
+                  </span>
                   <span className="tiny mono">open it on the floor</span>
                 </span>
               </button>
             ) : (
               p.pickable && (
-              <button type="button" className="btn-cream tk-send" disabled={p.handing} onClick={p.onSend}>
-                <Stroke d={ICON.factory} size={14} />
-                <span className="col">
-                  <span>{p.handing ? "Handing in…" : "Send to Factory"}</span>
-                  <span className="tiny mono">into {p.repoName}</span>
-                </span>
-              </button>
+                <button
+                  type="button"
+                  className="btn-cream tk-send"
+                  disabled={p.handing}
+                  onClick={p.onSend}
+                >
+                  <Stroke d={ICON.factory} size={14} />
+                  <span className="col">
+                    <span>{p.handing ? "Handing in…" : "Send to Factory"}</span>
+                    <span className="tiny mono">into {p.repoName}</span>
+                  </span>
+                </button>
               )
             )}
             {!onLine && p.pickable && (
               <button type="button" className="pg-btn" onClick={p.onBatch}>
-                <Stroke d={p.inBatch ? ICON.tick : ICON.plus} size={13} width={2.4} />
+                <Stroke
+                  d={p.inBatch ? ICON.tick : ICON.plus}
+                  size={13}
+                  width={2.4}
+                />
                 {p.inBatch ? "In the batch" : "Add to batch"}
               </button>
             )}
-            <button type="button" className="pg-btn" onClick={() => p.act.onWork(p.repo, t)}>
+            <button
+              type="button"
+              className="pg-btn"
+              onClick={() => p.act.onWork(p.repo, t)}
+            >
               <Stroke d={ICON.chat} size={13} />
               Work on it in {p.repoName}
             </button>
           </div>
           {p.result && <p className="pg-note small">{p.result}</p>}
-          {error && <ErrorNote className="small" lead="Couldn't read the ticket" text={error} />}
+          {error && (
+            <ErrorNote
+              className="small"
+              lead="Couldn't read the ticket"
+              text={error}
+            />
+          )}
           {text === undefined && !error ? (
             <Skeleton rows={6} label="Reading the ticket" />
           ) : (
-            text !== undefined && <Markdown text={withoutTitle(text, t.title) || "_No description._"} numbered onCopied={p.act.onCopied} />
+            text !== undefined && (
+              <Markdown
+                text={withoutTitle(text, t.title) || "_No description._"}
+                numbered
+                onCopied={p.act.onCopied}
+              />
+            )
           )}
         </article>
       </div>
@@ -170,7 +258,13 @@ export function TicketPage(p: {
             )}
           </dd>
           <dt>Labels</dt>
-          <dd className="pg-labels wrap">{t.labels.length ? t.labels.map((l) => <LabelChip key={l.name} {...l} />) : <span className="dim">None</span>}</dd>
+          <dd className="pg-labels wrap">
+            {t.labels.length ? (
+              t.labels.map((l) => <LabelChip key={l.name} {...l} />)
+            ) : (
+              <span className="dim">None</span>
+            )}
+          </dd>
           <dt>Source</dt>
           <dd className="row gap6">
             <SourceTile source={t.source} />
@@ -183,12 +277,21 @@ export function TicketPage(p: {
             <Age at={t.updated} now={Date.now()} /> ago
           </dd>
           <dt>Line</dt>
-          <dd>{onLine ? <OnLineChip at={onLine} onOpen={p.act.onOpenJob} /> : <span className="dim">Not on the line</span>}</dd>
+          <dd>
+            {onLine ? (
+              <OnLineChip at={onLine} onOpen={p.act.onOpenJob} />
+            ) : (
+              <span className="dim">Not on the line</span>
+            )}
+          </dd>
         </dl>
         <p className="tiny faint">
-          <b>F</b> send · <b>X</b> batch · <b>J/K</b> next/prev · <b>Esc</b> back
+          <b>F</b> send · <b>X</b> batch · <b>J/K</b> next/prev · <b>Esc</b>{" "}
+          back
         </p>
-        <p className="tiny faint">Sweatshop never edits, comments on, assigns or moves a ticket.</p>
+        <p className="tiny faint">
+          Sweatshop never edits, comments on, assigns or moves a ticket.
+        </p>
       </aside>
     </div>
   );
