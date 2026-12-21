@@ -12,15 +12,18 @@
   justify-content: space-between;
   gap: 10px;
   padding: 0 11px 0 12px;
-  border-radius: 8px;
+  /* Like every field: a dark fill and a bottom rule, no box. */
+  border-radius: 6px 6px 0 0;
   background: var(--c-0e0c0a, #0e0c0a);
-  box-shadow: inset 0 0 0 1px var(--c-2a231d, #2a231d);
+  box-shadow: inset 0 -1.5px 0 var(--c-3a322a, #3a322a);
   color: var(--ink);
   font-size: 13px;
 }
-.select-btn:hover:not(:disabled),
+.select-btn:hover:not(:disabled) {
+  box-shadow: inset 0 -1.5px 0 var(--c-5a4f43, #5a4f43);
+}
 .select-btn.open {
-  box-shadow: inset 0 0 0 1px var(--c-5a4e44, #5a4e44);
+  box-shadow: inset 0 -1.5px 0 var(--orange);
 }
 .select-btn:disabled {
   opacity: 0.45;
