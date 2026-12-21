@@ -1,7 +1,7 @@
 import { effectsLevel } from "../features/rage/effects";
 import { restoreProgress, type Progress } from "../features/achievements/achievements";
 import type { Board } from "../features/achievements/brag";
-import { readRoster, STARTER_BOTS, type Bot } from "../features/bots/bots";
+import { readRoster, type Bot } from "../features/bots/bots";
 import type { FloorState } from "../features/projects/floor";
 import { DEFAULT_SIDE_VIEW } from "../features/projects/sideView";
 import { errorText } from "./api";
@@ -97,7 +97,7 @@ function write(key: string, value: unknown) {
 }
 
 /** The roster; a first launch starts with the starter bots. */
-export const loadBots = (): Bot[] => readRoster(read<unknown>(BOTS_KEY)) ?? STARTER_BOTS;
+export const loadBots = (): Bot[] => readRoster(read<unknown>(BOTS_KEY)) ?? [];
 export const saveBots = (bots: Bot[]) => write(BOTS_KEY, bots);
 
 export const loadStats = (): Stats => ({ ...NO_STATS, ...read<Partial<Stats>>(STATS_KEY) });

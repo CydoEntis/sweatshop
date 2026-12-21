@@ -46,6 +46,19 @@ export const folderColor = (name: string): string => (name ? pickByName(name, FO
 
 export const firstLine = (text: string) => text.split("\n")[0] ?? "";
 
+/** The first line of Markdown worth reading as a preview: prose, without its marks; tables, rules and fences are skipped. */
+export function proseLine(markdown: string): string {
+  const line = markdown.split("\n").find((l) => {
+    const t = l.trim();
+    return t && !/^(\||```|~~~|-{3,}|\*{3,}|_{3,})/.test(t);
+  });
+  return (line ?? "")
+    .trim()
+    .replace(/^(#{1,6}|>|[-*+]|\d+[.)])\s+/, "")
+    .replace(/[*_`~]+/g, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
+}
+
 /** "now", "4m", "2h", "3d": how long ago, as short as a sidebar needs. */
 export function shortAgo(ms: number): string {
   if (ms < 60_000) return "now";

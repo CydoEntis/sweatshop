@@ -7,6 +7,7 @@ import { ICON, Stroke } from "../../shared/ui/Icons";
 import { Age, Initials, Labels } from "../../shared/ui/PageBits";
 import { Select } from "../../shared/ui/Select";
 import { Skeleton } from "../../shared/ui/Skeleton";
+import { TrackerLogo } from "../../shared/ui/TrackerLogo";
 import { Switch } from "../settings/controls";
 import { TicketPage } from "./TicketPage";
 import {
@@ -16,7 +17,6 @@ import {
   PRIORITIES,
   PRIORITY_BARS,
   priorityOf,
-  SOURCE_LETTER,
   SOURCE_NAMES,
   sortTickets,
   statusTone,
@@ -158,7 +158,6 @@ export function TicketsPage({ tickets, filters, onFilters, now, act }: { tickets
                 <SourceTab
                   key={s}
                   on={source === s}
-                  letter={SOURCE_LETTER[s]}
                   source={s}
                   name={SOURCE_NAMES[s]}
                   count={l?.error ? undefined : l?.rows.length}
@@ -260,10 +259,10 @@ export function TicketsPage({ tickets, filters, onFilters, now, act }: { tickets
   );
 }
 
-function SourceTab({ on, name, letter, source, count, off, onClick }: { on: boolean; name: string; letter?: string; source?: TicketSource; count?: number; off?: boolean; onClick: () => void }) {
+function SourceTab({ on, name, source, count, off, onClick }: { on: boolean; name: string; source?: TicketSource; count?: number; off?: boolean; onClick: () => void }) {
   return (
     <button type="button" role="tab" aria-selected={on} className={`pg-filter${on ? " on" : ""}`} onClick={onClick}>
-      {letter && source && <SourceTile source={source} />}
+      {source && <SourceTile source={source} />}
       {name}
       <span className="pg-count">{off ? "off" : (count ?? "…")}</span>
     </button>
@@ -272,8 +271,8 @@ function SourceTab({ on, name, letter, source, count, off, onClick }: { on: bool
 
 export function SourceTile({ source }: { source: TicketSource }) {
   return (
-    <span className={`tk-tile ${source}`} aria-hidden>
-      {SOURCE_LETTER[source]}
+    <span className="tk-tile" aria-hidden>
+      <TrackerLogo source={source} size={14} />
     </span>
   );
 }

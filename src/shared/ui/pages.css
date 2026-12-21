@@ -251,7 +251,7 @@
   place-items: center;
   width: 20px;
   height: 20px;
-  border-radius: 50%;
+  border-radius: 6px;
   font-size: 9px;
   font-weight: 800;
   color: #1a1612;
@@ -522,19 +522,7 @@
   place-items: center;
   width: 16px;
   height: 16px;
-  border-radius: 4px;
-  font: 800 9px/1 var(--sans, inherit);
-  color: #fff;
-  background: #3d3731;
-}
-.tk-tile.linear {
-  background: #5e6ad2;
-}
-.tk-tile.plane {
-  background: #3f76ff;
-}
-.tk-tile.files {
-  background: #6f665b;
+  color: var(--dim);
 }
 .tk-title-line {
   display: flex;

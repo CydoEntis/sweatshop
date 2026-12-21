@@ -253,10 +253,11 @@ export function floorReducer(state: FloorState, action: FloorAction): FloorState
 }
 
 /** A project nobody started and nothing was picked or typed for. */
-export const isBlankDraft = (p: Project) => p.fresh && !p.root && !p.noProject && !p.renamed && !p.draft?.trim();
+/** A new project nobody has touched; a bot's chat is never one, though it starts just as empty. */
+export const isBlankDraft = (p: Project) => p.fresh && !p.bot && !p.root && !p.noProject && !p.renamed && !p.draft?.trim();
 
 /** What the sidebar calls a project: drafts are "New project" until something names them. */
-export const projectLabel = (p: Project) => (p.fresh && !p.root && !p.noProject && !p.renamed ? "New project" : p.name);
+export const projectLabel = (p: Project) => (p.fresh && !p.bot && !p.root && !p.noProject && !p.renamed ? "New project" : p.name);
 
 /** The order the foreman is working on, if any. */
 export const runningReply = (project: Project): Reply | undefined =>

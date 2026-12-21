@@ -3,6 +3,7 @@ import { errorText, githubAccount, type GithubAccount as Found } from "../../sha
 import { reportError } from "../../shared/problems";
 import { ErrorNote } from "../../shared/ui/ErrorNote";
 import { Skeleton } from "../../shared/ui/Skeleton";
+import { TrackerLogo } from "../../shared/ui/TrackerLogo";
 import { AccountPill } from "../models/AccountBits";
 
 const SIGNED_OUT = /auth login|not logged|authentication/i;
@@ -26,6 +27,7 @@ export function GithubAccount({ onCopied }: { onCopied?: (what: string) => void 
   return (
     <div className="account">
       <div className="row gap10">
+        <TrackerLogo source="github" size={16} />
         <span className="strong grow">GitHub</span>
         <AccountPill state={found?.login ? "in" : found ? (found.installed ? "out" : "missing") : "checking"} />
         <button type="button" className="btn-quiet small-btn" disabled={!found && !problem} onClick={check}>

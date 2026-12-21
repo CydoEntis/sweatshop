@@ -4,8 +4,7 @@ import { compactNumber, withCommas } from "../../shared/format";
 import { isMac, showCombo } from "../../shared/keys";
 import { LEVELS } from "../rage/rage";
 import { multiplier, rankFor, STREAK_WINDOW_MS } from "../rage/score";
-import type { EffectsLevel, Project, RageLevel } from "../../shared/types";
-import { EffectsSwitch } from "../rage/EffectsSwitch";
+import type { Project, RageLevel } from "../../shared/types";
 import { MARK, WORDMARK } from "../../shared/ui/Brand";
 import { AgentLogo, ICON, PROVIDERS, Stroke } from "../../shared/ui/Icons";
 import { WindowControls } from "../../shared/ui/WindowControls";
@@ -13,7 +12,7 @@ import { SandboxBadge } from "../sandbox/SandboxBadge";
 import type { Guarded } from "../sandbox/sandbox";
 
 /** The window's title bar: the brand, the way into the command palette, and the window's own buttons. Drag it to move the window. */
-export function TitleBar({ level, palette, effects }: { level: RageLevel; palette: { keys: string; onOpen: () => void }; effects: { level: EffectsLevel; onLevel: (level: EffectsLevel) => void } }) {
+export function TitleBar({ level, palette }: { level: RageLevel; palette: { keys: string; onOpen: () => void } }) {
   return (
     // Drag it to move the window, double-click to maximise.
     <header className={`top${isMac ? " mac" : ""}`} data-tauri-drag-region="deep">
@@ -22,7 +21,6 @@ export function TitleBar({ level, palette, effects }: { level: RageLevel; palett
         <img className={`brand-face lv${level}`} src={MARK} alt="" title={`The floor is ${LEVELS[level].name.toLowerCase()}`} draggable={false} />
         <img className="logo-word" src={WORDMARK} alt="Sweatshop" draggable={false} />
       </div>
-      <EffectsSwitch level={effects.level} onLevel={effects.onLevel} />
       <span className="grow" />
       <button type="button" className="palette-open" title="Jump to a project or bot, or run an action" onClick={palette.onOpen}>
         <Stroke d={ICON.search} size={13} width={2.2} />

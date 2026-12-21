@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { STARTER_BOTS, type Bot } from "./bots";
+import { BOT_TEMPLATES, type Bot } from "./bots";
 import { activeTeam, MAX_ROUNDS, parseAssignments, pmPreamble, reportsPrompt, taskPrompt } from "./team";
 
 const bot = (id: string): Bot => {
-  const b = STARTER_BOTS.find((x) => x.id === id);
+  const b = BOT_TEMPLATES.find((x) => x.id === id);
   if (!b) throw new Error(`no ${id}`);
   return b;
 };

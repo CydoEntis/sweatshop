@@ -40,7 +40,7 @@ export const Chat = memo(function Chat({ project, shakeClass, stopAbove, bot, ..
     <>
       <div className="scrolly convo" ref={scroller} style={{ marginBottom: stopAbove }} onScroll={onScroll}>
         <div className={`convo-inner ${shakeClass}`}>
-          {bot && <BotHello bot={bot} />}
+          {bot && project.messages.length === 0 && <BotHello bot={bot} provider={project.provider} />}
           {project.messages.map((m) => (
             <div key={m.id} className="msgin msg">
               <MessageView m={m} project={project} {...rest} />

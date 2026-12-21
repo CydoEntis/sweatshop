@@ -9,24 +9,38 @@
   min-height: 0;
 }
 .side-top {
-  height: 46px;
+  height: 44px;
   flex: none;
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 0 8px;
+  gap: 4px;
+  padding: 0 8px 0 18px;
+}
+.side-head-title {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim2);
+}
+.side-head-n {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--faint);
 }
 .side-new {
-  flex: 1;
-  height: 30px;
+  flex: none;
+  height: 28px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 8px;
-  border-radius: 7px;
-  color: var(--ink2);
-  font-size: 13px;
-  font-weight: 600;
+  gap: 5px;
+  padding: 0 11px 0 8px;
+  border-radius: 8px;
+  background: var(--c-1f1a15, #1f1a15);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
 }
 .side-icon {
   width: 30px;
@@ -42,7 +56,6 @@
   height: 22px;
   border-radius: 5px;
 }
-.side-new:hover,
 .side-icon:hover,
 .side-machine:hover {
   background: var(--c-17130f, #17130f);
@@ -567,22 +580,34 @@
 }
 
 /* ——— The sidebar's nav, and the lists the Tickets and Pull requests sections show ——— */
+.side-new:hover {
+  background: var(--c-2a231d, #2a231d);
+  color: var(--orange);
+}
+/* The sections, set apart from the list below by a rule; the open one is marked in orange. */
 .side-nav {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding: 10px 8px 6px;
+  gap: 2px;
+  margin: 0 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
 }
 .side-nav button {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 7px 10px;
+  gap: 11px;
+  height: 34px;
+  padding: 0 10px;
   border-radius: 8px;
   font-size: 13.5px;
   font-weight: 600;
   color: var(--dim);
+}
+.side-nav button svg {
+  color: var(--dim2);
 }
 .side-nav button:hover {
   color: var(--ink);
@@ -591,6 +616,19 @@
 .side-nav button.on {
   color: var(--ink);
   background: var(--c-1f1a15, #1f1a15);
+}
+.side-nav button.on svg {
+  color: var(--orange);
+}
+.side-nav button.on::before {
+  content: "";
+  position: absolute;
+  left: -10px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--orange);
 }
 .side-nav .side-tab-count {
   margin-left: auto;

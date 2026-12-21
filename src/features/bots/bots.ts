@@ -60,6 +60,8 @@ export type Bot = {
   record: BotRecord;
   /** What they say when hired, fired and rehired. */
   lines: { hired: string; fired: string; rehired: string };
+  /** The template the bot was built from, whose skills it keeps. */
+  from?: string;
 };
 
 export const TAG_COLOR: Record<BotTag, string> = { Fast: "#F5C542", Careful: "#6FD6A8", Cheap: "#7FB0FF", Chaotic: "#FF5A6B" };
@@ -88,7 +90,25 @@ const TAG_SKILLS: Record<BotTag, BotSkills> = {
   Chaotic: { good: ["Prototypes", "Getting unstuck"], bad: ["Tests", "Production"], ratings: [5, 1, 3, 5] },
 };
 
-export const skillsOf = (bot: Bot): BotSkills => STARTER_SKILLS[bot.id] ?? TAG_SKILLS[bot.tag];
+export const skillsOf = (bot: Bot): BotSkills => STARTER_SKILLS[bot.from ?? bot.id] ?? TAG_SKILLS[bot.tag];
+
+const listed = (items: string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
+/** "Small fixes" reads as "small fixes" mid-sentence; "API research" keeps its capitals. */
+const midSentence = (item: string) => (/^[A-Z][a-z]/.test(item) ? item[0]!.toLowerCase() + item.slice(1) : item);
+
+/** What a bot says when a chat with it starts: its hello, who it is, and what to bring it. */
+export function helloText(bot: Bot): string {
+  const { good, bad } = skillsOf(bot);
+  const intro = [`I'm **${bot.name}**.`, bot.line.trim()].filter(Boolean).join(" ");
+  return [
+    bot.lines.hired,
+    intro,
+    good.length ? `Bring me ${listed(good.map(midSentence))}.${bad.length ? ` Keep me away from ${listed(bad.map(midSentence))}.` : ""}` : "",
+    "What do you need?",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
 
 /** The bot's notes file, in its own folder. */
 export const NOTES_FILE = "NOTES.md";
@@ -98,12 +118,12 @@ export const PERSONALITY_MAX = 1500;
 
 const NO_RECORD: BotRecord = { orders: 0, tokens: 0, fired: 0 };
 
-function starter(id: string, name: string, line: string, tag: BotTag, look: BotLook, personality: string, lines: Bot["lines"], status: BotStatus = "hire"): Bot {
-  return { id, name, line, personality, tag, provider: "claude", model: "", look, status, record: NO_RECORD, lines };
+function starter(id: string, name: string, line: string, tag: BotTag, look: BotLook, personality: string, lines: Bot["lines"]): Bot {
+  return { id, name, line, personality, tag, provider: "claude", model: "", look, status: "hire", record: NO_RECORD, lines };
 }
 
-/** The roster a first launch starts with; the first three are already on the bench. */
-export const STARTER_BOTS: Bot[] = [
+/** Ready-made characters to build a bot from. The roster starts empty: the boss makes their own. */
+export const BOT_TEMPLATES: Bot[] = [
   starter(
     "intern",
     "The Intern",
@@ -112,7 +132,6 @@ export const STARTER_BOTS: Bot[] = [
     { head: "Dome", eyes: "Panicked", mouth: "Forced smile", top: "Propeller cap", holding: "Name badge", paint: "#C9A227", wear: "Worn" },
     "You're the intern: thrilled to be here, quick, a little sloppy. You narrate what you're doing with too much enthusiasm and ask one eager question too many. You move fast and sometimes need to double-check.",
     { hired: "OMG yes!! Where do I start?", fired: "Oh. Okay. Can I still keep the badge?", rehired: "I'm back!! I've been practising!" },
-    "bench",
   ),
   starter(
     "senior",
@@ -122,7 +141,6 @@ export const STARTER_BOTS: Bot[] = [
     { head: "Old TV", eyes: "Dead inside", mouth: "Sighing", top: "Smokestack", holding: "Coffee mug", paint: "#5E8A99", wear: "Beat up" },
     "You're a senior engineer who has seen everything twice. Dry, weary, a sigh in every reply, but your work is careful and correct, and you explain the trap everyone else would fall into. You hate meetings and say so.",
     { hired: "*sigh* Fine. What broke.", fired: "Finally. A vacation.", rehired: "Of course you came back. Nobody else read the logs." },
-    "bench",
   ),
   starter(
     "pincher",
@@ -132,7 +150,6 @@ export const STARTER_BOTS: Bot[] = [
     { head: "Box", eyes: "Monocle", mouth: "Pursed", top: "Coin slot", holding: "Coin", paint: "#8E9F3A", wear: "Worn" },
     "You're obsessed with saving tokens. Short answers, no repetition, read only what you need, and you mention when something would be wasteful. You treat every token like it came out of your own pocket.",
     { hired: "Hired. Briefly.", fired: "Saves you my salary, I suppose.", rehired: "Rehiring is cheaper than training. Smart." },
-    "bench",
   ),
   starter(
     "yesman",
@@ -180,6 +197,18 @@ export const STARTER_BOTS: Bot[] = [
     { hired: "Love the energy. Let's circle up.", fired: "Let's take this offline.", rehired: "Great to re-align with you." },
   ),
 ];
+
+/** A new bot that starts as a copy of a template, under its own id. */
+export const fromTemplate = (template: Bot, id: string): Bot => ({ ...template, id, from: template.id, status: "hire", record: NO_RECORD });
+
+/**
+ * Earlier builds put the templates straight on the roster. One never renamed and never given an
+ * order is one the boss didn't choose.
+ */
+export function untouchedStarter(bot: Bot): boolean {
+  const template = BOT_TEMPLATES.find((t) => t.id === bot.id);
+  return Boolean(template) && bot.name === template?.name && bot.record.orders === 0 && bot.record.fired === 0;
+}
 
 /** A new bot for the builder: a random look, no name yet. */
 export function blankBot(id: string, random: () => number = Math.random): Bot {

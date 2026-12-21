@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compactNumber, firstLine, FOLDER_COLORS, folderColor, folderName, homePath, minSec, NO_FOLDER_COLOR, parentFolder, pickByName, plural, shortAgo, shortPaths } from "./format";
+import { compactNumber, firstLine, FOLDER_COLORS, folderColor, folderName, homePath, minSec, NO_FOLDER_COLOR, parentFolder, pickByName, plural, proseLine, shortAgo, shortPaths } from "./format";
 
 it("shortens big token counts", () => {
   expect(compactNumber(950)).toBe("950");
@@ -67,4 +67,13 @@ it("picks the same entry for the same name, and seeds pick apart", () => {
   const list = ["a", "b", "c", "d", "e"] as const;
   expect(pickByName("Kevin", list, 7)).toBe(pickByName("Kevin", list, 7));
   expect(new Set(["Kevin", "Gary", "Brenda", "Dale", "Todd"].map((n) => pickByName(n, list, 7))).size).toBeGreaterThan(1);
+});
+
+describe("proseLine", () => {
+  it("previews a reply by its first line of prose, without Markdown marks or tables", () => {
+    expect(proseLine("| Color | Wavelength |\n| --- | --- |\n| Red | 700 |\n\n**Why** it works: see [the docs](https://x.dev).")).toBe("Why it works: see the docs.");
+    expect(proseLine("## Fixed it\nmore")).toBe("Fixed it");
+    expect(proseLine("```ts\ncode\n```")).toBe("code");
+    expect(proseLine("")).toBe("");
+  });
 });

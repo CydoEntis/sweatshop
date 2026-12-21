@@ -5,7 +5,6 @@ import { LANES, type FloorJob } from "../factory/line";
 export type Row = ListedTicket & { source: TicketSource };
 
 export const SOURCE_NAMES: Record<TicketSource, string> = { github: "GitHub", linear: "Linear", plane: "Plane", files: "Files" };
-export const SOURCE_LETTER: Record<TicketSource, string> = { github: "G", linear: "L", plane: "P", files: "F" };
 
 /** Where a repo's tickets can be read from: GitHub when it's on GitHub, the trackers with a key
  * saved, and its own ticket folder when that's its tracker. Its own tracker comes first. */

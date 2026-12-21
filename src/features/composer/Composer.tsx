@@ -45,18 +45,14 @@ type Spot = { x: number; y: number };
 
 /** The box while Caps Lock is on: red hot, whatever the gauge says. */
 const CAPS_BORDER = "#FF2A1F";
-const CAPS_GLOW = "0 0 0 2px #FF2A1F40, 0 -10px 40px #FF2A1F55, inset 0 -24px 40px -28px #FF2A1F88";
+const CAPS_GLOW = "0 0 0 2px #FF2A1F30, 0 -6px 22px #FF2A1F33, inset 0 -20px 34px -28px #FF2A1F66";
 const BORDER = ["#463D33", "#FF9F1CB3", "#FF5A1F", "#FF1F3D"] as const;
-const GLOW = [
-  "0 -6px 24px #A39A8E14",
-  "0 0 0 1px #FF9F1C22, 0 -10px 36px #FF9F1C33",
-  "0 0 0 3px #FF5A1F26, 0 -14px 48px #FF5A1F55",
-  "0 0 0 3px #FF1F3D33, 0 -18px 64px #FF1F3D77, 0 0 30px #FF1F3D40",
-] as const;
+// A calm box has no glow; heat adds a tight one, so the box reads hot without a halo over the chat.
+const GLOW = ["none", "0 -4px 16px #FF9F1C1F", "0 0 0 2px #FF5A1F1A, 0 -6px 20px #FF5A1F2E", "0 0 0 2px #FF1F3D26, 0 -8px 26px #FF1F3D40"] as const;
 
 const boxStyle = (level: RageLevel, raging: boolean) => ({
   borderColor: raging ? CAPS_BORDER : BORDER[level],
-  boxShadow: raging ? `${GLOW[level]}, ${CAPS_GLOW}` : GLOW[level],
+  boxShadow: raging ? (level === 0 ? CAPS_GLOW : `${GLOW[level]}, ${CAPS_GLOW}`) : GLOW[level],
 });
 
 function topMiddle(el: HTMLElement | null): Spot {

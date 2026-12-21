@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { errorText, trackerKeyRemove, trackerKeys, trackerKeySave, type KeyedTracker } from "../../shared/api";
 import { ErrorNote } from "../../shared/ui/ErrorNote";
 import { ICON, Stroke } from "../../shared/ui/Icons";
+import { TrackerLogo } from "../../shared/ui/TrackerLogo";
 
 const TRACKERS: { id: KeyedTracker; name: string; where: string }[] = [
   { id: "linear", name: "Linear", where: "Linear → Settings → Security & access → Personal API keys" },
@@ -59,6 +60,7 @@ function KeyRow({ tracker, saved, onChange }: { tracker: (typeof TRACKERS)[numbe
   return (
     <div className="account">
       <div className="row gap10">
+        <TrackerLogo source={tracker.id} size={16} />
         <span className="strong grow">{tracker.name}</span>
         {saved !== undefined && (
           <span className="pill" style={{ color, borderColor: `${color}66` }}>

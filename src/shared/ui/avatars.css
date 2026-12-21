@@ -4,10 +4,11 @@
   flex: none;
   display: inline-grid;
   place-items: center;
-  border-radius: 50%;
+  /* Rounded squares, like the app icon and the bot portraits. */
+  border-radius: 30%;
 }
 .avatar.bot > svg {
-  border-radius: 50%;
+  border-radius: 30%;
 }
 .avatar.off {
   filter: grayscale(0.8) brightness(0.7);

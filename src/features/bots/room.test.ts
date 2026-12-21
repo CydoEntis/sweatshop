@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { freshProject } from "../projects/floor";
-import { STARTER_BOTS, type Bot } from "./bots";
+import { BOT_TEMPLATES, type Bot } from "./bots";
 import { ago, doing, groupOf, okShare } from "./room";
 
 const NOW = 1_000_000_000;
-const bot = (over: Partial<Bot> = {}): Bot => ({ ...STARTER_BOTS[0]!, status: "hire", ...over });
+const bot = (over: Partial<Bot> = {}): Bot => ({ ...BOT_TEMPLATES[0]!, status: "hire", ...over });
 const teamProject = (name: string, pm: string, bots: string[]) => ({ ...freshProject(), id: name, name, team: { pm, bots } });
 
 describe("the break room", () => {

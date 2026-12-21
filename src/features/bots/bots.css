@@ -277,46 +277,35 @@
   }
 }
 
-/* The Hiring Hall's door at the foot of the sidebar. */
-
-/* ——— A bot's hello at the top of its chat ——— */
-.bot-hello {
-  display: flex;
-  align-items: flex-start;
-  gap: 18px;
-  margin: 8px 0 22px;
-  padding: 18px;
-  border-radius: 16px;
-  background: var(--c-15110e, #15110e);
-}
-.bot-hello .bot-portrait {
-  flex: none;
-}
-.bot-hello-text {
-  min-width: 0;
-}
-.bot-hello-name {
-  font-size: 22px;
-  color: var(--ink);
-}
-.bot-hello-good {
+/* ——— The builder's templates ——— */
+.builder-templates {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
+  margin: -4px 0 16px;
 }
-.bot-hello-chip {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--c-221c17, #221c17);
+.builder-templates > .tiny {
+  margin-right: 4px;
+}
+.builder-template {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 4px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--c-1a1612, #1a1612);
   color: var(--ink2);
   font-size: 12px;
+  font-weight: 600;
 }
-.bot-hello-say {
-  margin: 6px 0 2px;
-  padding: 10px 14px;
-  border-radius: 4px 14px 14px 14px;
-  background: var(--c-1f1a15, #1f1a15);
+.builder-template:hover {
   color: var(--ink);
-  font-size: 14px;
-  line-height: 1.5;
+  background: var(--c-221c17, #221c17);
 }
+.builder-template.on {
+  border-color: var(--orange);
+  color: var(--ink);
+}
+

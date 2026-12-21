@@ -46,6 +46,11 @@
     border-color 0.3s,
     box-shadow 0.4s;
 }
+/* Typing in the box: a ring outside the border, which keeps the heat colour. */
+.box:focus-within {
+  outline: 2px solid #f5efe633;
+  outline-offset: 3px;
+}
 .box.s1 {
   animation: nudge 0.22s ease-out;
 }

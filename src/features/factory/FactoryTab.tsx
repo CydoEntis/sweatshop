@@ -1,7 +1,7 @@
 import type { FloorView } from "../../shared/api";
 import { folderColor } from "../../shared/format";
 import { ICON, Stroke } from "../../shared/ui/Icons";
-import { NewButton } from "../projects/SideBits";
+import { NewButton, SideHead } from "../projects/SideBits";
 import { repoLine } from "./line";
 
 /** The sidebar's Factory tab: each repo with a line, and the way to set one up. */
@@ -10,11 +10,11 @@ export function FactoryTab({ view, showing, repo, onOpen, onSetup }: { view: Flo
   const active = view?.active ?? [];
   return (
     <>
-      <div className="side-top">
-        <NewButton title="Set up a factory on a repo" onClick={onSetup}>
-          New factory
+      <SideHead title="Factories" count={repos.length}>
+        <NewButton label="New factory" title="Set up a factory on a repo" onClick={onSetup}>
+          New
         </NewButton>
-      </div>
+      </SideHead>
       <div className="scrolly side-scroll">
         {repos.length === 0 ? (
           <button type="button" className="fx-invite" onClick={onSetup}>

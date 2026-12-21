@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { EYES, finishBot, HEADS, HOLDING, LINE_MAX, MOUTHS, NAME_MAX, PAINTS, PERSONALITY_MAX, shuffleLook, TAG_COLOR, TAGS, TOPS, WEAR, type Bot, type BotLook } from "./bots";
+import { BOT_TEMPLATES, EYES, finishBot, fromTemplate, HEADS, HOLDING, LINE_MAX, MOUTHS, NAME_MAX, PAINTS, PERSONALITY_MAX, shuffleLook, TAG_COLOR, TAGS, TOPS, WEAR, type Bot, type BotLook } from "./bots";
 import { CLAUDE_MODELS } from "../models/models";
 import { BotPortrait } from "./BotPortrait";
 import { AgentLogo, PROVIDERS } from "../../shared/ui/Icons";
@@ -34,6 +34,7 @@ export function BotBuilder({ initial, isNew, onCancel, onSave }: { initial: Bot;
           ×
         </button>
       </div>
+      {isNew && <Templates picked={bot.from} onPick={(t) => setBot(fromTemplate(t, bot.id))} />}
       <div className="builder-cols">
         <Preview bot={bot} raging={raging} onRaging={setRaging} onShuffle={() => look(shuffleLook())} />
         <div className="col gap12 builder-right">
@@ -212,6 +213,21 @@ function PersonalityStep({ bot, onChange }: { bot: Bot; onChange: (bot: Bot) => 
         )}
         {bot.provider === "codex" && <span className="tiny dim2">Codex's default model. Change it in the chat's model menu.</span>}
       </Group>
+    </div>
+  );
+}
+
+/** Ready-made characters to start from; everything stays editable. */
+function Templates({ picked, onPick }: { picked?: string; onPick: (template: Bot) => void }) {
+  return (
+    <div className="builder-templates" role="group" aria-label="Start from a template">
+      <span className="tiny dim2">Start from</span>
+      {BOT_TEMPLATES.map((t) => (
+        <button key={t.id} type="button" className={`builder-template${picked === t.id ? " on" : ""}`} title={t.line} aria-pressed={picked === t.id} onClick={() => onPick(t)}>
+          <BotPortrait look={t.look} size={34} />
+          <span>{t.name}</span>
+        </button>
+      ))}
     </div>
   );
 }

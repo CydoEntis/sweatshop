@@ -1,28 +1,19 @@
-import { BotPortrait } from "../bots/BotPortrait";
-import { skillsOf, TAG_COLOR, type Bot } from "../bots/bots";
+import type { Provider } from "../../shared/types";
+import { helloText, type Bot } from "../bots/bots";
+import { Markdown } from "./Markdown";
+import { Face } from "./MessageParts";
 
-/** The start of every chat with a bot: who they are, what they're good at, and their hello. */
-export function BotHello({ bot }: { bot: Bot }) {
+/** A new chat with a bot opens on its hello, drawn as its first reply. Nothing is sent or saved. */
+export function BotHello({ bot, provider }: { bot: Bot; provider: Provider }) {
   return (
-    <div className="bot-hello msgin">
-      <BotPortrait look={bot.look} size={112} />
-      <div className="col gap6 bot-hello-text">
-        <span className="row gap8">
-          <span className="disp it bot-hello-name">{bot.name}</span>
-          <span className="small" style={{ color: TAG_COLOR[bot.tag] }}>
-            {bot.tag}
-          </span>
-        </span>
-        <span className="dim">{bot.line}</span>
-        <span className="bot-hello-good">
-          {skillsOf(bot).good.map((g) => (
-            <span key={g} className="bot-hello-chip">
-              {g}
-            </span>
-          ))}
-        </span>
-        <p className="bot-hello-say">{bot.lines.hired}</p>
-        <span className="tiny dim2">Ask {bot.name} anything. They remember your chats, and you can put them on a project's crew from the Break Room.</span>
+    <div className="msgin msg">
+      <div className="reply">
+        <Face provider={provider} face={bot.look} heat={0} />
+        <div className="reply-body">
+          <div className="reply-text">
+            <Markdown text={helloText(bot)} />
+          </div>
+        </div>
       </div>
     </div>
   );

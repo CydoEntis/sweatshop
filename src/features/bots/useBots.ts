@@ -4,7 +4,7 @@ import { freshProject } from "../projects/floor";
 import type { FloorApi } from "../projects/useFloor";
 import type { Sound } from "../../shared/sound";
 import { loadBots, saveBots } from "../../shared/storage";
-import { afterReply, type Bot, type BotJob, type BotStatus } from "./bots";
+import { afterReply, untouchedStarter, type Bot, type BotJob, type BotStatus } from "./bots";
 
 const FIRED_COLOR = "#FF1F3D";
 
@@ -20,10 +20,19 @@ type Deps = {
 
 /** The boss's bots, saved as they change: their chats, hiring and firing, and their records. */
 export function useBots({ floor: { floorRef, dispatch, select, patch }, feat, shoutWord, sfx, showToast, onChatOpened }: Deps) {
-  const [bots, setBots] = useState<Bot[]>(loadBots);
+  const [bots, setBots] = useState<Bot[]>(() => {
+    const talkedTo = new Set(floorRef.current.projects.filter((p) => p.messages.length > 0).map((p) => p.bot));
+    return loadBots().filter((b) => talkedTo.has(b.id) || !untouchedStarter(b));
+  });
   const botsRef = useRef(bots);
   botsRef.current = bots;
   useEffect(() => saveBots(bots), [bots]);
+
+  // A chat opened with a bot that's gone and never used goes with it.
+  useEffect(() => {
+    const kept = new Set(botsRef.current.map((b) => b.id));
+    floorRef.current.projects.filter((p) => p.bot && !kept.has(p.bot) && p.messages.length === 0).forEach((p) => dispatch({ type: "remove", projectId: p.id }));
+  }, [dispatch, floorRef]);
 
   const findBot = useCallback((id: string | undefined) => botsRef.current.find((b) => b.id === id), []);
 

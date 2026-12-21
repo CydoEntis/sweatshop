@@ -10,7 +10,7 @@ import { busyBots } from "./cards";
 import { sideBucket } from "./floor";
 import { HoverCard, useHoverCard, type Access } from "./HoverCard";
 import { ProjectCard } from "./ProjectCard";
-import { NewButton, SideSection, UnreadDot } from "./SideBits";
+import { NewButton, SideHead, SideSection, UnreadDot } from "./SideBits";
 import { inFilter, liveFilter, SideFoot, type MachineFilter } from "./SideFoot";
 import { sideGroups, type SideView } from "./sideView";
 import { ViewMenu } from "./ViewMenu";
@@ -133,12 +133,12 @@ export function Sidebar({
         <BotsTab projects={projects} selectedId={selectedId} {...bots} unread={unread} onHoverOut={hover.hide} />
       ) : (
         <>
-          <div className="side-top">
-            <NewButton title={`New project (${showCombo(newKey)})`} onClick={onNew}>
-              New project
-            </NewButton>
+          <SideHead title="Projects" count={visible.length}>
             <ViewMenu view={view} open={viewing} onOpen={setViewing} onView={onView} />
-          </div>
+            <NewButton label="New project" title={`New project (${showCombo(newKey)})`} onClick={onNew}>
+              New
+            </NewButton>
+          </SideHead>
           <div className="scrolly side-scroll" onScroll={hover.hide}>
             {work.length === 0 && <p className="side-empty">No projects yet.</p>}
             {work.length > 0 && visible.length === 0 && <p className="side-empty">No projects on this machine.</p>}
