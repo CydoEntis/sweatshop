@@ -3,6 +3,8 @@ mod agents;
 mod bots;
 mod disk;
 mod factory;
+#[cfg(target_os = "linux")]
+mod linux_gpu;
 mod problems;
 mod projects;
 mod remote;
@@ -20,6 +22,8 @@ pub fn run_service(dir: std::path::PathBuf, build: Option<String>) -> Result<(),
 }
 
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    linux_gpu::prefer_gpu_drawing();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
