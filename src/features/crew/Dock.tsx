@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { burnRate, canSlip, crewSummary, elapsed, STATUS_WORD } from "./crew";
+import { burnRate, canSlip, dockPace, crewSummary, elapsed, STATUS_WORD } from "./crew";
 import { compactNumber, firstLine, shortPaths } from "../../shared/format";
 import type { Helper, Reply } from "../../shared/types";
 import { ICON, Stroke } from "../../shared/ui/Icons";
@@ -98,7 +98,6 @@ export function Dock({
   const [choice, setChoice] = useState<boolean>();
   const open = choice ?? !shift.done;
   const crew = shift.crew.filter((h) => h.status !== "slipped");
-  const burn = crew.reduce((sum, h) => sum + burnRate(h, now), 0);
   const finished = crew.filter(canSlip).length;
   const doneShare = crew.length ? crew.filter((h) => h.status !== "working").length / crew.length : 0;
 
@@ -115,7 +114,7 @@ export function Dock({
           <path d={sparkPath(burnHistory)} fill="none" stroke="#FF9F1C" strokeWidth="1.5" strokeLinejoin="round" />
         </svg>
         <span className="mono burn-now" title="Tokens a second, from what the agents report">
-          {burn > 0 ? `${compactNumber(Math.round(burn))} tok/s` : "idle"}
+          {dockPace(crew, now)}
         </span>
         <span className={`chev${open ? " open" : ""}`}>
           <Stroke d={ICON.up} size={12} width={2.5} />

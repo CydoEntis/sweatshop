@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Helper, Reply } from "../../shared/types";
-import { crewSummary, floorChatter, shiftStatus } from "./crew";
+import { crewSummary, dockPace, floorChatter, shiftStatus } from "./crew";
 
 const helper = (over: Partial<Helper>): Helper => ({ id: "a", badge: "Kevin", boss: "Sal", task: "Write tests", status: "working", log: [], tools: 0, tokens: 0, prevTokens: 0, prevAt: 0, tokensAt: 0, startedAt: 1000, ...over });
 const shift = (crew: Helper[], done = false): Reply => ({ kind: "reply", id: "r", who: "Sal", text: "", tools: [], crew, done, shift: 1, title: "t" });
@@ -26,5 +26,21 @@ describe("the crew", () => {
       ["Foreman → Gary", "Write tests"],
       ["Foreman → Kevin", "Write tests"],
     ]);
+  });
+});
+
+describe("the dock header pace", () => {
+  it("shows the token rate when a helper has reported one", () => {
+    const busy = helper({ tokens: 3000, prevTokens: 1000, prevAt: 1000, tokensAt: 2000 });
+    expect(dockPace([busy], 3000)).toBe("2.0k tok/s");
+  });
+
+  it("says working, not idle, while helpers run without a fresh rate", () => {
+    expect(dockPace([helper({}), helper({ id: "b", status: "done" })], 50_000)).toBe("working");
+  });
+
+  it("says idle only when nothing is working", () => {
+    expect(dockPace([helper({ status: "done" }), helper({ id: "b", status: "home" })], 50_000)).toBe("idle");
+    expect(dockPace([], 0)).toBe("idle");
   });
 });

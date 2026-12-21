@@ -1,4 +1,4 @@
-import { firstLine } from "../../shared/format";
+import { compactNumber, firstLine } from "../../shared/format";
 import type { Helper, HelperStatus, Project, Reply } from "../../shared/types";
 import { bossTag, helperTag } from "./names";
 
@@ -40,6 +40,13 @@ const BURN_STALE_MS = 6000;
 export function burnRate(h: Helper, now: number): number {
   if (h.status !== "working" || now - h.tokensAt > BURN_STALE_MS || h.tokensAt <= h.prevAt) return 0;
   return ((h.tokens - h.prevTokens) * 1000) / (h.tokensAt - h.prevAt);
+}
+
+/** What the dock header says: the crew's token rate, "working" when helpers run but none has reported a rate lately, else "idle". */
+export function dockPace(crew: Helper[], now: number): string {
+  const burn = crew.reduce((sum, h) => sum + burnRate(h, now), 0);
+  if (burn > 0) return `${compactNumber(Math.round(burn))} tok/s`;
+  return crew.some((h) => h.status === "working") ? "working" : "idle";
 }
 
 export function elapsed(h: Helper, now: number): string {
