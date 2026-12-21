@@ -13,6 +13,7 @@ import { BotHello } from "./BotHello";
 import { Markdown } from "./Markdown";
 import { OrderBubble } from "./OrderBubble";
 import { ReplyBlock } from "./ReplyBlock";
+import { sameRow } from "./rows";
 
 /** How close to the bottom counts as at it, in pixels. */
 const NEAR_BOTTOM = 6;
@@ -67,14 +68,13 @@ export const Chat = memo(function Chat({
             <BotHello bot={bot} provider={project.provider} />
           )}
           {project.messages.map((m, i) => (
-            <div key={m.id} className="msgin msg">
-              <MessageView
-                m={m}
-                project={project}
-                last={i === project.messages.length - 1}
-                {...rest}
-              />
-            </div>
+            <MessageRow
+              key={m.id}
+              m={m}
+              project={project}
+              last={i === project.messages.length - 1}
+              {...rest}
+            />
           ))}
           {project.messages.length === 0 && !project.fresh && (
             <div className="dim centre">
@@ -163,6 +163,20 @@ function useFollowLatest(project: Project, stopAbove: number) {
   };
   return { scroller, away, missed, toBottom, onScroll };
 }
+
+type RowProps = { m: Message; last: boolean } & Omit<
+  Props,
+  "shakeClass" | "stopAbove" | "bot"
+>;
+
+/** One message in the chat; redrawn only when it, or something it shows, changed. */
+const MessageRow = memo(function MessageRow(props: RowProps) {
+  return (
+    <div className="msgin msg">
+      <MessageView {...props} />
+    </div>
+  );
+}, sameRow);
 
 function MessageView({
   m,

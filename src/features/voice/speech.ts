@@ -119,7 +119,28 @@ function theWorker(): Worker {
   return w;
 }
 
-const send = (message: ToWorker, transfer: Transferable[] = []) => theWorker().postMessage(message, transfer);
+/** How long the speech model stays in memory after it was last asked for something. */
+export const MODEL_IDLE_MS = 3 * 60_000;
+let idleTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Lets the worker go, and with it the model's few hundred megabytes. The next recording loads it again. */
+function release() {
+  idleTimer = undefined;
+  if (waiting.size > 0) return keepAwhile();
+  worker?.terminate();
+  worker = undefined;
+  ready = false;
+}
+
+function keepAwhile() {
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(release, MODEL_IDLE_MS);
+}
+
+const send = (message: ToWorker, transfer: Transferable[] = []) => {
+  keepAwhile();
+  theWorker().postMessage(message, transfer);
+};
 
 /** Starts getting the model ready, so it's there by the time the boss stops talking. */
 export function warmUp() {
