@@ -110,10 +110,33 @@ function toHex({ h, s, l }: Hsl): string {
   return [0, 8, 4].map((n) => Math.round(f(n) * 255).toString(16).padStart(2, "0")).join("");
 }
 
+/**
+ * The shades text is drawn in, and the lightest each may be on a light page. Turning lightness over
+ * leaves the mid greys at about 3:1 on white and the faintest at 1.5:1; these caps hold them to
+ * 4.5:1 for the dim text the app is full of, and 3:1 for the faintest hints.
+ */
+const LIGHT_TEXT_MAX_L: Record<string, number> = {
+  "6f665b": 0.4,
+  "7a7064": 0.39,
+  "857b6f": 0.38,
+  "8f8578": 0.38,
+  "968c7f": 0.37,
+  "5a4f43": 0.46,
+  "5a4e44": 0.46,
+  "5e554b": 0.44,
+};
+
 /** The colour each shade takes in a theme. */
 export function themeShades(id: ThemeId): Record<string, string> {
-  const shade = THEMES.find((t) => t.id === id)?.shade ?? ((c: Hsl) => c);
-  return Object.fromEntries(SHADES.map((hex) => [hex, `#${toHex(shade(toHsl(hex)))}`]));
+  const theme = THEMES.find((t) => t.id === id);
+  const shade = theme?.shade ?? ((c: Hsl) => c);
+  return Object.fromEntries(
+    SHADES.map((hex) => {
+      const c = shade(toHsl(hex));
+      const cap = theme?.light ? LIGHT_TEXT_MAX_L[hex] : undefined;
+      return [hex, `#${toHex(cap === undefined ? c : { ...c, l: Math.min(c.l, cap) })}`];
+    }),
+  );
 }
 
 /** Paints the page in a theme. Soot is the stylesheet's own colours, so it sets nothing. */

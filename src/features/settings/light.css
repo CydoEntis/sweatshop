@@ -2,27 +2,27 @@
    The shades flip through their variables (theme.ts). This darkens the colours written for a dark
    page, so they still read on a light one. */
 :root[data-mode="light"] {
-  --yellow: #a87b00;
-  --orange: #c56800;
+  --yellow: #7d5c00;
+  --orange: #9a4c00;
   --red: #c4001f;
   --bad: #b3261e;
-  --good: #147a50;
-  --gold: #8a6500;
+  --good: #0f6e45;
+  --gold: #7d5c00;
   color-scheme: light;
 }
 :root[data-mode="light"] .pg-host {
-  --pg-amber: #8a6500;
-  --pg-copper: #a85400;
-  --pg-green: #147a50;
+  --pg-amber: #7d5c00;
+  --pg-copper: #944a00;
+  --pg-green: #0f6e45;
   --pg-red: #b3261e;
   --pg-purple: #6a45b8;
   --pg-blue: #1d5fc4;
 }
 :root[data-mode="light"] :is(.fx-floor, .fx-scrim, .side, .modal) {
-  --copper: #a85400;
+  --copper: #944a00;
   --fx-red: #c4001f;
-  --fx-amber: #8a6500;
-  --fx-green: #147a50;
+  --fx-amber: #7d5c00;
+  --fx-green: #0f6e45;
 }
 
 /* The textured themes, in dark ink so the texture shows on a light page. */
@@ -79,7 +79,7 @@
 
 /* Changed files */
 :root[data-mode="light"] :is(.cf-tag.new, .lc-add, .dl-add .dl-no, .dl-add .dl-mark) {
-  color: #147a50;
+  color: #0f6e45;
 }
 :root[data-mode="light"] :is(.cf-tag.gone, .lc-del, .dl-del .dl-no, .dl-del .dl-mark) {
   color: #b3261e;
@@ -99,14 +99,18 @@
   color: #0b6f8f;
 }
 :root[data-mode="light"] :is(.mach-pill.online, .chip-good, .room-mark.ok, .trophy-when) {
-  color: #147a50;
+  color: #0f6e45;
 }
 :root[data-mode="light"] :is(.mach-pill.online.warn, .ach-kicker, .btw-tag, .skill-opt svg, .set-trophies) {
   color: #7a5a00;
 }
 /* Heat colours set from the app: the same hues, deeper. */
-:root[data-mode="light"] :is(.where .mood:not(.chill), .pops, .streak-pill) {
-  filter: brightness(0.65);
+:root[data-mode="light"] :is(.where .mood:not(.chill), .pops, .streak-pill, .sc-status:not(.needs):not(.quiet), .sc-row .mono) {
+  filter: brightness(0.55);
+}
+/* An idle card is dimmed on a dark page; on a light one the same dimming leaves its text unreadable. */
+:root[data-mode="light"] .side-card.idle {
+  opacity: 0.78;
 }
 
 /* Tinted panels */

@@ -128,10 +128,15 @@
 .md-table tbody tr:hover td {
   background: #ff9f1c0d;
 }
+/* The first column is the row's name, so it is bold. It must still be allowed to wrap: kept on one
+   line, a long first cell stretches the table and squeezes every other column to a word a line. */
 .md-table td:first-child {
   color: var(--ink);
   font-weight: 600;
-  white-space: nowrap;
+}
+.md-table th,
+.md-table td {
+  overflow-wrap: break-word;
 }
 .md-pre {
   border-radius: 10px;
