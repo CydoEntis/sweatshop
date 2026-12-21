@@ -46,6 +46,10 @@
   flex-direction: column;
   gap: 12px;
 }
+/* A card with overflow: hidden may shrink to nothing in a flex column, so a long log squashed every step to a sliver. */
+.session-body > * {
+  flex-shrink: 0;
+}
 .thought {
   font-size: 13.5px;
   color: var(--c-ede4d8, #ede4d8);
