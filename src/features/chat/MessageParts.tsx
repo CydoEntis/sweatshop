@@ -54,15 +54,15 @@ export const copyText = (text: string, onToast: (t: string) => void, what: strin
 /** Who's talking, and how it looks: a bot chat's portrait, or the factory face reddening with the floor's heat (0 to 3). */
 export type Speaker = { provider: Provider; face?: BotLook; heat: number };
 
-const FACE_SIZE = 32;
+const FACE_SIZE = 40;
 
-export function Face({ provider, face, heat }: Speaker) {
+export function Face({ face, heat }: Speaker) {
   return face ? (
     <span className="avatar foreman" style={{ width: FACE_SIZE, height: FACE_SIZE }} aria-hidden>
       <BotPortrait look={face} size={FACE_SIZE} />
     </span>
   ) : (
-    <ForemanAvatar provider={provider} size={FACE_SIZE} heat={heat} />
+    <ForemanAvatar size={FACE_SIZE} heat={heat} />
   );
 }
 

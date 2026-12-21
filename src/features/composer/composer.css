@@ -46,9 +46,9 @@
     border-color 0.3s,
     box-shadow 0.4s;
 }
-/* Typing in the box: a ring outside the border, which keeps the heat colour. */
+/* Typing in the box: a yellow ring outside the border, which keeps the heat colour. */
 .box:focus-within {
-  outline: 2px solid #f5efe633;
+  outline: 2px solid color-mix(in srgb, var(--yellow) 70%, transparent);
   outline-offset: 3px;
 }
 .box.s1 {

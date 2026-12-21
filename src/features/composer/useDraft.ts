@@ -4,10 +4,13 @@ import { useLatest } from "../../shared/useLatest";
 import { withQuote } from "./order";
 
 /**
- * The box's words. Unsent words stay with the project: kept when the box loses focus and when the
+ * The box's words. Unsent words stay with the project while the app is open: kept when the box loses focus and when the
  * boss switches away, and forgotten once sent so they don't come back next time the box opens.
  */
-export function useDraft(project: Project, onPatch: (patch: Partial<Project>) => void) {
+export function useDraft(
+  project: Project,
+  onPatch: (patch: Partial<Project>) => void,
+) {
   const [draft, setDraft] = useState(project.draft ?? "");
   const saved = useRef(project.draft ?? "");
   const latest = useLatest(draft);
@@ -34,12 +37,18 @@ export function useDraft(project: Project, onPatch: (patch: Partial<Project>) =>
 export type Insert = { n: number; text: string; mode: "quote" | "edit" };
 
 /** Puts each new insert into the box once, with the caret at the end of it. */
-export function useInsert(insert: Insert | undefined, setDraft: (change: (draft: string) => string) => void, area: RefObject<HTMLTextAreaElement | null>) {
+export function useInsert(
+  insert: Insert | undefined,
+  setDraft: (change: (draft: string) => string) => void,
+  area: RefObject<HTMLTextAreaElement | null>,
+) {
   const last = useRef(insert?.n ?? 0);
   useEffect(() => {
     if (!insert || insert.n === last.current) return;
     last.current = insert.n;
-    setDraft((d) => (insert.mode === "edit" ? insert.text : withQuote(d, insert.text)));
+    setDraft((d) =>
+      insert.mode === "edit" ? insert.text : withQuote(d, insert.text),
+    );
     requestAnimationFrame(() => {
       const el = area.current;
       if (!el) return;

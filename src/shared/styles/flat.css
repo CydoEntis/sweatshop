@@ -63,20 +63,21 @@
   transition: filter 0.4s;
 }
 .avatar.foreman.heat-0 img {
-  filter: saturate(0.55) brightness(0.85);
-}
-.avatar.foreman.heat-2 {
-  box-shadow: 0 0 10px #ff5a1f88;
+  filter: saturate(0.55) brightness(0.85) drop-shadow(0 2px 4px #0009);
 }
 .avatar.foreman.heat-2 img {
-  filter: saturate(1.3) hue-rotate(-8deg);
+  filter: saturate(1.3) hue-rotate(-8deg) drop-shadow(0 0 6px #ff5a1f99);
 }
 .avatar.foreman.heat-3 {
-  box-shadow: 0 0 14px #ff1f3dcc;
-  animation: rage-throb 1.1s ease-in-out infinite;
+  animation: face-throb 1.1s ease-in-out infinite;
+}
+@keyframes face-throb {
+  50% {
+    transform: scale(1.08);
+  }
 }
 .avatar.foreman.heat-3 img {
-  filter: saturate(1.6) hue-rotate(-14deg) brightness(1.1);
+  filter: saturate(1.6) hue-rotate(-14deg) brightness(1.1) drop-shadow(0 0 8px #ff1f3dcc);
 }
 .app.still .avatar.foreman.heat-3 {
   animation: none;

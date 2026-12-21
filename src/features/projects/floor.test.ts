@@ -121,7 +121,7 @@ describe("the floor", () => {
     expect(s.projects[0]!.messages[1]).toMatchObject({ text: "a\n\nb", seen: 2 });
   });
 
-  it("keeps a draft that has words, a folder or a name in it", () => {
+  it("keeps a new project with a folder or a name, but not one that only had unsent words", () => {
     let s = start();
     const typed = { ...freshProject(), draft: "fix the roads" };
     const named = { ...freshProject(), name: "roads", renamed: true };
@@ -129,7 +129,7 @@ describe("the floor", () => {
     s = floorReducer(s, { type: "add", project: named });
     s = floorReducer(s, { type: "add", project: freshProject() });
     const back = restore(s);
-    expect(back.projects.map((p) => p.id)).toEqual([named.id, typed.id, s.projects[3]!.id]);
+    expect(back.projects.map((p) => p.id)).toEqual([named.id, s.projects[3]!.id]);
     expect(isBlankDraft(typed)).toBe(false);
     expect(projectLabel(typed)).toBe("New project");
     expect(projectLabel(named)).toBe("roads");
@@ -175,11 +175,11 @@ describe("the sidebar", () => {
     expect(cut).not.toContain("order 0 ");
   });
 
-  it("drops saved words that were already sent as an order, and keeps real unsent ones", () => {
+  it("starts every message box empty", () => {
     const sent: Project = { ...freshProject(), id: "a", fresh: false, draft: "work for 5 seconds ", messages: [{ ...order(), words: "work for 5 seconds" }] };
     const kept: Project = { ...freshProject(), id: "b", fresh: false, draft: "half a thought", messages: [{ ...order(), words: "work for 5 seconds" }] };
     const [a, b] = restore({ projects: [sent, kept], selectedId: "a" }).projects;
     expect(a?.draft).toBeUndefined();
-    expect(b?.draft).toBe("half a thought");
+    expect(b?.draft).toBeUndefined();
   });
 });
