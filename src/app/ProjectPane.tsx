@@ -22,6 +22,7 @@ import type {
   Settings,
 } from "../shared/types";
 import { NO_MODS } from "../shared/types";
+import { useStableFn } from "../shared/useStableFn";
 
 /** Space between where the chat stops and the top of the message box. */
 const CHAT_GAP = 4;
@@ -130,7 +131,13 @@ export function ProjectPane(props: Props) {
     pending && props.askAway !== pending.reply.id ? pending : undefined;
   const lookOf = (botId: string | undefined) =>
     bots.find((b) => b.id === botId)?.look;
-  const openHelper = (helperId: string) => act.openHelper(id, helperId);
+  // The chat is memoised: its callbacks must stay the same ones, or every tick redraws it all.
+  const openHelper = useStableFn((helperId: string) => act.openHelper(id, helperId));
+  const download = useStableFn((top: string, path: string) => void act.download(id, top, path));
+  const toast = useStableFn(act.toast);
+  const quote = useStableFn((text: string) => act.toBox(text, "quote"));
+  const edit = useStableFn((text: string) => act.toBox(text, "edit"));
+  const carryOn = useStableFn(() => void act.send({ words: CARRY_ON, keys: [], mods: NO_MODS, images: [] }));
 
   // The message box grows with the helpers bar and the draft; the chat keeps its last line above it.
   const [composerHeight, setComposerHeight] = useState(0);
@@ -156,18 +163,11 @@ export function ProjectPane(props: Props) {
             shakeClass=""
             stopAbove={composerHeight + CHAT_GAP}
             onOpenHelper={openHelper}
-            onDownload={(top, path) => void act.download(id, top, path)}
-            onToast={act.toast}
-            onQuote={(text) => act.toBox(text, "quote")}
-            onEdit={(text) => act.toBox(text, "edit")}
-            onCarryOn={() =>
-              void act.send({
-                words: CARRY_ON,
-                keys: [],
-                mods: NO_MODS,
-                images: [],
-              })
-            }
+            onDownload={download}
+            onToast={toast}
+            onQuote={quote}
+            onEdit={edit}
+            onCarryOn={carryOn}
             heat={level}
             face={lookOf(project.bot ?? project.team?.pm)}
           />
@@ -258,6 +258,7 @@ export function ProjectPane(props: Props) {
           }
           sendKey={settings.keys.send}
           shutUpKey={settings.keys.shutUp}
+          defaultMode={settings.permissionMode}
           voice={
             settings.voice.on
               ? {

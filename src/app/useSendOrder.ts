@@ -3,6 +3,7 @@ import type { Feat } from "../features/achievements/achievements";
 import { botNotes, notesFile } from "../features/bots/botRun";
 import { botPreamble, type Bot, type BotJob } from "../features/bots/bots";
 import { activeTeam, pmPreamble } from "../features/bots/team";
+import { pendingAsk } from "../features/chat/ask";
 import type { Outgoing } from "../features/composer/Composer";
 import type { Queue } from "../features/composer/useQueue";
 import type { CrewActions } from "../features/crew/useCrewActions";
@@ -27,15 +28,18 @@ type Deps = {
   feat: (e: Feat) => void;
   showToast: (text: string) => void;
   clockIn: (p: Project) => Promise<string | undefined>;
-  runOrder: (projectId: string, reply: Reply, folder: string, prompt: string, images: string[], skills?: { name: string; path: string }[]) => Promise<string>;
+  runOrder: (projectId: string, reply: Reply, folder: string, prompt: string, images: string[], skills?: { name: string; path: string }[], before?: () => Promise<void>) => Promise<string>;
   listChanged: (projectId: string, replyId: string, folder: string, checkpoint: string) => Promise<void>;
   crew: CrewActions;
   queue: Queue;
+  /** Questions the boss closed, by project: the reply that asked. */
+  askAway: Record<string, string>;
+  dismissAsk: (projectId: string, replyId: string) => void;
 };
 
 /** Sending orders: straight to a free foreman, or into the queue behind a busy one. */
 export function useSendOrder(deps: Deps) {
-  const { floor, botsRef, findBot, recordJob, heatOf, score, orderLanded, feat, showToast, clockIn, runOrder, listChanged, crew, queue } = deps;
+  const { floor, botsRef, findBot, recordJob, heatOf, score, orderLanded, feat, showToast, clockIn, runOrder, listChanged, crew, queue, askAway, dismissAsk } = deps;
   const { dispatch, latest, selectedNow, setForeman } = floor;
   const { projects } = floor.floor;
   const { statsRef, startStreak } = score;
@@ -87,26 +91,43 @@ export function useSendOrder(deps: Deps) {
       if (team && fresh) preambles.push(pmPreamble(team.pm, team.bots, p.machine ? undefined : await botNotes(team.pm.id)));
       const prompt = composePrompt({ sent, foreman, preambles, skill: out.skill?.name, provider: p.provider });
       const codexSkills = out.skill && p.provider === "codex" && out.skill.path ? [{ name: out.skill.name, path: out.skill.path }] : undefined;
-      // A snapshot of the folder before the order, so /scrap can put it back.
-      const checkpoint = p.isRepo && !p.noProject ? await gitCheckpoint(folder, remoteOf(p.machine)).catch((e: unknown) => {
-        // Without a checkpoint the reply just shows no diffs; the order itself still goes.
-        logLine(`couldn't take a git checkpoint: ${errorText(e)}`);
-        return null;
-      }) : null;
 
       const reply = newReply(foreman.badge, scored.mods.swarm, p, words);
-      dispatch({ type: "order", projectId: p.id, order: newOrder(words, sent, scored, p, out.images, checkpoint ?? undefined), reply });
+      const order = newOrder(words, sent, scored, p, out.images);
+      // The order shows at once; everything slow happens after it is on screen.
+      dispatch({ type: "order", projectId: p.id, order, reply });
+      // A snapshot of the folder before the foreman starts, so /scrap can put it back.
+      let checkpoint: string | null = null;
+      const snapshot = async () => {
+        if (!p.isRepo || p.noProject) return;
+        try {
+          checkpoint = await gitCheckpoint(folder, remoteOf(p.machine));
+          if (checkpoint) dispatch({ type: "checkpoint", projectId: p.id, orderId: order.id, checkpoint });
+        } catch (e) {
+          // Without a checkpoint the reply just shows no diffs; the order itself still goes.
+          logLine(`couldn't take a git checkpoint: ${errorText(e)}`);
+        }
+      };
       startStreak(scored.streak);
       feat(orderFeat(scored, words, before.streak, p, out.voice));
       orderLanded(p.id, scored, before.streak);
       const tokensBefore = p.tokens;
-      void runOrder(p.id, reply, folder, prompt, out.images, codexSkills).then(() => {
+      void runOrder(p.id, reply, folder, prompt, out.images, codexSkills, snapshot).then(() => {
         if (checkpoint) void listChanged(p.id, reply.id, folder, checkpoint);
         if (bot) recordChat(bot, p.id, reply, tokensBefore);
       });
       return true;
     },
     [botsRef, busyFiring, clockIn, dispatch, feat, findBot, heatOf, latest, listChanged, orderLanded, recordChat, runOrder, setForeman, showToast, startStreak, statsRef],
+  );
+
+  /** The question still open on a project. Queued orders wait for it to be answered or closed. */
+  const openAsk = useCallback(
+    (p: Project) => {
+      const asked = pendingAsk(p);
+      return asked && askAway[p.id] !== asked.reply.id ? asked : undefined;
+    },
+    [askAway],
   );
 
   /**
@@ -123,13 +144,14 @@ export function useSendOrder(deps: Deps) {
         void shutUp(p.id, true);
         return true;
       }
-      if (busy || (waiting[p.id]?.length ?? 0) > 0) {
+      // With a question open, what the boss sends is the answer: it goes ahead of the queue.
+      if (busy || ((waiting[p.id]?.length ?? 0) > 0 && !openAsk(p))) {
         add(p.id, out);
         return true;
       }
       return sendNow(out, p.id);
     },
-    [add, busyFiring, jump, selectedNow, sendNow, shutUp, waiting],
+    [add, busyFiring, jump, openAsk, selectedNow, sendNow, shutUp, waiting],
   );
 
   /** A queued order sent past the rest; a busy foreman is stopped so it goes at once. */
@@ -138,8 +160,10 @@ export function useSendOrder(deps: Deps) {
       promote(projectId, index);
       const p = latest(projectId);
       if (p && isBusy(p)) void shutUp(projectId, true);
+      const asked = p && openAsk(p);
+      if (asked) dismissAsk(projectId, asked.reply.id);
     },
-    [latest, promote, shutUp],
+    [dismissAsk, latest, openAsk, promote, shutUp],
   );
 
   // The next queued order goes as soon as its project's foreman is free.
@@ -152,12 +176,12 @@ export function useSendOrder(deps: Deps) {
         drop(id);
         continue;
       }
-      if (isBusy(p) || busyFiring[id]) continue;
+      if (isBusy(p) || busyFiring[id] || openAsk(p)) continue;
       draining.current.add(id);
       takeNext(id);
       void sendNow(next, id).finally(() => draining.current.delete(id));
     }
-  }, [busyFiring, drop, projects, sendNow, takeNext, waiting]);
+  }, [busyFiring, drop, openAsk, projects, sendNow, takeNext, waiting]);
 
   return { send, sendQueuedNow };
 }

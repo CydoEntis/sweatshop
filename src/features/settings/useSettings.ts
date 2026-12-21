@@ -14,7 +14,7 @@ export function useSettings() {
   useEffect(() => saveSettings(settings), [settings]);
   useEffect(() => applyTheme(settings.theme), [settings.theme]);
   useEffect(() => applyScale(settings.uiScale), [settings.uiScale]);
-  useEffect(() => applyType(settings.font, settings.chatSize), [settings.font, settings.chatSize]);
+  useEffect(() => applyType(settings.font, settings.chatSize, settings.chatWidth), [settings.font, settings.chatSize, settings.chatWidth]);
   useEffect(() => {
     const media = matchMedia("(prefers-reduced-motion: reduce)");
     const change = () => setSystemReduced(media.matches);

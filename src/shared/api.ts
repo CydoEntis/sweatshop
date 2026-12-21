@@ -128,6 +128,9 @@ export const sendFiles = (paths: string[], folder: string, machine?: Remote) => 
 /** Keeps a pasted picture as a file, so it can go with an order. */
 export const savePaste = (bytes: Uint8Array) => invoke<string>("save_paste", bytes);
 
+/** Keeps the picture on the clipboard, where the webview doesn't hand it over itself (Linux). */
+export const pasteClipboardPicture = () => invoke<string | null>("paste_clipboard_picture");
+
 /** Opens a site's "write a post" page in the browser; the app opens only those. */
 export const openShare = (url: string) => invoke<void>("open_share", { url });
 /** Opens an https page (a pull request, a ticket) in the browser. */

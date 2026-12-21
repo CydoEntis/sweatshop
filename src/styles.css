@@ -43,3 +43,5 @@
 @import "./features/problems/problems.css";
 @import "./features/factory/factory.css";
 @import "./shared/ui/pages.css";
+@import "./features/settings/light.css";
+@import "./app/linux.css";

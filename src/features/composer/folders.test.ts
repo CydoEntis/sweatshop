@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { farJoin, farParent, farPath, farShown, isPathText, isRepoText, pushedAgo, recentMatching } from "./folders";
+import { farJoin, farParent, farPath, farShown, isPathText, isRepoText, pushedAgo, recentMatching, matching } from "./folders";
+
+it("fuzzy finds folders, with the closest match first", () => {
+  expect(matching(["docs", "my-sweatshop", "sweatshop", "src"], "swsh")).toEqual(["sweatshop", "my-sweatshop"]);
+  expect(matching(["a-s-r-c", "src"], "src")).toEqual(["src", "a-s-r-c"]);
+});
 
 const DAY = 86_400_000;
 

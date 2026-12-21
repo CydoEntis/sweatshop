@@ -58,7 +58,7 @@ export function modelName(project: Project): string {
 
 export function modelLabel(project: Project): string {
   const effort = EFFORTS.find((e) => e.id === project.effort)?.name;
-  return effort ? `${modelName(project)} · ${effort}` : modelName(project);
+  return `${modelName(project)} · ${effort ?? "Default"} reasoning`;
 }
 
 /** The levels a model lists that Sweatshop offers, in Sweatshop's order; others (like "minimal") are left out. */

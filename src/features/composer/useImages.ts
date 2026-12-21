@@ -1,7 +1,7 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState, type ClipboardEvent } from "react";
-import { imagePreview, savePaste } from "../../shared/api";
+import { imagePreview, pasteClipboardPicture, savePaste } from "../../shared/api";
 import { useLatest } from "../../shared/useLatest";
 import { reportError } from "../../shared/problems";
 
@@ -52,7 +52,15 @@ export function useImages(onToast: (text: string) => void) {
   /** A screenshot pasted with Ctrl+V goes with the order like an attached picture. */
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
     const files = [...e.clipboardData.items].filter((i) => i.kind === "file" && i.type.startsWith("image/")).map((i) => i.getAsFile());
-    if (!files.length) return;
+    if (!files.length) {
+      // No text and no picture either: Linux's webview may be holding the picture back.
+      if (!e.clipboardData.getData("text/plain"))
+        pasteClipboardPicture().then(
+          (path) => path && attach([path]),
+          (err: unknown) => reportError("Couldn't paste that picture", err),
+        );
+      return;
+    }
     e.preventDefault();
     for (const file of files) {
       if (!file) continue;

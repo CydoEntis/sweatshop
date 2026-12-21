@@ -32,6 +32,8 @@ keyring-core = "1"
 # The Linux webview leaves the microphone off unless asked; voice orders need it.
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = "2.0.2"
+# The clipboard, for pictures the webview won't paste.
+gtk = "0.18"
 zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }
 
 [target.'cfg(windows)'.dependencies]

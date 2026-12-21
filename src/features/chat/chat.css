@@ -9,7 +9,7 @@
   mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade), #000 calc(100% - var(--fade)), transparent 100%);
 }
 .convo-inner {
-  max-width: 760px;
+  max-width: var(--chat-width, 760px);
   margin: 0 auto;
   padding: 28px 24px 30px;
   display: flex;
@@ -137,7 +137,7 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  max-width: 724px;
+  max-width: calc(var(--chat-width, 760px) - 36px);
   min-width: 0;
 }
 .reply-body {

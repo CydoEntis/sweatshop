@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { highlightHtml } from "./highlight";
 import { parseMarkdown, type Block, type Inline } from "./parseMarkdown";
 import { readAssignBlock } from "../bots/team";
@@ -9,13 +9,14 @@ const COPIED_MS = 1200;
 
 /** An agent's Markdown, drawn as real headings, lists, tables and code. Links copy their address: the app never navigates away. */
 /** `numbered` puts line numbers beside code blocks, for pages that show a whole ticket or pull request. */
-export function Markdown({ text, onCopied, numbered }: { text: string; onCopied?: (what: string) => void; numbered?: boolean }) {
+/** Memoised: the app renders several times a second, and parsing and highlighting every message again each time is slow. */
+export const Markdown = memo(function Markdown({ text, onCopied, numbered }: { text: string; onCopied?: (what: string) => void; numbered?: boolean }) {
   return (
     <div className={`md${numbered ? " numbered" : ""}`}>
       <Blocks blocks={parseMarkdown(text)} onCopied={onCopied} />
     </div>
   );
-}
+});
 
 function Blocks({ blocks, onCopied }: { blocks: Block[]; onCopied?: (what: string) => void }) {
   return (

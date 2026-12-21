@@ -119,21 +119,38 @@ function useFollowLatest(project: Project, stopAbove: number) {
     setAway(!on);
     if (on) setMissed(false);
   };
+  // Where it really ended up, not the height asked for: a higher number would make the scroll event
+  // that follows look like the boss scrolling up, if more text arrived in between.
+  const pin = () => {
+    const el = scroller.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    lastTop.current = el.scrollTop;
+  };
   const toBottom = (smooth: boolean) => {
     const el = scroller.current;
     if (!el) return;
     follow(true);
     el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" });
   };
+  // Opening a chat, or sending something in it, goes to the bottom wherever the boss had scrolled.
+  const lastOrderId = project.messages.findLast((m) => m.kind === "order")?.id;
   useLayoutEffect(() => {
     follow(true);
-  }, [project.id]);
+  }, [project.id, lastOrderId]);
   useLayoutEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
-    if (stick.current) el.scrollTop = lastTop.current = el.scrollHeight;
+    if (stick.current) pin();
     else setMissed(true);
   }, [project.id, project.messages.length, lastSize, stopAbove]);
+  // Text isn't all that grows: crew rows, changed files, pictures and code all make the chat taller.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el?.firstElementChild) return;
+    const watch = new ResizeObserver(() => stick.current && pin());
+    watch.observe(el);
+    watch.observe(el.firstElementChild);
+    return () => watch.disconnect();
+  }, []);
   const onScroll = (e: UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
     const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;

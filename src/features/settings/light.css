@@ -1,0 +1,138 @@
+/* ——— Light themes ———
+   The shades flip through their variables (theme.ts). This darkens the colours written for a dark
+   page, so they still read on a light one. */
+:root[data-mode="light"] {
+  --yellow: #a87b00;
+  --orange: #c56800;
+  --red: #c4001f;
+  --bad: #b3261e;
+  --good: #147a50;
+  --gold: #8a6500;
+  color-scheme: light;
+}
+:root[data-mode="light"] .pg-host {
+  --pg-amber: #8a6500;
+  --pg-copper: #a85400;
+  --pg-green: #147a50;
+  --pg-red: #b3261e;
+  --pg-purple: #6a45b8;
+  --pg-blue: #1d5fc4;
+}
+:root[data-mode="light"] :is(.fx-floor, .fx-scrim, .side, .modal) {
+  --copper: #a85400;
+  --fx-red: #c4001f;
+  --fx-amber: #8a6500;
+  --fx-green: #147a50;
+}
+
+/* The textured themes, in dark ink so the texture shows on a light page. */
+:root[data-theme="galvanized"],
+.theme-swatch[data-tex="galvanized"] {
+  --tex-side: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.035) 0 1px, transparent 1px 4px);
+  --tex-top: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.035) 0 1px, transparent 1px 4px);
+  --tex-main: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.025) 0 1px, transparent 1px 4px);
+}
+:root[data-theme="terracotta"],
+.theme-swatch[data-tex="terracotta"] {
+  --tex-side: radial-gradient(ellipse at 0% 100%, rgb(160 62 18 / 0.14), transparent 60%);
+  --tex-top: linear-gradient(90deg, rgb(160 62 18 / 0.08), transparent);
+  --tex-main: radial-gradient(ellipse at 12% 108%, rgb(160 62 18 / 0.12), transparent 48%), radial-gradient(ellipse at 104% -6%, rgb(130 52 20 / 0.09), transparent 42%);
+}
+:root[data-theme="memo"],
+.theme-swatch[data-tex="memo"] {
+  --tex-side: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.045) 0 1px, transparent 1px 3px);
+  --tex-top: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.045) 0 1px, transparent 1px 3px);
+  --tex-main: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.03) 0 1px, transparent 1px 3px);
+}
+
+/* Code */
+:root[data-mode="light"] :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-doctag) {
+  color: #a8430a;
+}
+:root[data-mode="light"] :is(.hljs-string, .hljs-regexp, .hljs-addition, .hljs-template-tag) {
+  color: #2f6b12;
+}
+:root[data-mode="light"] :is(.hljs-number, .hljs-symbol, .hljs-bullet) {
+  color: #7a5a00;
+}
+:root[data-mode="light"] :is(.hljs-comment, .hljs-quote) {
+  color: #6b6258;
+}
+:root[data-mode="light"] :is(.hljs-title, .hljs-section) {
+  color: #0b5c96;
+}
+:root[data-mode="light"] :is(.hljs-type, .hljs-title.class_, .hljs-built_in) {
+  color: #7b2d99;
+}
+:root[data-mode="light"] :is(.hljs-attr, .hljs-attribute, .hljs-property, .hljs-selector-class, .hljs-selector-id) {
+  color: #8f4a16;
+}
+:root[data-mode="light"] :is(.hljs-variable, .hljs-template-variable, .hljs-params) {
+  color: var(--ink);
+}
+:root[data-mode="light"] :is(.hljs-tag, .hljs-name, .hljs-meta, .hljs-deletion) {
+  color: #b3261e;
+}
+:root[data-mode="light"] .md-code {
+  color: #7a3d00;
+}
+
+/* Changed files */
+:root[data-mode="light"] :is(.cf-tag.new, .lc-add, .dl-add .dl-no, .dl-add .dl-mark) {
+  color: #147a50;
+}
+:root[data-mode="light"] :is(.cf-tag.gone, .lc-del, .dl-del .dl-no, .dl-del .dl-mark) {
+  color: #b3261e;
+}
+:root[data-mode="light"] .hunk-head {
+  color: #24567f;
+}
+
+/* Small coloured labels */
+:root[data-mode="light"] :is(.md-link, .machine-name, .sc-machine, .st-home, .stopped-note) {
+  color: #1d5fc4;
+}
+:root[data-mode="light"] :is(.handover-head, .dept, .sc-branch.wt, .wt-branch) {
+  color: #6a45b8;
+}
+:root[data-mode="light"] .where .mood.chill {
+  color: #0b6f8f;
+}
+:root[data-mode="light"] :is(.mach-pill.online, .chip-good, .room-mark.ok, .trophy-when) {
+  color: #147a50;
+}
+:root[data-mode="light"] :is(.mach-pill.online.warn, .ach-kicker, .btw-tag, .skill-opt svg, .set-trophies) {
+  color: #7a5a00;
+}
+/* Heat colours set from the app: the same hues, deeper. */
+:root[data-mode="light"] :is(.where .mood:not(.chill), .pops, .streak-pill) {
+  filter: brightness(0.65);
+}
+
+/* Tinted panels */
+:root[data-mode="light"] .set-trophies {
+  background: linear-gradient(90deg, #ffedbd, #fff5da);
+}
+:root[data-mode="light"] :is(.stat.bad, .set-row.danger) {
+  background: #fde8e6;
+}
+:root[data-mode="light"] .stat.bad > .small {
+  color: #b3261e;
+}
+:root[data-mode="light"] .welcome {
+  background: radial-gradient(ellipse at 50% 0%, #ffe3d2 0%, var(--bg) 60%);
+}
+:root[data-mode="light"] .welcome-warn {
+  background: #fff0d9;
+}
+
+/* The words stamped over the floor stay on dark, where their colours were made to sit. */
+:root[data-mode="light"] .slam.boxed {
+  background: #161310;
+}
+:root[data-mode="light"] .slam.banner {
+  background: linear-gradient(90deg, transparent, #161310 18%, #161310 82%, transparent);
+}
+:root[data-mode="light"] .banner-sub {
+  color: #d3c9bc;
+}

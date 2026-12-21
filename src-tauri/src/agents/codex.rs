@@ -33,7 +33,7 @@ const MAX_SKILL_PATH: usize = 1024;
 fn sandbox(mode: PermissionMode) -> &'static str {
     match mode {
         PermissionMode::Guarded => "read-only",
-        PermissionMode::AcceptEdits => "workspace-write",
+        PermissionMode::AcceptEdits | PermissionMode::Auto => "workspace-write",
         PermissionMode::Plan => "read-only",
         PermissionMode::BypassPermissions => "danger-full-access",
     }

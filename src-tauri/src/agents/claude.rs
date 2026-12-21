@@ -31,6 +31,7 @@ fn mode_flag(mode: PermissionMode) -> &'static str {
     match mode {
         PermissionMode::Guarded => "default",
         PermissionMode::AcceptEdits => "acceptEdits",
+        PermissionMode::Auto => "auto",
         PermissionMode::Plan => "plan",
         PermissionMode::BypassPermissions => "bypassPermissions",
     }

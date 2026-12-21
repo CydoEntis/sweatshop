@@ -8,8 +8,37 @@ const DAY_MS = 86_400_000;
 export const isRepoText = (text: string) => REPO_TEXT.test(text);
 export const isPathText = (text: string) => PATH_TEXT.test(text);
 
-/** The names that contain `query`, already lower case; all of them when it's empty. */
-export const matching = (names: readonly string[], query: string) => names.filter((n) => !query || n.toLowerCase().includes(query));
+/**
+ * How well `name` matches `query`, lower is better: the query as written beats its letters found
+ * in order with gaps ("swsh" for "sweatshop"). Undefined when the letters aren't all there.
+ */
+function fuzzyScore(name: string, query: string): number | undefined {
+  const at = name.indexOf(query);
+  if (at >= 0) return at;
+  let from = 0;
+  let gaps = 0;
+  for (const letter of query.replace(/\s+/g, "")) {
+    const found = name.indexOf(letter, from);
+    if (found < 0) return undefined;
+    gaps += found - from;
+    from = found + 1;
+  }
+  return 1000 + gaps;
+}
+
+/** The items whose text fuzzy-matches `query` (already lower case), best first; all of them when it's empty. */
+export function fuzzy<T>(items: readonly T[], query: string, textOf: (item: T) => string): T[] {
+  if (!query) return [...items];
+  return items
+    .flatMap((item) => {
+      const score = fuzzyScore(textOf(item).toLowerCase(), query);
+      return score === undefined ? [] : [{ item, score }];
+    })
+    .sort((a, b) => a.score - b.score)
+    .map((m) => m.item);
+}
+
+export const matching = (names: readonly string[], query: string) => fuzzy(names, query, (n) => n);
 
 export const recentMatching = (recent: readonly string[], query: string) => matching(recent, query).slice(0, RECENT_SHOWN);
 

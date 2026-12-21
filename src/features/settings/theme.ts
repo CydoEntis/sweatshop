@@ -2,16 +2,19 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { errorText } from "../../shared/api";
 import { logLine } from "../../shared/problems";
 
-export type ThemeId = "soot" | "graphite" | "midnight" | "pitch" | "ironworks" | "rusty" | "dystopian";
+export type ThemeId = "soot" | "graphite" | "midnight" | "pitch" | "ironworks" | "rusty" | "dystopian" | "daylight" | "paper" | "fog" | "frost" | "galvanized" | "terracotta" | "memo";
 
 type Hsl = { h: number; s: number; l: number };
+
+/** Turns a shade's lightness over for the light themes: dark pages go light, pale text near black. */
+const lit = (l: number) => (l < 0.4 ? 0.99 - l * 0.9 : Math.max(0.05, 0.57 - (l - 0.4) * 0.95));
 
 /**
  * The themes repaint the shades: backgrounds, borders and text. Rage colours (orange, red, yellow)
  * stay, because they show how angry the floor is. The hard-work themes also lay a texture under
  * the sidebar, title bar and chat; styles.css draws it, by the page's data-theme.
  */
-export const THEMES: { id: ThemeId; name: string; desc: string; shade: (c: Hsl) => Hsl }[] = [
+export const THEMES: { id: ThemeId; name: string; desc: string; light?: boolean; twin?: ThemeId; shade: (c: Hsl) => Hsl }[] = [
   { id: "soot", name: "Soot", desc: "Warm browns, like a factory floor.", shade: (c) => c },
   { id: "graphite", name: "Graphite", desc: "Plain greys.", shade: (c) => ({ ...c, s: 0 }) },
   { id: "midnight", name: "Midnight", desc: "Cold blue-black.", shade: (c) => ({ h: 222, s: c.l < 0.6 ? 0.24 : 0.14, l: c.l }) },
@@ -19,7 +22,20 @@ export const THEMES: { id: ThemeId; name: string; desc: string; shade: (c: Hsl) 
   { id: "ironworks", name: "Ironworks", desc: "Cold steel and tread plate.", shade: (c) => ({ h: 208, s: c.l < 0.5 ? 0.1 : 0.05, l: c.l < 0.3 ? c.l * 1.12 : c.l }) },
   { id: "rusty", name: "Rusty", desc: "Corroded iron, left out in the rain.", shade: (c) => ({ h: 16, s: c.l < 0.5 ? 0.36 : 0.22, l: c.l < 0.3 ? c.l * 1.08 : c.l }) },
   { id: "dystopian", name: "Dystopian", desc: "Concrete, scanlines and hazard tape.", shade: (c) => ({ h: 84, s: c.l < 0.6 ? 0.13 : 0.08, l: c.l }) },
+  // Each light theme is the twin of a dark one, listed in the same order.
+  { id: "paper", name: "Paper", desc: "Warm off-white, soft on the eyes.", light: true, twin: "soot", shade: (c) => ({ h: 36, s: c.l < 0.2 ? 0.3 : 0.12, l: lit(c.l) }) },
+  { id: "fog", name: "Fog", desc: "Plain light greys.", light: true, twin: "graphite", shade: (c) => ({ h: 0, s: 0, l: lit(c.l) }) },
+  { id: "frost", name: "Frost", desc: "Cold blue-white.", light: true, twin: "midnight", shade: (c) => ({ h: 218, s: c.l < 0.4 ? 0.3 : 0.18, l: lit(c.l) }) },
+  { id: "daylight", name: "Daylight", desc: "Pure white, for glare.", light: true, twin: "pitch", shade: (c) => ({ h: 220, s: 0.08, l: c.l < 0.05 ? 1 : lit(c.l) }) },
+  { id: "galvanized", name: "Galvanized", desc: "Bright zinc and tread plate.", light: true, twin: "ironworks", shade: (c) => ({ h: 205, s: 0.1, l: lit(c.l) * 0.98 }) },
+  { id: "terracotta", name: "Terracotta", desc: "Sun-baked clay.", light: true, twin: "rusty", shade: (c) => ({ h: 18, s: c.l < 0.4 ? 0.42 : 0.3, l: lit(c.l) }) },
+  { id: "memo", name: "Memo", desc: "Old office paper and scanlines.", light: true, twin: "dystopian", shade: (c) => ({ h: 76, s: c.l < 0.4 ? 0.18 : 0.1, l: lit(c.l) }) },
 ];
+
+/** The same theme on the other side: a dark one's light twin, or the other way round. */
+export function twinOf(id: ThemeId): ThemeId {
+  return THEMES.find((t) => t.id === id)?.twin ?? THEMES.find((t) => t.twin === id)?.id ?? id;
+}
 
 /** The shades styles.css paints through a variable, each named after its colour in Soot. */
 export const SHADES = [
@@ -51,8 +67,17 @@ export const CHAT_SIZES = [
   { value: 18, name: "18" },
 ];
 
-/** Sets the app's font and the chat's text size. */
-export function applyType(font: FontId, chatSize: number, root: HTMLElement = document.documentElement) {
+/** How wide the chat column may get; "full" uses the whole pane. */
+export const CHAT_WIDTHS = [
+  { value: "normal", name: "Normal", css: "760px" },
+  { value: "wide", name: "Wide", css: "1100px" },
+  { value: "full", name: "Full width", css: "100%" },
+] as const;
+export type ChatWidth = (typeof CHAT_WIDTHS)[number]["value"];
+
+/** Sets the app's font, the chat's text size and how wide the chat is. */
+export function applyType(font: FontId, chatSize: number, chatWidth: ChatWidth, root: HTMLElement = document.documentElement) {
+  root.style.setProperty("--chat-width", CHAT_WIDTHS.find((w) => w.value === chatWidth)?.css ?? CHAT_WIDTHS[0].css);
   root.style.setProperty("--font-ui", FONTS.find((f) => f.id === font)?.stack ?? FONTS[0].stack);
   root.style.setProperty("--chat-size", `${chatSize}px`);
 }
@@ -94,6 +119,7 @@ export function themeShades(id: ThemeId): Record<string, string> {
 /** Paints the page in a theme. Soot is the stylesheet's own colours, so it sets nothing. */
 export function applyTheme(id: ThemeId, root: HTMLElement = document.documentElement) {
   root.dataset.theme = id;
+  root.dataset.mode = THEMES.find((t) => t.id === id)?.light ? "light" : "dark";
   const shades = themeShades(id);
   for (const hex of SHADES) {
     if (id === "soot") root.style.removeProperty(`--c-${hex}`);

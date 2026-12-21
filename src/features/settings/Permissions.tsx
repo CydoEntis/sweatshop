@@ -7,15 +7,17 @@ import { SandboxMenu } from "../sandbox/SandboxMenu";
 import { useContainerStatus } from "../sandbox/useContainerStatus";
 import { Row, type Edit } from "./controls";
 
-export const PERMISSIONS: { id: PermissionMode; name: string; desc: string; color: string }[] = [
+export const PERMISSIONS: { id: PermissionMode; short: string; name: string; desc: string; color: string }[] = [
   {
     id: "acceptEdits",
+    short: "Accept edits",
     name: "Edit files, ask before anything risky",
     desc: "The foreman and crew change files in the project. Claude Code asks before other risky commands; Codex stays inside the project folder.",
     color: "#F5EFE6",
   },
-  { id: "plan", name: "Read only", desc: "Nobody changes anything. Good for questions and plans.", color: "#F5EFE6" },
-  { id: "bypassPermissions", name: "Skip all permission checks", desc: "Dangerous. The foreman and crew run any command and change any file on this machine without asking.", color: "#FF6B57" },
+  { id: "auto", short: "Auto", name: "Auto", desc: "Claude Code judges each risky step itself and blocks the unsafe ones; it needs a model and plan that offer auto mode. Codex stays inside the project folder.", color: "#F5EFE6" },
+  { id: "plan", short: "Plan", name: "Read only", desc: "Nobody changes anything. Good for questions and plans.", color: "#F5EFE6" },
+  { id: "bypassPermissions", short: "Bypass permissions", name: "Skip all permission checks", desc: "Dangerous. The foreman and crew run any command and change any file on this machine without asking.", color: "#FF6B57" },
 ];
 
 export function Permissions({ settings, onChange }: Edit) {

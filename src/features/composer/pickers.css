@@ -12,6 +12,24 @@
   min-height: 0;
   max-height: inherit;
 }
+.pick-machine {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: none;
+}
+.pick-machine-btn {
+  background: var(--c-0d0b0a, #0d0b0a);
+}
+.pick-machine-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.pick-machine-list > * {
+  flex: none;
+}
 .pick-search {
   display: flex;
   align-items: center;

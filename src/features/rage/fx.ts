@@ -56,8 +56,6 @@ const FLAME_LAYERS = [
 
 /** Keeps the effect cheap on slower web views (Linux's especially). */
 const MAX_PARTICLES = 700;
-/** With nothing hot or moving, the burner redraws at a third of the frame rate. */
-const IDLE_FRAME_SKIP = 3;
 
 const FLY_FRAMES = 46;
 const STEAM_PUFFS = 70;
@@ -68,7 +66,8 @@ const particle = (kind: Kind, x: number, y: number, vx: number, vy: number, deca
 export class Fx {
   private particles: Particle[] = [];
   private flyers: Flyer[] = [];
-  private frame = 0;
+  /** The canvas is already blank, so an idle frame has nothing to do. */
+  private cleared = false;
   private raf = 0;
   private burn = 0;
   private ctx: CanvasRenderingContext2D | null = null;
@@ -131,11 +130,14 @@ export class Fx {
   private draw() {
     const { canvas, ctx } = this;
     if (!ctx) return;
-    const { width, height, ratio } = fitCanvas(canvas);
     const heat = this.source.heat();
     const typing = this.source.typing();
-    this.frame++;
-    if (this.idle(heat, typing) && this.frame % IDLE_FRAME_SKIP) return;
+    // With nothing hot or moving, clear once and leave the canvas and the page's layout alone.
+    const idle = this.idle(heat, typing);
+    if (idle && this.cleared) return;
+    this.cleared = idle;
+    if (idle) this.burn = 0;
+    const { width, height, ratio } = fitCanvas(canvas);
 
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
@@ -263,7 +265,8 @@ function curtain(ctx: CanvasRenderingContext2D, b: Rect, k: number): { x: number
   FLAME_LAYERS.forEach((layer, li) => {
     const h = tall * layer.scale;
     ctx.fillStyle = layerFill(ctx, layer, base, h);
-    if (li === 0) {
+    // A blurred shadow redrawn every frame is too slow for Linux's web view.
+    if (li === 0 && document.documentElement.dataset.os !== "linux") {
       ctx.shadowColor = "rgba(255,80,20,0.8)";
       ctx.shadowBlur = 10 + k * 18;
     } else ctx.shadowBlur = 0;

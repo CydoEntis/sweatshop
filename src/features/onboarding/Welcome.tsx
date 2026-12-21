@@ -48,7 +48,7 @@ export function Welcome({
   const last = step === LAST_STEP;
   return (
     <div className="welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
-      <div className="welcome-in">
+      <div className={`welcome-in${step === 1 ? " wide" : ""}`}>
         {step === 0 && <img className="empty-mark" src={MASCOT} alt="" draggable={false} />}
         <h1 id="welcome-title" className="disp it">
           <StepTitle step={step} />

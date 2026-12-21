@@ -60,6 +60,7 @@ const DEFAULT_SETTINGS: Settings = {
   uiScale: 1,
   font: "inter",
   chatSize: 15,
+  chatWidth: "normal",
   sideView: DEFAULT_SIDE_VIEW,
   sandbox: "off",
 };

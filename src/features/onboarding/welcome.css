@@ -103,6 +103,44 @@
   gap: 10px;
   margin-top: 8px;
 }
+/* The look step is the tallest one: side by side, so the whole page fits the window. */
+.welcome-in.wide {
+  width: min(960px, 100%);
+}
+.welcome-in .look-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+@media (max-height: 760px) {
+  .welcome-in {
+    padding-block: 20px;
+    gap: 10px;
+  }
+  .welcome-in .empty-mark {
+    display: none;
+  }
+  .welcome-in .welcome-lead {
+    margin-bottom: 0;
+  }
+  .welcome-in .look-controls .col {
+    gap: 8px;
+  }
+  .welcome-in .set-row {
+    padding-block: 8px;
+  }
+  .welcome-in .theme-swatch {
+    height: 30px;
+  }
+  .welcome-in .theme-pick .tiny {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .welcome-in .look-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @media (max-width: 620px) {
   .welcome-agents {
     grid-template-columns: 1fr;

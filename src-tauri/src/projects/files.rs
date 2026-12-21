@@ -115,6 +115,38 @@ pub fn save_paste(app: tauri::AppHandle, request: Request<'_>) -> Result<String,
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err("the paste didn't arrive as a picture".into());
     };
+    keep_picture(&app, bytes)
+}
+
+/// Linux's webview often pastes nothing for a copied picture, so it is read from the clipboard
+/// here. Returns nothing when the clipboard holds no picture, and on the other systems.
+#[tauri::command]
+pub async fn paste_clipboard_picture(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let (found, picture) = tokio::sync::oneshot::channel();
+        // GTK only answers on the main thread.
+        app.run_on_main_thread(move || {
+            gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD).request_image(move |_, image| {
+                let png = image.map(|i| i.save_to_bufferv("png", &[]));
+                let _ = found.send(png);
+            });
+        })
+        .map_err(|e| format!("couldn't read the clipboard: {e}"))?;
+        match picture.await {
+            Ok(Some(Ok(png))) => keep_picture(&app, &png).map(Some),
+            Ok(Some(Err(e))) => Err(format!("couldn't read the copied picture: {e}")),
+            _ => Ok(None),
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = app;
+        Ok(None)
+    }
+}
+
+fn keep_picture(app: &tauri::AppHandle, bytes: &[u8]) -> Result<String, String> {
     if bytes.len() > MAX_PASTE_BYTES {
         return Err("that picture is over 25 MB".into());
     }

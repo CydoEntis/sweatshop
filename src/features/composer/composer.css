@@ -18,7 +18,7 @@
   padding-top: 18vh;
 }
 .composer-inner {
-  max-width: 760px;
+  max-width: var(--chat-width, 760px);
   margin: 0 auto;
   width: 100%;
   pointer-events: auto;
@@ -119,6 +119,25 @@
 }
 .model-chip:hover {
   background: var(--c-2a231d, #2a231d);
+}
+/* The permission mode: a dropdown drawn like the model chip beside it. */
+.mode-pick .select-btn {
+  min-width: 0;
+  height: 28px;
+  padding: 0 9px;
+  gap: 6px;
+  border-radius: 8px;
+  background: var(--c-1e1a16, #1e1a16);
+  box-shadow: none;
+  font-size: 12px;
+}
+.mode-pick .select-btn:hover,
+.mode-pick .select-btn.open {
+  background: var(--c-2a231d, #2a231d);
+  box-shadow: none;
+}
+.mode-pick.danger .select-btn {
+  color: #ff6b57;
 }
 .mods {
   display: flex;

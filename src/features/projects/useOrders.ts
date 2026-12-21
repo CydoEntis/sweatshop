@@ -66,8 +66,13 @@ export function useOrders({ floor, settingsRef, botsRef, recordJob, sfx, bannerW
   // The reply's last events are dispatched but not rendered yet; read it once they are.
   const settle = useCallback((projectId: string, replyId: string) => window.setTimeout(() => onReplyEnd(projectId, replyId), 0), [onReplyEnd]);
 
+  /** Replies still being got ready, and whether the boss has stopped them meanwhile. */
+  const preparing = useRef(new Map<string, { stopped: boolean }>());
+
   /** Stops whatever runs a reply: the foreman or PM, and on a team every bot still on a task. */
   const stopReply = useCallback(async (replyId: string) => {
+    const early = preparing.current.get(replyId);
+    if (early) early.stopped = true;
     const bots = [...teamJobs.current.keys()].filter((id) => id.startsWith(`${replyId}:`));
     if (bots.length) stoppedTeams.current.add(replyId);
     await Promise.all([stopJob(replyId), ...bots.map((id) => stopJob(id))]);
@@ -113,7 +118,7 @@ export function useOrders({ floor, settingsRef, botsRef, recordJob, sfx, bannerW
           sessionId,
           model: bot.model || undefined,
           effort: bot.effort,
-          permissionMode: settingsRef.current.permissionMode,
+          permissionMode: p?.permissionMode ?? settingsRef.current.permissionMode,
           sandbox: p?.sandbox ?? "off",
           images: [],
           machine: remoteOf(p?.machine),
@@ -145,7 +150,7 @@ export function useOrders({ floor, settingsRef, botsRef, recordJob, sfx, bannerW
 
   /** Runs one order to the end and returns what the foreman said. */
   const runOrder = useCallback(
-    async (projectId: string, reply: Reply, folder: string, prompt: string, images: string[], skills?: Skill[]): Promise<string> => {
+    async (projectId: string, reply: Reply, folder: string, prompt: string, images: string[], skills?: Skill[], before?: () => Promise<void>): Promise<string> => {
       const p = latest(projectId);
       if (!p?.foreman) return "";
       const team = p.team ? activeTeam(p.team, botsRef.current) : undefined;
@@ -177,7 +182,7 @@ export function useOrders({ floor, settingsRef, botsRef, recordJob, sfx, bannerW
             sessionId: now.foreman?.sessionId,
             model: now.model || undefined,
             effort: now.effort,
-            permissionMode: settingsRef.current.permissionMode,
+            permissionMode: now.permissionMode ?? settingsRef.current.permissionMode,
             sandbox: now.sandbox ?? "off",
             images: pictures,
             machine: remoteOf(now.machine),
@@ -206,7 +211,13 @@ export function useOrders({ floor, settingsRef, botsRef, recordJob, sfx, bannerW
         stoppedTeams.current.delete(reply.id);
         recordJob(t.pm.id, pmTokens, { title: `PM: ${reply.title ?? "an order"}`, where: latest(projectId)?.name ?? "", at: Date.now(), ok: !cancelled });
       };
+      const early = { stopped: false };
+      preparing.current.set(reply.id, early);
       const whole = (async () => {
+        await before?.();
+        preparing.current.delete(reply.id);
+        // Stopped before anything ran: there is no job to cancel, so the reply is closed here.
+        if (early.stopped) return emit(projectId, reply.id, { type: "cancelled" });
         await runPm(prompt, images, skills);
         if (team) await runRounds(team);
       })();

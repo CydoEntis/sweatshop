@@ -11,7 +11,6 @@ import type { Heat } from "./useHeat";
 import type { Stage } from "./useStage";
 
 const POPS_MS = 2900;
-const COUNT_UP_MS = 750;
 /** The total takes off this long after the last bonus popped up. */
 const FLY_AFTER_POPS_MS = 350;
 /** Where the total takes off: in from the message box's top right corner. */
@@ -19,45 +18,24 @@ const FLY_FROM = { left: 90, up: 20 };
 
 type Counted = "boils" | "slips" | "foremenFired";
 
-const easeOutCubic = (k: number) => 1 - Math.pow(1 - k, 3);
-
 /** The score and streak, saved as they change, and the bonuses that pop up and fly into it. */
-export function useScore({ stage, heat, fxRef, reduced, showToast }: { stage: Stage; heat: Heat; fxRef: RefObject<Fx | null>; reduced: boolean; showToast: (text: string) => void }) {
+export function useScore({ stage, heat, fxRef, showToast }: { stage: Stage; heat: Heat; fxRef: RefObject<Fx | null>; showToast: (text: string) => void }) {
   const [stats, setStats] = useState<Stats>(loadStats);
   const statsRef = useRef(stats);
   statsRef.current = stats;
   useEffect(() => saveStats(stats), [stats]);
 
-  /** The score as the counter shows it, catching up with the real one. */
+  /** The score the counter is heading for: it moves once the points have landed. */
   const [shown, setShown] = useState(stats.score);
-  const shownRef = useRef(shown);
-  shownRef.current = shown;
   const [bump, setBump] = useState(0);
   const [pops, showPops] = useBlip<Pops | undefined>(undefined);
-  const countRaf = useRef(0);
   const { box, score, rectOf } = stage;
   const { selectedHeat } = heat;
 
-  const countTo = useCallback(
-    (to: number) => {
-      cancelAnimationFrame(countRaf.current);
-      if (reduced) return setShown(to);
-      const from = shownRef.current;
-      const start = performance.now();
-      const step = (t: number) => {
-        const k = Math.min(1, (t - start) / COUNT_UP_MS);
-        setShown(from + (to - from) * easeOutCubic(k));
-        if (k < 1) countRaf.current = requestAnimationFrame(step);
-      };
-      countRaf.current = requestAnimationFrame(step);
-    },
-    [reduced],
-  );
-
   const land = useCallback(() => {
     setBump((b) => b + 1);
-    countTo(statsRef.current.score);
-  }, [countTo]);
+    setShown(statsRef.current.score);
+  }, []);
 
   /** Bonuses pop up one by one; then the total flies into the score and lands there. */
   const award = useCallback(

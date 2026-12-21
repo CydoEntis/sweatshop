@@ -1,0 +1,12 @@
+/* ——— Linux ———
+   Its web view (WebKitGTK) is slow at masks and at filters that redraw, so those go. */
+:root[data-os="linux"] .convo {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+:root[data-os="linux"] .app.burning .vignette {
+  animation: none;
+}
+:root[data-os="linux"] .app .brand-face {
+  filter: none;
+}

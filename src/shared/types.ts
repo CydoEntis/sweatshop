@@ -1,5 +1,5 @@
 import type { SideView } from "../features/projects/sideView";
-import type { FontId, ThemeId } from "../features/settings/theme";
+import type { ChatWidth, FontId, ThemeId } from "../features/settings/theme";
 import type { BotLook } from "../features/bots/bots";
 import type { Team } from "../features/bots/team";
 
@@ -9,7 +9,7 @@ export type Provider = "claude" | "codex";
 export type AgentSkill = { name: string; desc?: string; path?: string };
 export type RageLevel = 0 | 1 | 2 | 3;
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
-export type PermissionMode = "acceptEdits" | "plan" | "bypassPermissions";
+export type PermissionMode = "acceptEdits" | "auto" | "plan" | "bypassPermissions";
 export type CrewOutcome = "done" | "failed" | "stopped";
 /** "home" means sent home by Shut up; "slipped" means pink-slipped by the boss. */
 export type HelperStatus = "working" | "done" | "failed" | "home" | "promoted" | "slipped";
@@ -200,6 +200,8 @@ export type Project = {
   /** Empty means the provider's own default. */
   model: string;
   effort?: Effort;
+  /** This chat's permission mode; unset follows Settings. */
+  permissionMode?: PermissionMode;
   branch: BranchPlan;
   /** The branch the folder was on when it was picked. */
   currentBranch?: string;
@@ -282,6 +284,8 @@ export type Settings = {
   font: FontId;
   /** Chat text size in pixels. */
   chatSize: number;
+  /** How wide the chat and message box may get. */
+  chatWidth: ChatWidth;
   /** How the sidebar groups and sorts projects. */
   sideView: SideView;
   /** How new sessions are fenced in, until changed in the new session's pickers. */

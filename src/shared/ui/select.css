@@ -35,11 +35,15 @@
   min-width: 100%;
   width: max-content;
   max-width: 280px;
-  max-height: 320px;
   overflow-y: auto;
   z-index: 60;
 }
+.select-list.up {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
 .select-opt {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 10px;

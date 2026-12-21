@@ -1,6 +1,8 @@
 import { showCombo } from "../../shared/keys";
-import type { Project, RageLevel } from "../../shared/types";
+import type { PermissionMode, Project, RageLevel } from "../../shared/types";
 import { AgentLogo, AngryFlame, ICON, PROVIDERS, Stroke } from "../../shared/ui/Icons";
+import { Select } from "../../shared/ui/Select";
+import { PERMISSIONS } from "../settings/Permissions";
 import { modelLabel } from "../models/models";
 import { LEVELS } from "../rage/rage";
 import type { ModId, ModToken } from "./mods";
@@ -22,6 +24,15 @@ export function ModelChip({ project, open, onToggle }: { project: Project; open:
       {modelLabel(project)}
       <Stroke d={ICON.up} size={10} width={2.5} />
     </button>
+  );
+}
+
+/** How much this chat's foreman may do on its own; it applies from the next order. */
+export function ModePicker({ mode, onPick }: { mode: PermissionMode; onPick: (mode: PermissionMode) => void }) {
+  return (
+    <span className={`mode-pick${mode === "bypassPermissions" ? " danger" : ""}`}>
+      <Select label="Permission mode" value={mode} options={PERMISSIONS.map((o) => ({ value: o.id, name: o.short, desc: o.desc }))} onChange={onPick} />
+    </span>
   );
 }
 

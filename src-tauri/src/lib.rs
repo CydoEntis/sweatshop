@@ -82,6 +82,7 @@ pub fn run() {
             remote::remote_dirs,
             projects::files::send_files,
             projects::files::save_paste,
+            projects::files::paste_clipboard_picture,
             projects::files::download_file,
             agents::images::image_preview,
             share::open_share,

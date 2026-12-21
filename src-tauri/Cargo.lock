@@ -3998,6 +3998,7 @@ version = "0.2.1"
 dependencies = [
  "apple-native-keyring-store",
  "getrandom 0.3.4",
+ "gtk",
  "keyring-core",
  "reqwest",
  "rustls",

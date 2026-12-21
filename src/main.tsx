@@ -13,6 +13,8 @@ const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root element");
 
 watchUncaught(window);
+// linux.css drops the effects that are slow in Linux's web view.
+if (navigator.platform.startsWith("Linux")) document.documentElement.dataset.os = "linux";
 
 const nextPaint = () =>
   new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));

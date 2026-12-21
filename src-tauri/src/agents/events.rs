@@ -90,6 +90,7 @@ pub enum PermissionMode {
     /// reads only.
     Guarded,
     AcceptEdits,
+    Auto,
     Plan,
     BypassPermissions,
 }

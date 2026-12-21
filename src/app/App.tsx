@@ -131,7 +131,7 @@ export default function App() {
   const heat = useHeat(floorRef);
   const fx = useRageFx({ sfx, settingsRef, reduced });
   const fxRef = useFire({ stage, heat, settingsRef, reduced });
-  const score = useScore({ stage, heat, fxRef, reduced, showToast });
+  const score = useScore({ stage, heat, fxRef, showToast });
   const totals = useMemo(
     () =>
       floor.projects.reduce(
@@ -297,6 +297,7 @@ export default function App() {
   });
   fireRef.current = crew.fire;
   const skills = useSkillPicks({ floor: floorApi, crew, fx, sfx, addHeat: rage.addHeat, showToast, confirm: setModal });
+  const dismissAsk = useCallback((projectId: string, replyId: string) => setAskAway((a) => ({ ...a, [projectId]: replyId })), []);
   const { send, sendQueuedNow } = useSendOrder({
     floor: floorApi,
     botsRef,
@@ -312,6 +313,8 @@ export default function App() {
     listChanged: orders.listChanged,
     crew,
     queue,
+    askAway,
+    dismissAsk,
   });
   useShortcuts({ settingsRef, selectedNow, togglePalette, newProject, toggleFloor, shutUp: crew.shutUp });
   useEffect(() => {
@@ -422,7 +425,7 @@ export default function App() {
     unqueue: queue.remove,
     requeue: queue.rewrite,
     sendQueuedNow,
-    putAskAway: (projectId, replyId) => setAskAway((a) => ({ ...a, [projectId]: replyId })),
+    putAskAway: dismissAsk,
   };
 
   return (
@@ -439,6 +442,7 @@ export default function App() {
               score={score.stats.score}
               shown={score.shown}
               bump={score.bump}
+              still={reduced}
               streak={score.stats.streak}
               streakSince={score.stats.lastReplyAt}
               now={now}
@@ -465,8 +469,8 @@ export default function App() {
           onMenu={(projectId, at) => setMenu({ projectId, at, where: "side" })}
           machines={settings.machines}
           access={{
-            name: PERMISSIONS.find((o) => o.id === settings.permissionMode)?.name ?? settings.permissionMode,
-            danger: settings.permissionMode === "bypassPermissions",
+            name: PERMISSIONS.find((o) => o.id === (selected?.permissionMode ?? settings.permissionMode))?.name ?? settings.permissionMode,
+            danger: (selected?.permissionMode ?? settings.permissionMode) === "bypassPermissions",
           }}
           onAddMachine={() => openSettings("machines")}
           onSettings={() => openSettings("general")}
@@ -524,7 +528,7 @@ export default function App() {
               moodShort={moodShort}
               tokens={totals.total}
               wasted={totals.wasted}
-              guard={guardOf({ provider: selected.provider, permissionMode: settings.permissionMode, mode: selected.sandbox ?? "off", support: sandbox, docker, remote: Boolean(selected.machine) })}
+              guard={guardOf({ provider: selected.provider, permissionMode: selected.permissionMode ?? settings.permissionMode, mode: selected.sandbox ?? "off", support: sandbox, docker, remote: Boolean(selected.machine) })}
               onTokens={() => setModal("tokens")}
               pulls={pulls.counts[selected.id]}
               onPulls={() => openProjectPulls(selected.id)}

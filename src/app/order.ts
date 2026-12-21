@@ -30,7 +30,7 @@ export function composePrompt({ sent, foreman, preambles, skill, provider }: { s
   return prompt;
 }
 
-export const newOrder = (words: string, sent: string, scored: OrderScore, p: Project, images: string[], checkpoint: string | undefined): Order => ({
+export const newOrder = (words: string, sent: string, scored: OrderScore, p: Project, images: string[], checkpoint?: string): Order => ({
   kind: "order",
   id: newId("o"),
   words,

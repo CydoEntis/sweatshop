@@ -14,8 +14,12 @@ export function AskCard({ ask, who, onAnswer, onDismiss }: { ask: Ask; who: stri
   const card = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
 
-  // The card takes the keyboard when it shows, like the CLI's own prompt.
-  useEffect(() => card.current?.focus(), []);
+  // The card takes the keyboard when it shows, like the CLI's own prompt, unless the boss is in
+  // the middle of typing: their next Enter must not pick an answer.
+  useEffect(() => {
+    const at = document.activeElement;
+    if (!(at instanceof HTMLTextAreaElement && at.value.trim())) card.current?.focus();
+  }, []);
   useEffect(() => {
     if (active === own) field.current?.focus();
     else if (document.activeElement === field.current) card.current?.focus();

@@ -67,9 +67,9 @@ export function splitAsk(words: string): { text: string; ask?: Ask } {
   return { text: `${words.slice(0, start)}${words.slice(end + 3)}`.trim(), ask };
 }
 
-/** The question waiting on the boss: the last reply's, once it's done and nothing came after. */
+/** The question waiting on the boss: the last reply's, once it's done. Notes under it don't answer it. */
 export function pendingAsk(p: Project): { reply: Reply; ask: Ask } | undefined {
-  const last = p.messages.at(-1);
+  const last = p.messages.findLast((m) => m.kind !== "sys" && m.kind !== "card");
   if (!last || last.kind !== "reply" || !last.done || last.error || last.cut || last.handover) return undefined;
   const { ask } = splitAsk(last.text);
   return ask && { reply: last, ask };

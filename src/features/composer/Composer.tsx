@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { folderName } from "../../shared/format";
 import { showCombo } from "../../shared/keys";
-import { NO_MODS, type AgentSkill, type BranchPlan, type Keys, type Machine, type Mods, type Project, type Provider, type RageLevel, type Reply, type SandboxMode } from "../../shared/types";
+import { NO_MODS, type AgentSkill, type BranchPlan, type Keys, type Machine, type Mods, type PermissionMode, type Project, type Provider, type RageLevel, type Reply, type SandboxMode } from "../../shared/types";
 import { SkeletonBlock } from "../../shared/ui/Skeleton";
 import { AskCard } from "../chat/AskCard";
 import type { Ask } from "../chat/ask";
 import { Dock } from "../crew/Dock";
 import { ModelPicker } from "../models/ModelPicker";
 import { MicButton, useVoice, VoiceStatus } from "../voice/Voice";
-import { FloorButton, ImageButton, ModelChip, ModTokens, RageOn, SendButtons } from "./BoxFoot";
+import { FloorButton, ImageButton, ModelChip, ModePicker, ModTokens, RageOn, SendButtons } from "./BoxFoot";
 import { BoxNote } from "./BoxNote";
 import { BtwCard, type Btw } from "./BtwCard";
 import type { CrewChoice } from "./CrewMenu";
@@ -119,6 +119,8 @@ type ComposerProps = {
   onQueue: QueueActions;
   sendKey: Keys["send"];
   shutUpKey: string;
+  /** The permission mode from Settings, used until the chat picks its own. */
+  defaultMode: PermissionMode;
   /** Voice orders, when they're on: the shortcut and whether a yell comes out in capitals. */
   voice?: { key: string; shoutCaps: boolean };
   /** Heat from yelling into the mic, sparking from the mic button. */
@@ -348,6 +350,7 @@ export function Composer(props: ComposerProps) {
           <div className="box-foot">
             <ImageButton onClick={() => void images.pick()} />
             <ModelChip project={project} open={menu === "model"} onToggle={() => toggleMenu("model")} />
+            <ModePicker mode={project.permissionMode ?? props.defaultMode} onPick={(permissionMode) => props.onPatch({ permissionMode })} />
             <ModTokens tokens={modTokens(mods)} onRemove={(id) => setMods({ ...mods, ...modOff(id) })} />
             <span className="grow" />
             <VoiceStatus state={voice.state} now={props.now} />

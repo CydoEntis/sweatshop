@@ -7,6 +7,7 @@ import { ICON, Stroke } from "../../shared/ui/Icons";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import { farJoin, farParent, farPath, farShown, isPathText, isRepoText, matching, recentMatching } from "./folders";
 import { GithubList } from "./GithubList";
+import { MachinePicker } from "./MachinePicker";
 import { useLatest } from "../../shared/useLatest";
 import { ErrorNote } from "../../shared/ui/ErrorNote";
 
@@ -41,19 +42,7 @@ export function FolderMenu({
 
   return (
     <div className="pick">
-      <div className="pick-where" role="tablist" aria-label="Which computer">
-        <WhereTab on={!machine} icon={ICON.folder} onClick={() => setOn(HERE)}>
-          This computer
-        </WhereTab>
-        {machines.map((m) => (
-          <WhereTab key={m.id} on={machine?.id === m.id} icon={ICON.server} title={m.host} onClick={() => setOn(m.id)}>
-            <span className="ellipsis">{m.name}</span>
-          </WhereTab>
-        ))}
-        <button type="button" className="pick-add" title="Add a machine you reach with ssh" onClick={onAddMachine}>
-          {machines.length ? "+" : "+ Add a machine"}
-        </button>
-      </div>
+      <MachinePicker machines={machines} picked={machine} onPick={(m) => setOn(m?.id ?? HERE)} onAdd={onAddMachine} />
       {machine ? (
         <RemoteFolders key={machine.id} machine={machine} project={project} onFolder={(path) => onFolder(path, machine)} onClone={(source, into) => onClone(source, machine, into)} />
       ) : (
@@ -65,15 +54,6 @@ export function FolderMenu({
         <span className="dim small">just chat, no folder</span>
       </button>
     </div>
-  );
-}
-
-function WhereTab({ on, icon, title, onClick, children }: { on: boolean; icon: string; title?: string; onClick: () => void; children: ReactNode }) {
-  return (
-    <button type="button" role="tab" aria-selected={on} className={on ? "on" : ""} title={title} onClick={onClick}>
-      <Stroke d={icon} size={12} />
-      {children}
-    </button>
   );
 }
 
@@ -205,6 +185,8 @@ function RemoteFolders({ machine, project, onFolder, onClone }: { machine: Machi
           Clone <span className="mono">{text}</span> into <span className="mono">{into}</span> on {machine.name}
         </PickGo>
       )}
+      {/* Outside the list, so "Use this folder" never scrolls out of sight. */}
+      {dir && <FarHere dir={dir} shown={into} loading={loading} onUp={() => go(farParent(dir.path))} onUse={() => onFolder(dir.path)} />}
       <div className="pick-list scrolly">
         {folders.length > 0 && <span className="menu-label">Recent on {machine.name}</span>}
         {folders.map((f) => (
@@ -223,7 +205,6 @@ function RemoteFolders({ machine, project, onFolder, onClone }: { machine: Machi
             </button>
           </span>
         )}
-        {dir && <FarHere dir={dir} shown={into} loading={loading} onUp={() => go(farParent(dir.path))} onUse={() => onFolder(dir.path)} />}
         {inside.map((d) => (
           <FolderRow key={d} on={false} name={d} disabled={loading} onClick={() => dir && go(farJoin(dir.path, d))} />
         ))}

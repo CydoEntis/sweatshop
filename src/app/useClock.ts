@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { burnRate, currentShift } from "../features/crew/crew";
+import { isBusy } from "../features/projects/floor";
 import { TICK_MS } from "../features/rage/heat";
 import type { Project } from "../shared/types";
 
@@ -26,10 +27,16 @@ export function useClock({ coolTick, expireStreak, selectedNow }: Deps) {
   useEffect(() => {
     const timer = setInterval(() => {
       const t = Date.now();
-      setNow(t);
+      const p = selectedNow();
+      // Every render of the window starts here, so with nothing running it moves once a second:
+      // enough for countdowns and ages. An unchanged value renders nothing.
+      const working = Boolean(p && isBusy(p));
+      setNow((was) => (working || Math.floor(t / 1000) !== Math.floor(was / 1000) ? t : was));
       coolTick(t);
       expireStreak(t);
-      setBurnHistory((b) => [...b.slice(-(BURN_SAMPLES - 1)), crewBurn(selectedNow(), t)]);
+      const burn = crewBurn(p, t);
+      // A flat line stays the same line.
+      setBurnHistory((b) => (burn === 0 && b.length === BURN_SAMPLES && b.every((v) => v === 0) ? b : [...b.slice(-(BURN_SAMPLES - 1)), burn]));
     }, TICK_MS);
     return () => clearInterval(timer);
   }, [coolTick, expireStreak, selectedNow]);

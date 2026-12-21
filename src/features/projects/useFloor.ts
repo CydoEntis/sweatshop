@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { loadFloor, saveFloor } from "../../shared/storage";
 import type { Foreman, Message, Project, WorkEvent } from "../../shared/types";
-import { floorReducer, restore } from "./floor";
+import { floorReducer, isBusy, restore } from "./floor";
 
 /** Streaming updates arrive many times a second; saving waits for a quiet moment. */
 const SAVE_DELAY_MS = 600;
+/** While something runs, saving every chat costs a stutter, so it happens less often. */
+const BUSY_SAVE_DELAY_MS = 2000;
 
 /** The projects on the floor and the open one, saved as they change. */
 export function useFloor() {
@@ -12,7 +14,7 @@ export function useFloor() {
   const floorRef = useRef(floor);
   floorRef.current = floor;
 
-  // Saved at most every SAVE_DELAY_MS but never put off: while an order streams, the floor changes
+  // Saved at most once per delay but never put off: while an order streams, the floor changes
   // constantly, and a window closed mid-order must have saved it so it can follow the order again.
   const saveTimer = useRef<number>(undefined);
   useEffect(() => {
@@ -20,7 +22,7 @@ export function useFloor() {
     saveTimer.current = window.setTimeout(() => {
       saveTimer.current = undefined;
       saveFloor(floorRef.current);
-    }, SAVE_DELAY_MS);
+    }, floor.projects.some(isBusy) ? BUSY_SAVE_DELAY_MS : SAVE_DELAY_MS);
   }, [floor]);
   useEffect(() => {
     const now = () => saveFloor(floorRef.current);

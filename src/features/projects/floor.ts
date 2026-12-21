@@ -16,6 +16,8 @@ export type FloorAction =
   | { type: "foreman"; projectId: string; foreman: Foreman | undefined }
   | { type: "say"; projectId: string; message: Message }
   | { type: "order"; projectId: string; order: Order; reply: Reply }
+  /** The git snapshot for an order, taken after the order is already on screen. */
+  | { type: "checkpoint"; projectId: string; orderId: string; checkpoint: string }
   /** `logged`: the event came from the foreman job's record in the background service. */
   | { type: "event"; projectId: string; replyId: string; event: WorkEvent; now: number; logged?: boolean }
   | { type: "slip"; projectId: string; helperIds: string[] }
@@ -234,6 +236,8 @@ export function floorReducer(state: FloorState, action: FloorAction): FloorState
         foreman: p.foreman && action.order.level >= 2 ? { ...p.foreman, shouts: p.foreman.shouts + 1 } : p.foreman,
         messages: keepRecent([...p.messages, action.order, action.reply]),
       }));
+    case "checkpoint":
+      return mapProject(state, action.projectId, (p) => ({ ...p, messages: p.messages.map((m) => (m.kind === "order" && m.id === action.orderId ? { ...m, checkpoint: action.checkpoint } : m)) }));
     case "event":
       return mapProject(state, action.projectId, (p) => applyWork(p, action));
     case "slip":

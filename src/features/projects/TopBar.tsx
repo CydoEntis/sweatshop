@@ -4,6 +4,7 @@ import { compactNumber, withCommas } from "../../shared/format";
 import { isMac, showCombo } from "../../shared/keys";
 import { LEVELS } from "../rage/rage";
 import { multiplier, rankFor, STREAK_WINDOW_MS } from "../rage/score";
+import { useCountUp } from "../rage/useCountUp";
 import type { Project, RageLevel } from "../../shared/types";
 import { MARK, WORDMARK } from "../../shared/ui/Brand";
 import { AgentLogo, ICON, PROVIDERS, Stroke } from "../../shared/ui/Icons";
@@ -66,6 +67,8 @@ export function ScoreCard(props: {
   score: number;
   shown: number;
   bump: number;
+  /** No counting up: the new score just appears. */
+  still: boolean;
   streak: number;
   streakSince: number;
   now: number;
@@ -76,6 +79,7 @@ export function ScoreCard(props: {
   pops?: ReactNode;
 }) {
   const rank = rankFor(props.score);
+  const counted = useCountUp(props.shown, props.still);
   const left =
     props.streak > 0 && props.streakSince
       ? Math.max(0, STREAK_WINDOW_MS - (props.now - props.streakSince)) / 1000
@@ -100,7 +104,7 @@ export function ScoreCard(props: {
               ref={props.scoreRef}
               className={`score-wrap${props.bump ? (props.bump % 2 ? " ba" : " bb") : ""}`}
             >
-              <span className="disp it score">{withCommas(props.shown)}</span>
+              <span className="disp it score">{withCommas(counted)}</span>
             </span>
           </span>
           <span className="row gap8">
