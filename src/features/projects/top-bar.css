@@ -49,6 +49,14 @@
 .where .mood {
   font-weight: 650;
 }
+/* Calm is cold: ice blue with a snowflake, not the heat scale's yellow. */
+.where .mood.chill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #6fd8f5;
+  vertical-align: bottom;
+}
 
 .tok {
   white-space: nowrap;

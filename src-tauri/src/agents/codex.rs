@@ -255,9 +255,15 @@ async fn ask(mut probe: Probe, method: &str, params: Value, late: &str) -> Resul
 pub struct CodexModel {
     id: String,
     name: String,
+    desc: String,
     is_default: bool,
+    /// Codex keeps it off its own picker (older models, mostly); Sweatshop lists it as older.
+    older: bool,
     efforts: Vec<String>,
 }
+
+/// Models Codex runs for itself, not ones to chat with: its approval reviewer.
+const NOT_FOR_CHAT: [&str; 1] = ["codex-auto-review"];
 
 /// Asks the user's Codex which models their login can use.
 #[tauri::command]
@@ -266,7 +272,7 @@ pub async fn codex_models() -> Result<Vec<CodexModel>, String> {
     let list = ask(
         probe,
         "model/list",
-        json!({}),
+        json!({ "includeHidden": true }),
         "Codex took too long to list its models",
     )
     .await?;
@@ -332,10 +338,15 @@ fn parse_models(list: &Value) -> Vec<CodexModel> {
         .filter_map(|m| {
             let id = m["model"].as_str().or_else(|| m["id"].as_str())?;
             validate::model(id).ok()?;
+            if NOT_FOR_CHAT.contains(&id) {
+                return None;
+            }
             Some(CodexModel {
                 id: id.to_owned(),
                 name: m["displayName"].as_str().unwrap_or(id).to_owned(),
+                desc: m["description"].as_str().unwrap_or_default().to_owned(),
                 is_default: m["isDefault"].as_bool() == Some(true),
+                older: m["hidden"].as_bool() == Some(true),
                 efforts: items(&m["supportedReasoningEfforts"])
                     .filter_map(|e| e["reasoningEffort"].as_str().map(str::to_owned))
                     .collect(),
@@ -872,6 +883,19 @@ mod tests {
         assert_eq!(models.len(), 1);
         assert_eq!(models[0].name, "GPT-6-Luna");
         assert_eq!(models[0].efforts, vec!["low"]);
+    }
+
+    #[test]
+    fn hidden_models_list_as_older_and_its_own_reviewer_is_left_out() {
+        let list = json!({ "data": [
+            { "model": "gpt-6-luna", "hidden": false, "description": "Fast" },
+            { "model": "gpt-5.6-terra", "hidden": true, "description": "Legacy balanced model" },
+            { "model": "codex-auto-review", "hidden": true }
+        ] });
+        let models = parse_models(&list);
+        let seen: Vec<_> = models.iter().map(|m| (m.id.as_str(), m.older)).collect();
+        assert_eq!(seen, vec![("gpt-6-luna", false), ("gpt-5.6-terra", true)]);
+        assert_eq!(models[1].desc, "Legacy balanced model");
     }
 
     #[test]

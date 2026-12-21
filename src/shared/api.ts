@@ -69,7 +69,7 @@ export const followJob = (jobId: string, from: number, onEvent: OnEvent) => invo
 
 export const stopJob = (jobId: string) => invoke<boolean>("stop_job", { jobId });
 
-export type CodexModel = { id: string; name: string; isDefault: boolean; efforts: string[] };
+export type CodexModel = { id: string; name: string; desc: string; isDefault: boolean; older: boolean; efforts: string[] };
 export const codexModels = () => invoke<CodexModel[]>("codex_models");
 /** `older` models are the ones Claude Code itself tucks under "more" in its /model menu. */
 export type ClaudeModel = { id: string; name: string; desc: string; older: boolean; efforts: string[] };

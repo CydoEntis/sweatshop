@@ -14,7 +14,7 @@ export function useModels(provider: Provider) {
   const [models, setModels] = useState<{ id: string; name: string }[]>([]);
   useEffect(() => {
     let live = true;
-    const load = provider === "codex" ? codexModels().then((m) => m.map((x) => ({ id: x.id, name: x.name }))) : claudeModels().then((m) => m.filter((x) => !x.older).map((x) => ({ id: x.id, name: x.name })));
+    const load = provider === "codex" ? codexModels().then((m) => m.filter((x) => !x.older).map((x) => ({ id: x.id, name: x.name }))) : claudeModels().then((m) => m.filter((x) => !x.older).map((x) => ({ id: x.id, name: x.name })));
     load.then((m) => live && setModels(m)).catch((e: unknown) => reportError("Couldn't list the models", e));
     return () => {
       live = false;

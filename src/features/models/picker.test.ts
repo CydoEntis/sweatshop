@@ -3,8 +3,8 @@ import { CLAUDE_MODELS } from "./models";
 import { allChoices, choiceKey, folds, highlightKey, nextTab, stepEffort, tabChoices } from "./picker";
 
 const codex = [
-  { id: "gpt-5", name: "GPT-5", isDefault: true, efforts: ["low", "high"] },
-  { id: "gpt-5-mini", name: "GPT-5 mini", isDefault: false, efforts: [] },
+  { id: "gpt-5", name: "GPT-5", desc: "", isDefault: true, older: false, efforts: ["low", "high"] },
+  { id: "gpt-5-mini", name: "GPT-5 mini", desc: "Small", isDefault: false, older: false, efforts: [] },
 ];
 
 describe("model picker", () => {
@@ -14,6 +14,18 @@ describe("model picker", () => {
     const codexOnes = all.filter((m) => m.provider === "codex");
     expect(codexOnes.map((m) => m.id)).toEqual(["", "gpt-5", "gpt-5-mini"]);
     expect(codexOnes[0]?.efforts).toEqual(["low", "high"]);
+  });
+
+  it("puts Codex's older models last, tagged Older", () => {
+    const old = { id: "gpt-4", name: "GPT-4", desc: "Legacy", isDefault: false, older: true, efforts: [] };
+    const codexOnes = allChoices([old, ...codex], undefined).filter((m) => m.provider === "codex");
+    expect(codexOnes.map((m) => [m.id, m.tag])).toEqual([
+      ["", "Recommended"],
+      ["gpt-5", undefined],
+      ["gpt-5-mini", undefined],
+      ["gpt-4", "Older"],
+    ]);
+    expect(codexOnes[3]?.desc).toBe("Legacy");
   });
 
   it("searches every agent, or shows the open tab or the favourites", () => {

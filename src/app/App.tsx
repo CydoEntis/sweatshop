@@ -377,7 +377,7 @@ export default function App() {
   /** The rage level as the effects level lets it show. */
   const shownLevel = Math.min(level, effects.glow) as RageLevel;
   const accent = LEVELS[shownLevel].color;
-  const { mood, moodShort } = moodOf(selected, level, heatHere, heat.boiling);
+  const { mood, moodShort, chill } = moodOf(selected, level, heatHere, heat.boiling);
   const openSession = session && latest(session.projectId);
   const sessionHelper = openSession && session ? findHelper(openSession, session.helperId) : undefined;
   const menuProject = menu && latest(menu.projectId);
@@ -520,6 +520,7 @@ export default function App() {
               project={selected}
               accent={accent}
               mood={mood}
+              chill={chill}
               moodShort={moodShort}
               tokens={totals.total}
               wasted={totals.wasted}
