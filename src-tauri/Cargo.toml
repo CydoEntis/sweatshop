@@ -2,6 +2,7 @@
 name = "sweatshop"
 version = "0.2.0"
 description = "A desktop app for rage prompting a Claude Code or Codex foreman and its crew"
+license = "MIT"
 edition = "2024"
 rust-version = "1.90"
 

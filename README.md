@@ -303,7 +303,7 @@ the thing they're about. Settings → General brings both back.
 
 ## Releases and updates
 
-The code stays in this private repository; the installers go to the public
+The code lives in this repository; the installers go to
 [CydoEntis/sweatshop-releases](https://github.com/CydoEntis/sweatshop-releases), which is also
 where the app looks for updates (Settings → Updates: Stable or Nightly).
 
@@ -315,7 +315,7 @@ where the app looks for updates (Settings → Updates: Stable or Nightly).
 - **Nightly:** the Build workflow runs every night at 09:00 UTC and replaces the `nightly`
   pre-release with a build of `dev`, skipping nights when `dev` hasn't changed. Run it by hand
   from the Actions tab, on `dev`.
-- Nothing builds on an ordinary push, to keep within the free Actions minutes of a private repo.
+- Nothing builds on an ordinary push; a full build takes about half an hour.
 
 The workflow checks the code, builds the Windows installer (NSIS) and the Linux AppImage and
 `.deb`, signs each update, and publishes them with `latest.json`. It needs three repository
@@ -386,3 +386,8 @@ pnpm test && pnpm build
 # The ssh scripts, run through a stand-in ssh that runs them here:
 (cd src-tauri && PATH="$PWD/../scripts/fake-ssh-dir:$PATH" cargo test live -- --ignored --skip a_real)
 ```
+
+## License
+
+[MIT](LICENSE). The license covers the code; the Sweatshop name and brand art in `brand/` are not
+licensed for use by forks or other products.

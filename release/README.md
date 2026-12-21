@@ -277,5 +277,6 @@ with what you were doing.
 ---
 
 <sub>Sweatshop is an independent project, not affiliated with or endorsed by Anthropic or OpenAI.
-Claude Code is Anthropic's; Codex is OpenAI's. The source code is private; this repository holds
-the installers and the update feed.</sub>
+Claude Code is Anthropic's; Codex is OpenAI's. The source code is at
+[CydoEntis/sweatshop](https://github.com/CydoEntis/sweatshop) under the MIT license; this repository
+holds the installers and the update feed.</sub>
