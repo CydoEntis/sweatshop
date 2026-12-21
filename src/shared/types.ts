@@ -30,7 +30,8 @@ export type WorkEvent =
   | { type: "crewTokens"; id: string; tokens: number }
   | { type: "usage"; tokens: number; costUsd: number | null }
   | { type: "error"; message: string }
-  | { type: "cancelled" }
+  /** `lost`: the service stopped under it (a restart or a crash), not the boss. */
+  | { type: "cancelled"; lost?: boolean }
   | { type: "done" };
 
 /** One entry in a helper's session: something it said, or a tool call and its result. */
@@ -120,6 +121,8 @@ export type Reply = {
   error?: string;
   /** Stopped by Shut up or a firing before it finished. */
   cut?: boolean;
+  /** Cut off because the service stopped under it (a restart or a crash), so it can be carried on. */
+  lost?: boolean;
   /** How many helpers the order asked for, if it asked. */
   asked?: number;
   /** The shift's number on this floor. */

@@ -3,17 +3,31 @@ import type { Bot } from "../features/bots/bots";
 import type { Team } from "../features/bots/team";
 import { pendingAsk } from "../features/chat/ask";
 import { Chat } from "../features/chat/Chat";
-import { Composer, type Btw, type Outgoing } from "../features/composer/Composer";
+import {
+  Composer,
+  type Btw,
+  type Outgoing,
+} from "../features/composer/Composer";
 import type { SkillId } from "../features/composer/skills";
 import type { SkillList } from "../features/composer/useAgentSkills";
 import { currentShift } from "../features/crew/crew";
 import { FloorDrawer } from "../features/crew/FloorDrawer";
 import { bossName } from "../features/projects/floor";
-import type { BranchPlan, Machine, Project, Provider, RageLevel, Settings } from "../shared/types";
+import type {
+  BranchPlan,
+  Machine,
+  Project,
+  Provider,
+  RageLevel,
+  Settings,
+} from "../shared/types";
 import { NO_MODS } from "../shared/types";
 
 /** Space between where the chat stops and the top of the message box. */
 const CHAT_GAP = 4;
+/** The order Carry on sends after a restart or crash cut a reply off. */
+const CARRY_ON =
+  "You were cut off before you finished: Sweatshop stopped. Carry on from where you left off.";
 /** Bots it takes to make a team: a PM and at least one more. */
 const MIN_TEAM = 2;
 
@@ -34,13 +48,25 @@ export type PaneActions = {
   slip: (projectId: string, helperIds: string[]) => void;
   slipFinished: (projectId: string) => void;
   patch: (projectId: string, change: Partial<Project>) => void;
-  pickFolder: (projectId: string, path: string, machine?: Machine) => Promise<void>;
+  pickFolder: (
+    projectId: string,
+    path: string,
+    machine?: Machine,
+  ) => Promise<void>;
   browse: (projectId: string) => Promise<void>;
-  cloneRepo: (projectId: string, source: string, machine?: Machine, into?: string) => Promise<void>;
+  cloneRepo: (
+    projectId: string,
+    source: string,
+    machine?: Machine,
+    into?: string,
+  ) => Promise<void>;
   pickCloneInto: () => Promise<void>;
   noProject: (projectId: string) => void;
   addMachine: () => void;
-  dropFiles: (projectId: string, paths: string[]) => Promise<string | undefined>;
+  dropFiles: (
+    projectId: string,
+    paths: string[],
+  ) => Promise<string | undefined>;
   switchAgent: (projectId: string, provider: Provider, model: string) => void;
   setCrew: (projectId: string, team: Team | undefined) => void;
   openCrew: () => void;
@@ -86,12 +112,24 @@ type Props = {
 
 /** The open project: its chat, the message box, and the floor drawer beside them. */
 export function ProjectPane(props: Props) {
-  const { project, bots, settings, accent, level, now, reporting, floorOpen, act } = props;
+  const {
+    project,
+    bots,
+    settings,
+    accent,
+    level,
+    now,
+    reporting,
+    floorOpen,
+    act,
+  } = props;
   const id = project.id;
   const shift = currentShift(project);
   const pending = pendingAsk(project);
-  const asking = pending && props.askAway !== pending.reply.id ? pending : undefined;
-  const lookOf = (botId: string | undefined) => bots.find((b) => b.id === botId)?.look;
+  const asking =
+    pending && props.askAway !== pending.reply.id ? pending : undefined;
+  const lookOf = (botId: string | undefined) =>
+    bots.find((b) => b.id === botId)?.look;
   const openHelper = (helperId: string) => act.openHelper(id, helperId);
 
   // The message box grows with the helpers bar and the draft; the chat keeps its last line above it.
@@ -100,7 +138,9 @@ export function ProjectPane(props: Props) {
   useEffect(() => {
     const zone = boxRef.current?.closest(".composer-zone");
     if (!zone) return;
-    const watch = new ResizeObserver(() => setComposerHeight(zone.getBoundingClientRect().height));
+    const watch = new ResizeObserver(() =>
+      setComposerHeight(zone.getBoundingClientRect().height),
+    );
     watch.observe(zone);
     return () => watch.disconnect();
   }, [boxRef, id]);
@@ -120,6 +160,14 @@ export function ProjectPane(props: Props) {
             onToast={act.toast}
             onQuote={(text) => act.toBox(text, "quote")}
             onEdit={(text) => act.toBox(text, "edit")}
+            onCarryOn={() =>
+              void act.send({
+                words: CARRY_ON,
+                keys: [],
+                mods: NO_MODS,
+                images: [],
+              })
+            }
             heat={level}
             face={lookOf(project.bot ?? project.team?.pm)}
           />
@@ -154,22 +202,29 @@ export function ProjectPane(props: Props) {
           onBrowse={() => void act.browse(id)}
           cloning={props.cloning}
           cloneInto={props.cloneInto}
-          onClone={(source, machine, into) => void act.cloneRepo(id, source, machine, into)}
+          onClone={(source, machine, into) =>
+            void act.cloneRepo(id, source, machine, into)
+          }
           machines={settings.machines}
           onAddMachine={act.addMachine}
           onDropFiles={(paths) => act.dropFiles(id, paths)}
           onCloneInto={() => void act.pickCloneInto()}
           onNoProject={() => act.noProject(id)}
-          onAgent={(provider: Provider, model: string) => act.switchAgent(id, provider, model)}
+          onAgent={(provider: Provider, model: string) =>
+            act.switchAgent(id, provider, model)
+          }
           onBranch={(plan: BranchPlan) => act.patch(id, { branch: plan })}
           onSandbox={(mode) => act.patch(id, { sandbox: mode })}
           crew={
             project.bot
               ? undefined
               : {
-                  label: project.team ? `Bot team · ${project.foreman?.badge ?? "PM"}` : "Standard crew",
+                  label: project.team
+                    ? `Bot team · ${project.foreman?.badge ?? "PM"}`
+                    : "Standard crew",
                   team: Boolean(project.team),
-                  canTeam: bots.filter((b) => b.status !== "fired").length >= MIN_TEAM,
+                  canTeam:
+                    bots.filter((b) => b.status !== "fired").length >= MIN_TEAM,
                   onStandard: () => project.team && act.setCrew(id, undefined),
                   onTeam: act.openCrew,
                 }
@@ -191,13 +246,26 @@ export function ProjectPane(props: Props) {
               id: asking.reply.id,
               ask: asking.ask,
               who: bossName(project),
-              onAnswer: (text) => void act.send({ words: text, keys: [], mods: NO_MODS, images: [] }),
+              onAnswer: (text) =>
+                void act.send({
+                  words: text,
+                  keys: [],
+                  mods: NO_MODS,
+                  images: [],
+                }),
               onDismiss: () => act.putAskAway(id, asking.reply.id),
             }
           }
           sendKey={settings.keys.send}
           shutUpKey={settings.keys.shutUp}
-          voice={settings.voice.on ? { key: settings.keys.voice, shoutCaps: settings.voice.shoutCaps } : undefined}
+          voice={
+            settings.voice.on
+              ? {
+                  key: settings.keys.voice,
+                  shoutCaps: settings.voice.shoutCaps,
+                }
+              : undefined
+          }
           onShout={act.onAngryKey}
         />
       </div>

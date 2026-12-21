@@ -227,6 +227,7 @@ export function useOrders({ floor, settingsRef, botsRef, recordJob, sfx, bannerW
   // those can't carry on and are cut off.
   useEffect(() => {
     const cut = (projectId: string, replyId: string) => emit(projectId, replyId, { type: "cancelled" });
+    const lose = (projectId: string, replyId: string) => emit(projectId, replyId, { type: "cancelled", lost: true });
     for (const p of floorRef.current.projects) {
       p.messages.forEach((m, i) => {
         // Already followed: in development React runs this twice.
@@ -235,11 +236,11 @@ export function useOrders({ floor, settingsRef, botsRef, recordJob, sfx, bannerW
         const whole = followJob(m.id, m.seen ?? 0, (event, at) => emit(p.id, m.id, event, at))
           .then(
             (how) => {
-              if (how !== "ended") cut(p.id, m.id);
+              if (how !== "ended") lose(p.id, m.id);
             },
             (error: unknown) => {
               emit(p.id, m.id, { type: "error", message: `Lost track of this order: ${errorText(error)}` });
-              cut(p.id, m.id);
+              lose(p.id, m.id);
             },
           )
           .then(() => {

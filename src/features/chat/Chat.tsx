@@ -1,4 +1,11 @@
-import { memo, useLayoutEffect, useRef, useState, type ReactNode, type UIEvent } from "react";
+import {
+  memo,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type UIEvent,
+} from "react";
 import type { Message, Project } from "../../shared/types";
 import { ICON, Stroke } from "../../shared/ui/Icons";
 import type { Bot, BotLook } from "../bots/bots";
@@ -25,6 +32,8 @@ type Props = {
   onQuote: (text: string) => void;
   /** Puts an order's words back in the message box, to change and send again. */
   onEdit: (text: string) => void;
+  /** Tells the foreman to carry on with an order a restart or crash cut off. */
+  onCarryOn: () => void;
   /** A bot chat's portrait, in place of the factory face. */
   face?: BotLook;
   /** The bot this chat is with: the chat opens with them saying hello. */
@@ -34,23 +43,54 @@ type Props = {
 };
 
 /** The conversation with the foreman: orders, replies with their crews, and floor events. */
-export const Chat = memo(function Chat({ project, shakeClass, stopAbove, bot, ...rest }: Props) {
-  const { scroller, away, missed, toBottom, onScroll } = useFollowLatest(project, stopAbove);
+export const Chat = memo(function Chat({
+  project,
+  shakeClass,
+  stopAbove,
+  bot,
+  ...rest
+}: Props) {
+  const { scroller, away, missed, toBottom, onScroll } = useFollowLatest(
+    project,
+    stopAbove,
+  );
   return (
     <>
-      <div className="scrolly convo" ref={scroller} style={{ marginBottom: stopAbove }} onScroll={onScroll}>
+      <div
+        className="scrolly convo"
+        ref={scroller}
+        style={{ marginBottom: stopAbove }}
+        onScroll={onScroll}
+      >
         <div className={`convo-inner ${shakeClass}`}>
-          {bot && project.messages.length === 0 && <BotHello bot={bot} provider={project.provider} />}
-          {project.messages.map((m) => (
+          {bot && project.messages.length === 0 && (
+            <BotHello bot={bot} provider={project.provider} />
+          )}
+          {project.messages.map((m, i) => (
             <div key={m.id} className="msgin msg">
-              <MessageView m={m} project={project} {...rest} />
+              <MessageView
+                m={m}
+                project={project}
+                last={i === project.messages.length - 1}
+                {...rest}
+              />
             </div>
           ))}
-          {project.messages.length === 0 && !project.fresh && <div className="dim centre">Give the foreman an order. They'll hire helpers, split the job, and work in parallel.</div>}
+          {project.messages.length === 0 && !project.fresh && (
+            <div className="dim centre">
+              Give the foreman an order. They'll hire helpers, split the job,
+              and work in parallel.
+            </div>
+          )}
         </div>
       </div>
       {away && (
-        <button type="button" className={`to-latest${missed ? " missed" : ""}`} style={{ bottom: stopAbove + TO_LATEST_GAP }} onClick={() => toBottom(true)}>
+        <button
+          type="button"
+          className={`to-latest${missed ? " missed" : ""}`}
+          style={{ bottom: stopAbove + TO_LATEST_GAP }}
+          onClick={() => toBottom(true)}
+        >
           <Stroke d={ICON.down} size={13} width={2.4} />
           {missed ? "New messages" : "Back to the latest"}
         </button>
@@ -70,7 +110,10 @@ function useFollowLatest(project: Project, stopAbove: number) {
   const [away, setAway] = useState(false);
   const [missed, setMissed] = useState(false);
   const last = project.messages.at(-1);
-  const lastSize = last?.kind === "reply" ? `${last.text.length}:${last.crew.length}:${last.done}` : "";
+  const lastSize =
+    last?.kind === "reply"
+      ? `${last.text.length}:${last.crew.length}:${last.done}`
+      : "";
   const follow = (on: boolean) => {
     stick.current = on;
     setAway(!on);
@@ -104,7 +147,23 @@ function useFollowLatest(project: Project, stopAbove: number) {
   return { scroller, away, missed, toBottom, onScroll };
 }
 
-function MessageView({ m, project, accent, onOpenHelper, onDownload, onToast, onQuote, onEdit, face, heat }: { m: Message } & Omit<Props, "shakeClass" | "stopAbove" | "bot">) {
+function MessageView({
+  m,
+  project,
+  last,
+  accent,
+  onOpenHelper,
+  onDownload,
+  onToast,
+  onQuote,
+  onEdit,
+  onCarryOn,
+  face,
+  heat,
+}: { m: Message; last: boolean } & Omit<
+  Props,
+  "shakeClass" | "stopAbove" | "bot"
+>) {
   switch (m.kind) {
     case "sys":
       return (
@@ -143,7 +202,11 @@ function MessageView({ m, project, accent, onOpenHelper, onDownload, onToast, on
       return (
         <div className="handover">
           <div className="handover-head">
-            <span className="strong">{m.mode === "sent" ? "Handover note from the old foreman" : "The new foreman got the handover note"}</span>
+            <span className="strong">
+              {m.mode === "sent"
+                ? "Handover note from the old foreman"
+                : "The new foreman got the handover note"}
+            </span>
           </div>
           <div className="handover-text">
             <Markdown text={m.text} onCopied={onToast} />
@@ -153,11 +216,31 @@ function MessageView({ m, project, accent, onOpenHelper, onDownload, onToast, on
     case "order":
       return <OrderBubble m={m} onEdit={onEdit} onToast={onToast} />;
     case "reply":
-      return <ReplyBlock m={m} project={project} accent={accent} onOpenHelper={onOpenHelper} onDownload={onDownload} onToast={onToast} onQuote={onQuote} face={face} heat={heat} />;
+      return (
+        <ReplyBlock
+          m={m}
+          project={project}
+          accent={accent}
+          onOpenHelper={onOpenHelper}
+          onDownload={onDownload}
+          onToast={onToast}
+          onQuote={onQuote}
+          // Only the newest reply: once anything follows it, carrying on would answer the wrong thing.
+          onCarryOn={last && m.lost ? onCarryOn : undefined}
+          face={face}
+          heat={heat}
+        />
+      );
   }
 }
 
-function EventLine({ color, children }: { color: string; children: ReactNode }) {
+function EventLine({
+  color,
+  children,
+}: {
+  color: string;
+  children: ReactNode;
+}) {
   return (
     <div className="event-line" style={{ borderLeftColor: color }}>
       {children}

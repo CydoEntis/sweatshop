@@ -33,6 +33,11 @@ describe("a shift", () => {
     const r = run([{ type: "hire", id: "a", task: "x" }, { type: "hire", id: "b", task: "y" }, { type: "crewDone", id: "b", outcome: "failed", summary: null }, { type: "cancelled" }]);
     expect(r.crew.map((h) => h.status)).toEqual(["home", "failed"]);
     expect(r).toMatchObject({ done: true, cut: true });
+    expect(r.lost).toBeUndefined();
+  });
+
+  it("marks a reply the service lost under it, so it can be carried on", () => {
+    expect(run([{ type: "cancelled", lost: true }])).toMatchObject({ done: true, cut: true, lost: true });
   });
 
   it("grades only finished helpers, on tokens against the crew", () => {

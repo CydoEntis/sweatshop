@@ -160,7 +160,7 @@ export function applyEvent(reply: Reply, event: WorkEvent, now: number): Reply {
     case "error":
       return { ...reply, error: reply.error ? `${reply.error}\n${event.message}` : event.message };
     case "cancelled":
-      return { ...reply, done: true, cut: true, endedAt: now, crew: sendHome(reply.crew, now) };
+      return { ...reply, done: true, cut: true, lost: event.lost || undefined, endedAt: now, crew: sendHome(reply.crew, now) };
     case "done":
       return { ...reply, done: true, endedAt: now, crew: sendHome(reply.crew, now) };
     case "session":
