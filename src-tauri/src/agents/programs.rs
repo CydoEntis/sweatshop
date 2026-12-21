@@ -62,7 +62,49 @@ pub fn find(name: &str) -> Option<PathBuf> {
 pub fn command(program: &Path) -> Command {
     let mut cmd = Command::new(program);
     hide_console(&mut cmd);
+    for (name, value) in appimage_env_edits(std::env::vars()) {
+        match value {
+            Some(value) => cmd.env(name, value),
+            None => cmd.env_remove(name),
+        };
+    }
     cmd
+}
+
+/// How a child's environment differs from ours when we run from an AppImage: every variable
+/// the AppImage pointed into its own mount (`PYTHONHOME`, `LD_LIBRARY_PATH`, `PATH`, ...) loses
+/// those entries, and is removed when nothing else is left. Left alone they break the user's own
+/// programs: a venv's Python can't find its standard library, and `git` loads the bundled libs.
+/// `Some` sets the value, `None` removes the variable. Empty outside an AppImage.
+pub fn appimage_env_edits(
+    vars: impl IntoIterator<Item = (String, String)>,
+) -> Vec<(String, Option<String>)> {
+    let vars: Vec<(String, String)> = vars.into_iter().collect();
+    let Some(mount) = vars
+        .iter()
+        .find(|(name, _)| name == "APPDIR")
+        .map(|(_, value)| value.trim_end_matches('/'))
+        .filter(|mount| !mount.is_empty())
+    else {
+        return Vec::new();
+    };
+    vars.iter()
+        .filter(|(_, value)| value.contains(mount))
+        .map(|(name, value)| {
+            let kept: Vec<&str> = value
+                .split(':')
+                .filter(|part| !part.is_empty() && !is_inside(part, mount))
+                .collect();
+            let rest = (!kept.is_empty()).then(|| kept.join(":"));
+            (name.clone(), rest)
+        })
+        .collect()
+}
+
+/// Whether `part` is the mount or something under it, not just a path that starts with its text.
+fn is_inside(part: &str, mount: &str) -> bool {
+    part.strip_prefix(mount)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
 /// A release build has no console of its own, so each child would otherwise flash a window.
@@ -101,6 +143,59 @@ mod tests {
         } else {
             assert_eq!(names, ["codex"]);
         }
+    }
+
+    fn env(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+        pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn outside_an_appimage_nothing_changes() {
+        let vars = env(&[("PATH", "/usr/bin"), ("PYTHONHOME", "/tmp/.mount_x/usr/")]);
+        assert!(appimage_env_edits(vars).is_empty());
+    }
+
+    #[test]
+    fn appimage_paths_are_dropped_and_the_users_are_kept() {
+        let vars = env(&[
+            ("APPDIR", "/tmp/.mount_x"),
+            (
+                "PATH",
+                "/tmp/.mount_x/usr/bin/:/tmp/.mount_x/bin:/usr/bin:/home/u/.local/bin",
+            ),
+            ("PYTHONHOME", "/tmp/.mount_x/usr/"),
+            ("PYTHONPATH", "/tmp/.mount_x/usr/share/pyshared/:"),
+            ("HOME", "/home/u"),
+        ]);
+        let edits = appimage_env_edits(vars);
+        let get = |name: &str| {
+            edits
+                .iter()
+                .find(|(n, _)| n == name)
+                .map(|(_, v)| v.clone())
+        };
+        assert_eq!(
+            get("PATH"),
+            Some(Some("/usr/bin:/home/u/.local/bin".to_owned()))
+        );
+        assert_eq!(get("PYTHONHOME"), Some(None));
+        assert_eq!(get("PYTHONPATH"), Some(None));
+        assert_eq!(get("APPDIR"), Some(None));
+        assert_eq!(get("HOME"), None);
+    }
+
+    #[test]
+    fn a_sibling_path_with_the_same_prefix_is_not_the_mount() {
+        let vars = env(&[
+            ("APPDIR", "/tmp/.mount_x"),
+            ("PATH", "/tmp/.mount_xyz/bin:/tmp/.mount_x/bin"),
+        ]);
+        let edits = appimage_env_edits(vars);
+        let path = edits.iter().find(|(n, _)| n == "PATH").unwrap();
+        assert_eq!(path.1.as_deref(), Some("/tmp/.mount_xyz/bin"));
     }
 
     #[test]

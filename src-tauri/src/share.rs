@@ -63,6 +63,13 @@ fn open_in_browser(url: &str) -> Result<(), String> {
     let mut cmd = Command::new("open");
     #[cfg(all(unix, not(target_os = "macos")))]
     let mut cmd = Command::new("xdg-open");
+    #[cfg(all(unix, not(target_os = "macos")))]
+    for (name, value) in crate::agents::programs::appimage_env_edits(std::env::vars()) {
+        match value {
+            Some(value) => cmd.env(name, value),
+            None => cmd.env_remove(name),
+        };
+    }
     cmd.arg(url)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
