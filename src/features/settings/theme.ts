@@ -11,25 +11,24 @@ const lit = (l: number) => (l < 0.4 ? 0.99 - l * 0.9 : Math.max(0.05, 0.57 - (l 
 
 /**
  * The themes repaint the shades: backgrounds, borders and text. Rage colours (orange, red, yellow)
- * stay, because they show how angry the floor is. The hard-work themes also lay a texture under
- * the sidebar, title bar and chat; styles.css draws it, by the page's data-theme.
+ * stay, because they show how angry the floor is.
  */
 export const THEMES: { id: ThemeId; name: string; desc: string; light?: boolean; twin?: ThemeId; shade: (c: Hsl) => Hsl }[] = [
   { id: "soot", name: "Soot", desc: "Warm browns, like a factory floor.", shade: (c) => c },
   { id: "graphite", name: "Graphite", desc: "Plain greys.", shade: (c) => ({ ...c, s: 0 }) },
   { id: "midnight", name: "Midnight", desc: "Cold blue-black.", shade: (c) => ({ h: 222, s: c.l < 0.6 ? 0.24 : 0.14, l: c.l }) },
   { id: "pitch", name: "Pitch black", desc: "As dark as it gets, for OLED screens.", shade: (c) => ({ h: c.h, s: 0, l: c.l < 0.25 ? c.l * 0.45 : c.l }) },
-  { id: "ironworks", name: "Ironworks", desc: "Cold steel and tread plate.", shade: (c) => ({ h: 208, s: c.l < 0.5 ? 0.1 : 0.05, l: c.l < 0.3 ? c.l * 1.12 : c.l }) },
-  { id: "rusty", name: "Rusty", desc: "Corroded iron, left out in the rain.", shade: (c) => ({ h: 16, s: c.l < 0.5 ? 0.36 : 0.22, l: c.l < 0.3 ? c.l * 1.08 : c.l }) },
-  { id: "dystopian", name: "Dystopian", desc: "Concrete, scanlines and hazard tape.", shade: (c) => ({ h: 84, s: c.l < 0.6 ? 0.13 : 0.08, l: c.l }) },
+  { id: "ironworks", name: "Ironworks", desc: "Cold steel greys.", shade: (c) => ({ h: 208, s: c.l < 0.5 ? 0.1 : 0.05, l: c.l < 0.3 ? c.l * 1.12 : c.l }) },
+  { id: "rusty", name: "Rusty", desc: "Warm rust browns.", shade: (c) => ({ h: 16, s: c.l < 0.5 ? 0.36 : 0.22, l: c.l < 0.3 ? c.l * 1.08 : c.l }) },
+  { id: "dystopian", name: "Dystopian", desc: "Muted concrete greens.", shade: (c) => ({ h: 84, s: c.l < 0.6 ? 0.13 : 0.08, l: c.l }) },
   // Each light theme is the twin of a dark one, listed in the same order.
   { id: "paper", name: "Paper", desc: "Warm off-white, soft on the eyes.", light: true, twin: "soot", shade: (c) => ({ h: 36, s: c.l < 0.2 ? 0.3 : 0.12, l: lit(c.l) }) },
   { id: "fog", name: "Fog", desc: "Plain light greys.", light: true, twin: "graphite", shade: (c) => ({ h: 0, s: 0, l: lit(c.l) }) },
   { id: "frost", name: "Frost", desc: "Cold blue-white.", light: true, twin: "midnight", shade: (c) => ({ h: 218, s: c.l < 0.4 ? 0.3 : 0.18, l: lit(c.l) }) },
   { id: "daylight", name: "Daylight", desc: "Pure white, for glare.", light: true, twin: "pitch", shade: (c) => ({ h: 220, s: 0.08, l: c.l < 0.05 ? 1 : lit(c.l) }) },
-  { id: "galvanized", name: "Galvanized", desc: "Bright zinc and tread plate.", light: true, twin: "ironworks", shade: (c) => ({ h: 205, s: 0.1, l: lit(c.l) * 0.98 }) },
+  { id: "galvanized", name: "Galvanized", desc: "Bright zinc greys.", light: true, twin: "ironworks", shade: (c) => ({ h: 205, s: 0.1, l: lit(c.l) * 0.98 }) },
   { id: "terracotta", name: "Terracotta", desc: "Sun-baked clay.", light: true, twin: "rusty", shade: (c) => ({ h: 18, s: c.l < 0.4 ? 0.42 : 0.3, l: lit(c.l) }) },
-  { id: "memo", name: "Memo", desc: "Old office paper and scanlines.", light: true, twin: "dystopian", shade: (c) => ({ h: 76, s: c.l < 0.4 ? 0.18 : 0.1, l: lit(c.l) }) },
+  { id: "memo", name: "Memo", desc: "Soft green-tinted paper.", light: true, twin: "dystopian", shade: (c) => ({ h: 76, s: c.l < 0.4 ? 0.18 : 0.1, l: lit(c.l) }) },
 ];
 
 /** The same theme on the other side: a dark one's light twin, or the other way round. */

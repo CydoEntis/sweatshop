@@ -57,7 +57,7 @@ function ThemePicks({ theme, onPick }: { theme: ThemeId; onPick: (theme: ThemeId
           const shades = themeShades(t.id);
           return (
             <button key={t.id} type="button" role="radio" aria-checked={theme === t.id} className={`theme-pick${theme === t.id ? " on" : ""}`} onClick={() => onPick(t.id)}>
-              <span className="theme-swatch" data-tex={t.id} style={{ backgroundColor: shades[SWATCH[0]] }} aria-hidden>
+              <span className="theme-swatch" style={{ backgroundColor: shades[SWATCH[0]] }} aria-hidden>
                 <span style={{ background: shades[SWATCH[1]] }} />
                 <span style={{ background: shades[SWATCH[2]] }} />
                 <span className="theme-hot" />

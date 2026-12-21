@@ -25,26 +25,6 @@
   --fx-green: #0f6e45;
 }
 
-/* The textured themes, in dark ink so the texture shows on a light page. */
-:root[data-theme="galvanized"],
-.theme-swatch[data-tex="galvanized"] {
-  --tex-side: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.035) 0 1px, transparent 1px 4px);
-  --tex-top: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.035) 0 1px, transparent 1px 4px);
-  --tex-main: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.025) 0 1px, transparent 1px 4px);
-}
-:root[data-theme="terracotta"],
-.theme-swatch[data-tex="terracotta"] {
-  --tex-side: radial-gradient(ellipse at 0% 100%, rgb(160 62 18 / 0.14), transparent 60%);
-  --tex-top: linear-gradient(90deg, rgb(160 62 18 / 0.08), transparent);
-  --tex-main: radial-gradient(ellipse at 12% 108%, rgb(160 62 18 / 0.12), transparent 48%), radial-gradient(ellipse at 104% -6%, rgb(130 52 20 / 0.09), transparent 42%);
-}
-:root[data-theme="memo"],
-.theme-swatch[data-tex="memo"] {
-  --tex-side: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.045) 0 1px, transparent 1px 3px);
-  --tex-top: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.045) 0 1px, transparent 1px 3px);
-  --tex-main: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.03) 0 1px, transparent 1px 3px);
-}
-
 /* Code */
 :root[data-mode="light"] :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-doctag) {
   color: #a8430a;

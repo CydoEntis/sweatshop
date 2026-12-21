@@ -34,7 +34,6 @@
 @import "./shared/ui/skeleton.css";
 @import "./shared/ui/window-controls.css";
 @import "./features/rage/score.css";
-@import "./features/settings/themes.css";
 @import "./shared/ui/select.css";
 @import "./features/palette/palette.css";
 @import "./features/chat/ask.css";
