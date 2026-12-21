@@ -94,7 +94,7 @@ pub async fn shell(command: &str, dir: &Path, limit: Duration) -> Result<Ran, St
         c.args(["/C", command]);
         c
     } else {
-        let mut c = programs::command(Path::new("sh"));
+        let mut c = programs::scoped_command(Path::new("sh"), "factory command");
         c.args(["-c", command]);
         c
     };

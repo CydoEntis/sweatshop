@@ -145,7 +145,7 @@ impl Program {
 
     fn here(&self, dir: Option<&Path>, args: &[String]) -> Result<(Command, PathBuf), String> {
         let path = self.find()?;
-        let mut cmd = programs::command(&path);
+        let mut cmd = programs::scoped_command(&path, self.name);
         if let Some(dir) = dir {
             cmd.current_dir(dir);
         }

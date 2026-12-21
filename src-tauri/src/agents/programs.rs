@@ -71,6 +71,72 @@ pub fn command(program: &Path) -> Command {
     cmd
 }
 
+/// Like [`command`], but on Linux the program runs in a transient systemd scope of its own, so the
+/// memory it and its children use is accounted to it alone. When the machine runs out of memory,
+/// `systemd-oomd` kills a whole cgroup: with every agent in the app's own, one runaway test run
+/// took the window and every session with it. In a scope of its own it is the one that goes.
+/// Falls back to a plain [`command`] where there is no usable user systemd, or when
+/// `SWEATSHOP_NO_SCOPE` is set.
+pub fn scoped_command(program: &Path, label: &str) -> Command {
+    #[cfg(target_os = "linux")]
+    if let Some(runner) = scope_runner() {
+        let mut cmd = command(runner);
+        cmd.args(scope_args(label)).arg(program);
+        return cmd;
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = label;
+    command(program)
+}
+
+/// What goes between `systemd-run` and the program. Scope mode runs the program as this same
+/// process, so its pipes, exit code and `kill` behave exactly as without the wrapper.
+#[cfg(target_os = "linux")]
+fn scope_args(label: &str) -> Vec<String> {
+    let label: String = label
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || " ._-".contains(*c))
+        .collect();
+    vec![
+        "--user".to_owned(),
+        "--scope".to_owned(),
+        "--quiet".to_owned(),
+        "--collect".to_owned(),
+        format!("--description=Sweatshop {label}"),
+        "--".to_owned(),
+    ]
+}
+
+/// `systemd-run`, when a user session can start scopes: checked once by starting one.
+#[cfg(target_os = "linux")]
+fn scope_runner() -> Option<&'static Path> {
+    static RUNNER: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    RUNNER
+        .get_or_init(|| {
+            if std::env::var_os("SWEATSHOP_NO_SCOPE").is_some() {
+                return None;
+            }
+            let path = find("systemd-run")?;
+            let mut probe = std::process::Command::new(&path);
+            for (name, value) in appimage_env_edits(std::env::vars()) {
+                match value {
+                    Some(value) => probe.env(name, value),
+                    None => probe.env_remove(name),
+                };
+            }
+            let works = probe
+                .args(scope_args("probe"))
+                .arg("true")
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .is_ok_and(|status| status.success());
+            works.then_some(path)
+        })
+        .as_deref()
+}
+
 /// How a child's environment differs from ours when we run from an AppImage: every variable
 /// the AppImage pointed into its own mount (`PYTHONHOME`, `LD_LIBRARY_PATH`, `PATH`, ...) loses
 /// those entries, and is removed when nothing else is left. Left alone they break the user's own
@@ -150,6 +216,48 @@ mod tests {
             .iter()
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
             .collect()
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_scope_label_cannot_smuggle_in_an_option() {
+        let args = scope_args("claude --property=MemoryMax=1\n");
+        assert_eq!(args.last().map(String::as_str), Some("--"));
+        assert_eq!(
+            args.iter()
+                .filter(|a| a.starts_with("--description="))
+                .count(),
+            1
+        );
+        assert!(
+            args.iter()
+                .any(|a| a == "--description=Sweatshop claude --propertyMemoryMax1")
+        );
+        assert!(!args.iter().any(|a| a == "--property=MemoryMax=1"));
+    }
+
+    /// Needs a systemd user session, as every desktop Sweatshop runs on has.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_scoped_program_runs_in_its_own_cgroup_and_still_reports_its_exit() {
+        let cgroup = |cmd: &mut Command| {
+            cmd.args(["-c", "cat /proc/self/cgroup; exit 3"]);
+        };
+        let ours = std::fs::read_to_string("/proc/self/cgroup").unwrap();
+        let mut plain = command(Path::new("sh"));
+        cgroup(&mut plain);
+        let mut scoped = scoped_command(Path::new("sh"), "test");
+        cgroup(&mut scoped);
+        let plain = plain.output().await.unwrap();
+        let scoped = scoped.output().await.unwrap();
+        assert_eq!(String::from_utf8_lossy(&plain.stdout), ours);
+        if scope_runner().is_none() {
+            return; // no user systemd here: it must have fallen back to the plain run
+        }
+        let theirs = String::from_utf8_lossy(&scoped.stdout);
+        assert_ne!(theirs, ours);
+        assert!(theirs.trim_end().ends_with(".scope"), "{theirs}");
+        assert_eq!(scoped.status.code(), Some(3));
     }
 
     #[test]
