@@ -33,6 +33,7 @@ export function SideFoot({
   filter,
   onFilter,
   onAddMachine,
+  onSettings,
   update,
   score,
 }: {
@@ -41,6 +42,7 @@ export function SideFoot({
   filter: MachineFilter;
   onFilter: (f: MachineFilter) => void;
   onAddMachine: () => void;
+  onSettings: () => void;
   update?: { version: string; onOpen: () => void };
   score: ReactNode;
 }) {
@@ -89,8 +91,8 @@ export function SideFoot({
             <Stroke d={ICON.chevron} size={9} width={3.2} />
           </span>
         </button>
-        <button type="button" className="side-icon side-gear" aria-label="Add a machine" title="Add a machine" onClick={onAddMachine}>
-          <Stroke d={PLUS} size={14} width={2.2} />
+        <button type="button" className="side-icon side-gear" aria-label="Settings" title="Settings" onClick={onSettings}>
+          <Stroke d={ICON.gear} size={15} />
         </button>
       </div>
     </div>

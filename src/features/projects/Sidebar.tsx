@@ -180,7 +180,7 @@ export function Sidebar({
           </div>
         </>
       )}
-      <SideFoot projects={work} machines={machines} filter={shownFilter} onFilter={setFilter} onAddMachine={onAddMachine} update={update} score={score} />
+      <SideFoot projects={work} machines={machines} filter={shownFilter} onFilter={setFilter} onAddMachine={onAddMachine} onSettings={onSettings} update={update} score={score} />
       {hovered && hover.hover && <HoverCard project={hovered} heat={heats[hovered.id] ?? 0} now={now} access={access} top={hover.hover.top} left={hover.hover.left} />}
     </aside>
   );
