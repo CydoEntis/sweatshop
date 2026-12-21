@@ -5,6 +5,7 @@ import type { Provider } from "../../shared/types";
 import { BotPortrait } from "../bots/BotPortrait";
 import type { BotLook } from "../bots/bots";
 import { Dots } from "../../shared/ui/Dots";
+import { ZoomImage } from "../../shared/ui/ZoomImage";
 import { ForemanAvatar, Stroke } from "../../shared/ui/Icons";
 import { reportError } from "../../shared/problems";
 
@@ -27,7 +28,7 @@ export function Thumb({ path }: { path: string }) {
       live = false;
     };
   }, [path]);
-  return url ? <img src={url} alt={folderName(path)} /> : <span className="thumb-missing mono tiny">{folderName(path)}</span>;
+  return url ? <ZoomImage src={url} alt={folderName(path)} /> : <span className="thumb-missing mono tiny">{folderName(path)}</span>;
 }
 
 export type MessageAction = { label: string; icon: string; title: string; run: () => void };

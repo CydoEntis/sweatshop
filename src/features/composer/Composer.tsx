@@ -3,6 +3,7 @@ import { folderName } from "../../shared/format";
 import { showCombo } from "../../shared/keys";
 import { NO_MODS, type AgentSkill, type BranchPlan, type Keys, type Machine, type Mods, type PermissionMode, type Project, type Provider, type RageLevel, type Reply, type SandboxMode } from "../../shared/types";
 import { SkeletonBlock } from "../../shared/ui/Skeleton";
+import { ZoomImage } from "../../shared/ui/ZoomImage";
 import { AskCard } from "../chat/AskCard";
 import type { Ask } from "../chat/ask";
 import { Dock } from "../crew/Dock";
@@ -404,7 +405,7 @@ function Thumbs({ images, onRemove }: { images: Image[]; onRemove: (path: string
     <div className="thumbs">
       {images.map((img) => (
         <span key={img.path} className="thumb" title={folderName(img.path)}>
-          {img.url ? <img src={img.url} alt={folderName(img.path)} /> : <SkeletonBlock label="Loading the picture" />}
+          {img.url ? <ZoomImage src={img.url} alt={folderName(img.path)} /> : <SkeletonBlock label="Loading the picture" />}
           <button type="button" aria-label="Remove picture" onClick={() => onRemove(img.path)}>
             ×
           </button>
