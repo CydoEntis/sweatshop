@@ -614,6 +614,18 @@ export default function App() {
           ) : (
             <EmptyFloor onNew={newProject} onChat={projects.startChat} />
           )}
+          {sessionHelper && openSession && page === "chat" && (
+            <HelperSession
+              helper={sessionHelper.helper}
+              folder={openSession.folder}
+              rage={accent}
+              now={now}
+              back={projectLabel(openSession)}
+              onClose={() => setSession(undefined)}
+              onSlip={() => crew.slip(openSession.id, [sessionHelper.helper.id])}
+              onToast={showToast}
+            />
+          )}
         </main>
       </div>
       {pasting && tickets.repo && (
@@ -626,17 +638,6 @@ export default function App() {
         />
       )}
       {!settings.onboarded && <Welcome agent={settings.agent} look={settings} reducedBySystem={systemReduced} onLook={patchSettings} onDone={finishWelcome} />}
-      {sessionHelper && openSession && (
-        <HelperSession
-          helper={sessionHelper.helper}
-          folder={openSession.folder}
-          rage={accent}
-          now={now}
-          onClose={() => setSession(undefined)}
-          onSlip={() => crew.slip(openSession.id, [sessionHelper.helper.id])}
-          onToast={showToast}
-        />
-      )}
       <FxLayer canvasRef={stage.canvas} flash={fx.flash} shout={fx.shout} banner={fx.banner} accent={accent} words={effects.stamps && settings.words} />
       <ShiftConfirms ask={modal} project={selected} onClose={closeModal} onFire={(id) => void crew.fire(id)} onClean={(id) => void crew.cleanHouse(id)} onScrap={(id) => void crew.scrap(id)} />
       {menu && menuProject && <ContextMenu at={menu.at} label={`${projectLabel(menuProject)} actions`} onClose={closeMenu} items={projectMenu(menuProject, menu.where, floorOpen, menuActions, menu.copy)} />}

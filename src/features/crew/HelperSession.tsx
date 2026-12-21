@@ -7,6 +7,7 @@ import { HelperAvatar } from "./Avatars";
 import { Dots } from "../../shared/ui/Dots";
 import { Markdown } from "../chat/Markdown";
 import { helperTag } from "./names";
+import { ICON, Stroke } from "../../shared/ui/Icons";
 
 
 type Step = Extract<SessionEntry, { kind: "step" }>;
@@ -70,6 +71,7 @@ export function HelperSession({
   folder,
   rage,
   now,
+  back,
   onClose,
   onSlip,
   onToast,
@@ -78,6 +80,8 @@ export function HelperSession({
   folder: string;
   rage: string;
   now: number;
+  /** Where the back button goes: the name of the chat this helper works for. */
+  back: string;
   onClose: () => void;
   onSlip: () => void;
   onToast: (text: string) => void;
@@ -90,8 +94,12 @@ export function HelperSession({
   const color = STATUS_COLOR[helper.status];
 
   return (
-    <div role="dialog" aria-label="Helper session" className="session drawer">
+    <div role="region" aria-label="Helper session" className="session">
       <div className="session-head">
+        <button type="button" className="session-back" onClick={onClose}>
+          <Stroke d={ICON.left} size={14} width={2.5} />
+          <span className="ellipsis">Back to {back}</span>
+        </button>
         <div className="row gap10 start">
           <span className="ico18 mt3">
             <HelperAvatar badge={helper.badge} status={helper.status} rage={rage} size={22} look={helper.look} />
@@ -102,9 +110,6 @@ export function HelperSession({
               {helperTag(helper.badge)} · {department(helper.task)} · {helper.look ? `on ${helper.boss}'s team` : "hired by the foreman"}
             </span>
           </div>
-          <button type="button" className="close bordered" aria-label="Close" onClick={onClose}>
-            ×
-          </button>
         </div>
         <div className="row gap10">
           <span className="session-bar">
