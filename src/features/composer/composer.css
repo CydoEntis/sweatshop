@@ -330,7 +330,7 @@
 
 .pickers {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 2px;
   padding: 7px 8px 6px;
@@ -339,13 +339,19 @@
 }
 .chip-wrap {
   position: relative;
+  flex: none;
+}
+/* Only the folder and branch names give way, so the bar stays on one line. */
+.chip-wrap:has(> .chip.mono) {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 .chip {
   height: 28px;
   display: flex;
   align-items: center;
   gap: 6px;
-  max-width: 300px;
+  max-width: min(300px, 100%);
   padding: 0 8px;
   border-radius: 7px;
   border: 1px solid transparent;
@@ -362,6 +368,12 @@
 }
 .chip.open {
   border-color: color-mix(in srgb, var(--c-fff8ee, #fff8ee) 40%, transparent);
+}
+.chip > svg {
+  flex: none;
+}
+.chip > .ellipsis {
+  min-width: 0;
 }
 .chip .chev-down {
   color: var(--c-968c7f, #968c7f);
@@ -384,8 +396,34 @@
   left: auto;
   right: 0;
 }
-.branch-list {
-  max-height: 200px;
+/* The branch menu keeps itself still and scrolls only its list. */
+.chip-menu:has(> .branch-menu) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  width: 360px;
+}
+.branch-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+}
+.branch-menu > * {
+  flex: none;
+}
+.branch-menu > .branch-list {
+  flex: 0 1 auto;
+  min-height: 60px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.branch-list > * {
+  flex: none;
+}
+.branch-new {
+  color: var(--orange);
 }
 
 /* ——— Under the box: the agent, folder and branch the project is fixed to ——— */
