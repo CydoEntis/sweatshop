@@ -368,27 +368,6 @@
 .branch-list {
   max-height: 200px;
 }
-.seg {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-  background: var(--c-0d0b0a, #0d0b0a);
-  border-radius: 9px;
-  padding: 3px;
-  margin-bottom: 6px;
-}
-.seg button {
-  padding: 5px 6px;
-  border-radius: 7px;
-  font-size: 12px;
-  text-align: center;
-  color: var(--dim);
-}
-.seg button.on {
-  background: var(--c-2a241e, #2a241e);
-  color: var(--ink);
-  font-weight: 650;
-}
 
 /* ——— Under the box: the agent, folder and branch the project is fixed to ——— */
 .working-on {

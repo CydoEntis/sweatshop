@@ -15,9 +15,36 @@
   padding: 1px 5px;
   color: var(--ink);
 }
+/* One equal column per option, as wide as the longest; seg-wide fills its row instead. */
+.seg {
+  flex: none;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--c-0d0b0a, #0d0b0a);
+}
+.seg button {
+  padding: 6px 14px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-align: center;
+  color: var(--dim);
+}
+.seg button:hover:not(.on) {
+  color: var(--ink2);
+}
+.seg button.on {
+  background: var(--c-2a241e, #2a241e);
+  color: var(--ink);
+  font-weight: 700;
+}
 .seg-wide {
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-  margin: 0;
+  display: grid;
 }
 .seg-wide button {
   padding: 7px 8px;
