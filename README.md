@@ -11,10 +11,10 @@ Open a project, yell at its foreman, watch the crew sweat.</p>
   <a href="#troubleshooting">Troubleshooting</a>
 </p>
 
-<p align="center"><a href="docs/img/sweatshop-trailer.mp4"><img src="docs/img/promo-poster.jpg" alt="Watch the 48-second trailer" width="720"></a><br>
-<sub>▶ Watch the 48-second trailer</sub></p>
 
-![A foreman and its crew, mid-rage](docs/img/rage.png)
+
+https://github.com/user-attachments/assets/6cdc3590-1276-4c12-ab5e-41860db2c586
+
 
 Sweatshop runs **Claude Code** and **Codex**, the coding agents you already have, and turns
 working with them into a game. Every project is a floor with a foreman. You give orders. The angrier you
