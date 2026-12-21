@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { highlightHtml } from "./highlight";
-import { parseMarkdown, type Block, type Inline } from "./markdown";
+import { parseMarkdown, type Block, type Inline } from "./parseMarkdown";
 import { readAssignBlock } from "../bots/team";
 import { reportError } from "../../shared/problems";
 

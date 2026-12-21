@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NO_MODS, type Helper, type Order } from "../../shared/types";
-import { crewWord, openSection, orderDetail, quoteOf } from "./chat";
+import { crewWord, openSection, orderDetail, quoteOf } from "./chatText";
 
 const order = (over: Partial<Order> = {}): Order => ({ kind: "order", id: "o", words: "fix", sent: "fix", added: [], level: 0, points: 0, mult: 1, mods: NO_MODS, model: "Opus", images: [], ...over });
 const helper = (status: Helper["status"], look?: Helper["look"]): Helper =>

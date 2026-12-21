@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flatten, parseInline, parseMarkdown } from "./markdown";
+import { flatten, parseInline, parseMarkdown } from "./parseMarkdown";
 
 describe("parseMarkdown", () => {
   it("reads a table with alignment, inline code and a pipe inside a cell", () => {

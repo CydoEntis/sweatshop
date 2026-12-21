@@ -9,7 +9,7 @@ import { ChangedFiles, LineCounts, totals } from "./Diff";
 import { Markdown } from "./Markdown";
 import { HelperFace, TaskTags } from "../crew/HelperBits";
 import { Dots } from "../../shared/ui/Dots";
-import { crewWord, openSection, quoteOf, type Section } from "./chat";
+import { crewWord, openSection, quoteOf, type Section } from "./chatText";
 import { copyText, Face, MessageActions, QUOTE_ICON, Working, type Speaker } from "./MessageParts";
 import { ErrorNote } from "../../shared/ui/ErrorNote";
 

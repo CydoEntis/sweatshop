@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { errorText } from "../../shared/api";
 import { minSec } from "../../shared/format";
 import { loudness, SHOUT_RMS, shoutPoints, spoken } from "./shout";
-import { MAX_RECORDING_MS, modelReady, onModelProgress, record, transcribe, warmUp, type Recording } from "./voice";
+import { MAX_RECORDING_MS, modelReady, onModelProgress, record, transcribe, warmUp, type Recording } from "./speech";
 import { reportError } from "../../shared/problems";
 
 export type VoiceState =

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { plural, withCommas } from "../../shared/format";
 import { LEVELS } from "../rage/rage";
 import type { Order } from "../../shared/types";
-import { orderDetail } from "./chat";
+import { orderDetail } from "./chatText";
 import { copyText, MessageActions, PENCIL_ICON, Thumb } from "./MessageParts";
 
 /** One of the boss's orders: the words, the heat and points it scored, and what Sweatshop added. */

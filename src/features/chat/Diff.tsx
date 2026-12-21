@@ -1,6 +1,6 @@
 import { memo, useEffect, useState } from "react";
 import { errorText, gitFileDiff, remoteOf, type FileDiff } from "../../shared/api";
-import { firstLines, lineCount, parseDiff, type DiffLine } from "./diff";
+import { firstLines, lineCount, parseDiff, type DiffLine } from "./unifiedDiff";
 import { fileKind, splitPath } from "./fileKind";
 import { highlightHtml } from "./highlight";
 import type { ChangedFile, Project, Reply } from "../../shared/types";

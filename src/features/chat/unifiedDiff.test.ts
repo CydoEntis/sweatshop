@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstLines, lineCount, parseDiff } from "./diff";
+import { firstLines, lineCount, parseDiff } from "./unifiedDiff";
 
 describe("parseDiff", () => {
   it("numbers each side's lines from the hunk header", () => {
