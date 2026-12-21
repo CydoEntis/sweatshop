@@ -11,6 +11,9 @@ Open a project, yell at its foreman, watch the crew sweat.</p>
   <a href="#troubleshooting">Troubleshooting</a>
 </p>
 
+<p align="center"><a href="img/sweatshop-trailer.mp4"><img src="img/promo-poster.jpg" alt="Watch the 48-second trailer" width="720"></a><br>
+<sub>▶ Watch the 48-second trailer</sub></p>
+
 ![A foreman and its crew, mid-rage](img/rage.png)
 
 Sweatshop runs **Claude Code** and **Codex**, the coding agents you already have, and turns
