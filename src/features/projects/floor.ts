@@ -104,7 +104,7 @@ const sendHome = (crew: Helper[], now: number) => crew.map((h) => (h.status === 
 export const CUT_OFF_REASON = "the foreman's run ended while it was still working";
 export const LOST_REASON = "Sweatshop's background service stopped while it was still working";
 
-/** The run ended with no Shut up: helpers still working were cut off, unfinished. */
+/** The process really ended with no Shut up (it died, or was let go after hours of silence): helpers still working were cut off. A reply that merely finished while helpers run is not this; the run only ends when they do. */
 const cutOff = (crew: Helper[], now: number, reason: string) =>
   crew.map((h) => (h.status === "working" ? finish(h, "stopped", now, undefined, { reason, cutOff: true }) : h));
 

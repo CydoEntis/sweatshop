@@ -56,6 +56,17 @@ describe("a shift", () => {
     expect(r.crew[0]?.reason).toMatch(/run ended/);
   });
 
+  it("keeps the order working while helpers run past the foreman's reply, and cuts nobody off when they finish", () => {
+    const hired = [{ type: "hire", id: "a", task: "x" }, { type: "text", text: "started" }, { type: "usage", tokens: 10, costUsd: null }] as const;
+    const running = run([...hired]);
+    expect(running.done).toBeFalsy();
+    expect(running.crew[0]?.status).toBe("working");
+    const finished = run([...hired, { type: "crewDone", id: "a", outcome: "done", summary: "ok" }, { type: "text", text: "all done" }, { type: "done" }]);
+    expect(finished.done).toBe(true);
+    expect(finished.crew[0]).toMatchObject({ status: "done" });
+    expect(finished.crew[0]?.cutOff).toBeUndefined();
+  });
+
   it("marks helpers cut off, not sent home, when the service is lost under the run", () => {
     const r = run([{ type: "hire", id: "a", task: "x" }, { type: "cancelled", lost: true }]);
     expect(r.crew[0]).toMatchObject({ status: "stopped", cutOff: true });
