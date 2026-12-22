@@ -174,13 +174,12 @@ function RankHex({ level }: { level: number }) {
   );
 }
 
+/** What the project is doing, under its title. */
+const STATE_WORDS = { working: "working", needs: "needs you", idle: "idle" } as const;
+
 /** The head of the pane: which project or bot this chat is, what runs it, and what it has cost. */
 export function PaneHead(props: {
   project: Project;
-  accent: string;
-  mood: string;
-  moodShort: string;
-  chill: boolean;
   tokens: number;
   wasted: number;
   guard: Guarded;
@@ -188,7 +187,7 @@ export function PaneHead(props: {
   pulls?: { open: number; failing: boolean };
   onPulls?: () => void;
 }) {
-  const { project, accent } = props;
+  const { project } = props;
   const bucket = sideBucket(project);
   return (
     <div className="pane-head">
@@ -202,33 +201,10 @@ export function PaneHead(props: {
         </span>
         <span className="sub">
           <span className="ellipsis">
-            {/* The folder and branch sit under the message box; up here it's what the project is doing, then how the foreman feels about it. */}
-            {project.bot
-              ? "Bot"
-              : project.team
-                ? `${project.foreman?.badge ?? "PM"} · PM`
-                : PROVIDERS[project.provider].label}
-            {bucket !== "idle" && (
-              <>
-                {" · "}
-                <span className={`state${bucket === "working" ? "" : " needs"}`}>{bucket === "working" ? "working" : "needs you"}</span>
-              </>
-            )}
-            {project.foreman && (
-              <>
-                {" · "}
-                <span
-                  className={`mood${props.chill ? " chill" : ""}`}
-                  style={props.chill ? undefined : { color: accent }}
-                  title={props.mood}
-                >
-                  {props.chill && (
-                    <Stroke d={ICON.snow} size={11} width={2.2} />
-                  )}
-                  {props.moodShort}
-                </span>
-              </>
-            )}
+            {/* The folder and branch sit under the message box, and the agent is the logo by the
+                title; up here is only what the project is doing. */}
+            {project.bot ? "Bot · " : project.team ? `${project.foreman?.badge ?? "PM"} · PM · ` : ""}
+            <span className={`state st-${bucket}`}>{STATE_WORDS[bucket]}</span>
           </span>
         </span>
       </div>
