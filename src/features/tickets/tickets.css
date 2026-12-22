@@ -61,8 +61,8 @@
   background: var(--raise);
 }
 .tks-total.here {
-  color: #fff;
-  background: var(--accent);
+  color: var(--on-accent);
+  background: var(--accent-fill);
 }
 .tks-find {
   width: calc(100% - 4px);
@@ -73,11 +73,14 @@
   border-radius: 7px;
   font-size: 12.5px;
   background: var(--raise);
-  box-shadow: inset 0 0 0 1px var(--line2);
 }
 .tks-find:focus {
   outline: none;
-  box-shadow: inset 0 0 0 1.5px var(--accent);
+  background: var(--c-2a231d, #2a231d);
+}
+.tks-find:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 80%, transparent);
+  outline-offset: 1px;
 }
 .tks-find::placeholder {
   color: var(--dim2);
@@ -98,10 +101,6 @@
 .tks-row:hover {
   color: var(--ink);
   background: var(--raise);
-}
-.tks-row:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
 }
 .tks-row.on {
   font-weight: 700;
@@ -152,7 +151,7 @@
   font-size: 11px;
   font-weight: 800;
   color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 .tks-new {
   flex: none;
@@ -167,12 +166,10 @@
   font-weight: 700;
   color: var(--ink);
   background: var(--raise);
-  box-shadow: inset 0 0 0 1px var(--line2);
 }
 .tks-new:hover {
-  color: #fff;
-  background: var(--accent);
-  box-shadow: none;
+  color: var(--on-accent);
+  background: var(--accent-fill);
 }
 
 /* The page: a clear head, a table that reads as one surface, a solid foot. */
@@ -180,15 +177,15 @@
   letter-spacing: -0.01em;
 }
 .pg-filter.on {
-  color: #fff;
-  background: var(--accent);
+  color: var(--on-accent);
+  background: var(--accent-fill);
 }
 .pg-filter.on .pg-count {
-  color: var(--accent);
-  background: #fff;
+  color: var(--accent-fill);
+  background: var(--on-accent);
 }
 .pg-filter:not(.on) {
-  box-shadow: inset 0 0 0 1px var(--line2);
+  background: var(--panel2);
 }
 .pg-filter:not(.on):hover {
   background: var(--raise);
@@ -199,41 +196,36 @@
 }
 .tk-status {
   padding: 2px 9px;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent);
+  background: color-mix(in srgb, currentColor 14%, transparent);
 }
 .tk-status.todo,
 .tk-status.backlog {
   color: var(--ink2);
 }
-.pg-label {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lc) 30%, transparent);
-}
+
 .tk-batch {
   gap: 12px;
   padding: 12px 18px;
   background: var(--panel);
-  box-shadow: 0 -1px 0 var(--line2);
 }
 .tk-handin {
   height: 42px;
   padding: 0 18px;
   border-radius: 9px;
-  color: #fff;
-  background: var(--accent);
+  color: var(--on-accent);
+  background: var(--accent-fill);
   font-weight: 800;
-  box-shadow: var(--pop-shadow);
 }
 .tk-handin:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 88%, #fff);
+  background: color-mix(in srgb, var(--accent-fill) 88%, var(--on-accent));
 }
 .tk-handin:disabled {
   color: var(--dim);
-  background: var(--raise);
-  box-shadow: inset 0 0 0 1px var(--line2);
+  background: var(--panel2);
   opacity: 1;
 }
 .tk-batch-chip {
-  box-shadow: inset 0 0 0 1px var(--line2);
+  background: var(--panel2);
 }
 .tk-paste {
   color: var(--ink2);
@@ -244,10 +236,7 @@
   margin: 8vh auto 0;
   padding: 28px 28px 30px;
   border-radius: 14px;
-  background: var(--panel);
-  box-shadow:
-    0 0 0 1px var(--line2),
-    var(--pop-shadow);
+  background: var(--panel2);
 }
 .tk-state .tk-fix {
   padding: 0;
@@ -255,24 +244,24 @@
 }
 .tk-state .btn-cream,
 .tk-state .pg-btn {
-  color: #fff;
-  background: var(--accent);
+  color: var(--on-accent);
+  background: var(--accent-fill);
 }
 .tk-state .btn-cream:hover,
 .tk-state .pg-btn:hover:not(:disabled) {
-  color: #fff;
-  background: color-mix(in srgb, var(--accent) 88%, #fff);
+  color: var(--on-accent);
+  background: color-mix(in srgb, var(--accent-fill) 88%, var(--on-accent));
 }
 .tk-state .pg-btn:not(:first-child) {
   color: var(--ink);
   background: var(--raise);
 }
 .tk-offer .pg-btn {
-  color: #fff;
-  background: var(--accent);
+  color: var(--on-accent);
+  background: var(--accent-fill);
 }
 .tk-chip {
-  box-shadow: inset 0 0 0 1px var(--line2);
+  background: var(--panel2);
 }
 
 /* Filters sit in boxes, so they read as controls. */
@@ -280,22 +269,12 @@
 .tk-page-head ~ .pg-tools .select-btn,
 .tk-page-head .select-btn {
   border-radius: 8px;
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--line2);
+  background: var(--panel2);
 }
 .tk-page-head ~ .pg-tabs .select-btn:hover,
 .tk-page-head ~ .pg-tools .select-btn:hover,
 .tk-page-head .select-btn:hover {
   background: var(--raise);
-}
-.pg-search .field {
-  border-bottom: 0;
-  border-radius: 8px;
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--line2);
-}
-.pg-search .field:focus {
-  box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 .tk-batch {
   background: var(--raise);
@@ -377,10 +356,10 @@
 .tl-row:hover,
 .tl-row:focus-visible {
   background: var(--raise);
-  outline: none;
 }
 .tl-row:focus-visible {
-  box-shadow: inset 0 0 0 1.5px var(--accent);
+  outline: 2px solid color-mix(in srgb, var(--accent) 80%, transparent);
+  outline-offset: -2px;
 }
 .tl-row.picked {
   background: color-mix(in srgb, var(--pg-amber) 11%, transparent);

@@ -156,7 +156,7 @@
   padding: 6px;
   border-radius: 12px;
   background: var(--c-15110e, #15110e);
-  box-shadow: 0 14px 40px #000a;
+  box-shadow: var(--pop-shadow-lg);
 }
 .mach-add {
   display: flex;

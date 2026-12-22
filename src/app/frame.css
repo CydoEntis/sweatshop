@@ -65,7 +65,6 @@
   align-items: center;
   gap: 12px;
   padding: 0 18px 0 22px;
-  border-bottom: 1px solid var(--c-1c1814, #1c1814);
   position: relative;
   z-index: 11;
 }

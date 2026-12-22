@@ -7,7 +7,6 @@
   gap: 0;
   border-radius: 12px;
   background: var(--c-141110, #141110);
-  border-color: var(--c-2e2721, #2e2721);
   box-shadow: var(--pop-shadow-lg);
   overflow: hidden;
 }

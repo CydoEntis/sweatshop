@@ -78,12 +78,12 @@ export function twinOf(id: ThemeId): ThemeId {
 
 /** The shades styles.css paints through a variable, each named after its colour in Soot. */
 export const SHADES = [
-  "050403", "0a0908", "0b0908", "0b0a09", "0c0a08", "0c0a09", "0d0b0a", "0e0c0a", "0e0c0b",
-  "0f0c0a", "100d0b", "100e0c", "110e0b", "110f0d", "120f0c", "120f0d", "13100d", "14100c",
-  "141110", "15110d", "15110e", "15120f", "160f0b", "16120f", "161310", "17130f", "171411",
+  "0a0908", "0b0a09", "0c0a08", "0c0a09", "0d0b0a", "0e0c0a", "0e0c0b",
+  "0f0c0a", "100d0b", "100e0c", "110e0b", "110f0d", "120f0d", "13100d", "14100c",
+  "141110", "15110e", "15120f", "160f0b", "16120f", "161310", "17130f", "171411",
   "1a130d", "1a140e", "1a1612", "1a1613", "1c1511", "1c1813", "1c1814", "1e1a16", "1f1a15",
   "221c17", "221d18", "221e1a", "231d18", "241e18", "26201a", "26211c", "2a231d", "2a241e",
-  "2a241f", "2e2721", "332c25", "3a322a", "463d33", "5a4e44", "5a4f43", "5e554b", "6f665b",
+  "2a241f", "332c25", "3a322a", "463d33", "5a4e44", "5a4f43", "5e554b", "6f665b",
   "7a7064", "857b6f", "8f8578", "968c7f", "b3a899", "d3c9bc", "ede4d8", "f5efe6", "fff8ee",
   "ffffff",
 ];
@@ -186,6 +186,17 @@ export function accentOf(theme: Theme | undefined): { fill: string; text: string
   return { fill: theme.accent, text: `#${toHex({ ...c, l: c.l * 0.85 })}` };
 }
 
+const rel = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+};
+
+/** Text on an accent fill: near-black on a bright accent, white on a deep one, whichever reads better. */
+export function onAccent(fill: string): string {
+  const l = rel(fill);
+  return 1.05 / (l + 0.05) > (l + 0.05) / 0.056 ? "#ffffff" : "#1a1208";
+}
+
 /** Paints the page in a theme. Soot is the stylesheet's own colours, so it sets nothing. */
 export function applyTheme(id: ThemeId, root: HTMLElement = document.documentElement) {
   root.dataset.theme = id;
@@ -196,6 +207,8 @@ export function applyTheme(id: ThemeId, root: HTMLElement = document.documentEle
     if (accent) root.style.setProperty(name, name === "--accent" ? accent.fill : accent.text);
     else root.style.removeProperty(name);
   }
+  if (accent) root.style.setProperty("--on-accent", onAccent(accent.fill));
+  else root.style.removeProperty("--on-accent");
   const shades = themeShades(id);
   for (const hex of SHADES) {
     if (id === "soot") root.style.removeProperty(`--c-${hex}`);

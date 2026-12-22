@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { IconButton } from "../../shared/ui/IconButton";
 import { errorText, machineCheck, sshHosts, type MachineStatus, type SshHost } from "../../shared/api";
 import type { Machine } from "../../shared/types";
 import { newId } from "../projects/floor";
@@ -88,12 +89,8 @@ function MachineCard({ machine: m, check, onTest, onRemove }: { machine: Machine
             {m.port ? `:${m.port}` : ""}
           </span>
         </span>
-        <button type="button" className="btn-quiet small-btn" disabled={check === "checking"} onClick={onTest}>
-          {check === "checking" ? "Checking…" : "Check again"}
-        </button>
-        <button type="button" className="link small warn-link" onClick={onRemove}>
-          Remove
-        </button>
+        <IconButton icon="retry" label={check === "checking" ? "Checking…" : "Check again"} disabled={check === "checking"} onClick={onTest} />
+        <IconButton icon="trash" label="Remove" danger onClick={onRemove} />
       </div>
       {typeof check === "string" && check !== "checking" && <ErrorNote className="small" text={check} />}
       {check && typeof check === "object" && <CheckLine status={check} />}
@@ -155,9 +152,7 @@ function MachineForm({ onAdd }: { onAdd: (m: Machine) => void }) {
       <input className="field" aria-label="Machine name" placeholder="Name (optional)" value={name} onChange={(e) => setName(e.target.value)} />
       <input className="field mono" aria-label="ssh host" placeholder="ssh host, e.g. pi or me@192.168.1.50" value={host} onChange={(e) => setHost(e.target.value)} />
       <input className="field mono port" aria-label="Port" placeholder="22" inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value)} />
-      <button type="submit" className="btn-light" disabled={!host.trim() || !typed.ok}>
-        Add
-      </button>
+      <IconButton type="submit" icon="plus" label="Add machine" disabled={!host.trim() || !typed.ok} />
     </form>
   );
 }
@@ -177,9 +172,7 @@ function SshHosts({ hosts, onAdd }: { hosts: SshHost[]; onAdd: (h: SshHost) => v
               </span>
             )}
           </span>
-          <button type="button" className="btn-quiet small-btn" onClick={() => onAdd(h)}>
-            Add
-          </button>
+          <IconButton icon="plus" label={`Add ${h.alias}`} onClick={() => onAdd(h)} />
         </div>
       ))}
     </div>

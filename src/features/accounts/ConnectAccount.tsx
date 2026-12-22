@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { IconButton } from "../../shared/ui/IconButton";
 import {
   errorText,
   githubAccount,
@@ -99,9 +100,7 @@ function GithubConnect({ onDone }: { onDone: () => void }) {
             </li>
             <li>
               <span className="grow">Come back and check</span>
-              <button type="button" className="btn-light small-btn" onClick={() => check(true)}>
-                Check again
-              </button>
+              <IconButton icon="retry" label="Check again" onClick={() => check(true)} />
             </li>
           </ol>
         </>

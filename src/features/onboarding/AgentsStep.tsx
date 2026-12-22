@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { IconButton } from "../../shared/ui/IconButton";
 import type { Account, Accounts } from "../../shared/api";
 import type { Provider } from "../../shared/types";
 import { AgentLogo } from "../../shared/ui/Icons";
@@ -18,9 +19,7 @@ export function AgentsStep({ found, problem, checking, onRecheck, picked, onPick
       <p className="welcome-lead">You yell orders at a foreman. The foreman hires a crew to do the work. It runs Claude Code or Codex on this computer, with your own logins.</p>
       <div className="row-between welcome-head">
         <h2 className="welcome-h">Who's on the clock?</h2>
-        <button type="button" className="btn-quiet small-btn" disabled={checking} onClick={onRecheck}>
-          Check again
-        </button>
+        <IconButton icon="retry" label="Check again" disabled={checking} onClick={onRecheck} />
       </div>
       {problem && <ErrorNote className="small" text={problem} />}
       <div className="welcome-agents" role="radiogroup" aria-label="New projects start with">

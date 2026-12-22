@@ -39,12 +39,9 @@
 
 .box {
   position: relative;
-  background: var(--c-120f0d, #120f0d);
-  border: 1.5px solid var(--c-2a231d, #2a231d);
+  background: var(--panel2);
   border-radius: 18px;
-  transition:
-    border-color 0.3s,
-    box-shadow 0.4s;
+  transition: box-shadow 0.4s;
 }
 /* Typing in the box: a yellow ring outside the border, which keeps the heat colour. */
 .box:focus-within {
@@ -154,7 +151,6 @@
   padding: 0 4px 0 8px;
   border-radius: 6px;
   background: #f5c5421f;
-  border: 1px solid #f5c54266;
   color: #f5c542;
   font-weight: 700;
 }
@@ -291,7 +287,7 @@
   bottom: calc(100% + 10px);
   width: min(460px, 100%);
   border-radius: 14px;
-  box-shadow: 0 -12px 40px #000c;
+  box-shadow: var(--pop-shadow-lg);
   max-height: min(440px, calc(100vh - 290px));
   overflow-y: auto;
 }
@@ -358,7 +354,6 @@
   max-width: min(300px, 100%);
   padding: 0 8px;
   border-radius: 7px;
-  border: 1px solid transparent;
   font-size: 12.5px;
   font-weight: 600;
   color: var(--ink2);
@@ -371,7 +366,7 @@
   background: var(--c-1e1a16, #1e1a16);
 }
 .chip.open {
-  border-color: color-mix(in srgb, var(--c-fff8ee, #fff8ee) 40%, transparent);
+  background: var(--c-2a231d, #2a231d);
 }
 .chip > svg {
   flex: none;
@@ -474,8 +469,7 @@
   margin-bottom: 10px;
   padding: 10px 14px 10px;
   border-radius: 12px;
-  border: 1px solid var(--line2);
-  background: var(--panel2);
+  background: var(--raise);
   box-shadow: var(--pop-shadow);
 }
 .btw-head {

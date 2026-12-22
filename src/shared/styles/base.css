@@ -1,8 +1,9 @@
 /* Sweatshop: a dark factory floor that gets hotter as the boss gets angrier. */
 
 :root {
-  --pop-shadow: 0 6px 20px #00000059;
-  --pop-shadow-lg: 0 10px 32px #00000066;
+  --pop-shadow: 0 2px 8px #00000038;
+  --pop-shadow-lg: 0 4px 14px #00000040;
+  --scrim: #0a09088c;
   --bg: var(--c-0a0908, #0a0908);
   --panel: var(--c-110f0d, #110f0d);
   --panel2: var(--c-161310, #161310);
@@ -17,6 +18,10 @@
   --yellow: #f5c542;
   --orange: #ff9f1c;
   --accent: var(--orange);
+  --accent-fill: color-mix(in srgb, var(--accent) 84%, var(--c-0a0908, #0a0908));
+  --on-accent: #1a1208;
+  --on-bad: #1a0b09;
+  --side-bg: var(--c-1a1612, #1a1612);
   --red: #ff1f3d;
   --bad: #ff6b57;
   --good: #6fd6a8;
@@ -68,7 +73,7 @@ button:disabled {
 }
 
 :focus-visible {
-  outline: 2px solid var(--c-fff8ee, #fff8ee);
+  outline: 2px solid color-mix(in srgb, var(--accent) 80%, transparent);
   outline-offset: 2px;
 }
 

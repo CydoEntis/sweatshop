@@ -33,7 +33,6 @@
 .tag.warn {
   color: var(--c-0a0908, #0a0908);
   background: var(--orange);
-  border-color: var(--orange);
   animation: att 1s ease-in-out infinite;
 }
 .burn-now {
@@ -83,7 +82,7 @@
   height: 30px;
   padding: 0 12px;
   border-radius: 8px;
-  border: 1px solid #ff6b57;
+  background: #ff6b5724;
   color: #ff6b57;
   font-size: 12.5px;
   font-weight: 700;
@@ -113,7 +112,7 @@
   height: 24px;
   padding: 0 9px;
   font-size: 11.5px;
-  border-color: var(--orange);
+  background: color-mix(in srgb, var(--orange) 16%, transparent);
   color: var(--orange);
 }
 .hrow-trouble .slip-outline:hover {
@@ -174,7 +173,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  box-shadow: 0 6px 18px #0008;
+  box-shadow: var(--pop-shadow);
   pointer-events: none;
 }
 .bubin {

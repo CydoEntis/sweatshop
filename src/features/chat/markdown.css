@@ -111,7 +111,6 @@
   font-weight: 700;
   color: var(--ink);
   background: var(--c-1a1612, #1a1612);
-  border-bottom: 1px solid var(--line2);
 }
 .md-table th,
 .md-table td {
@@ -120,10 +119,9 @@
 }
 .md-table td {
   color: var(--ink2);
-  border-top: 1px solid var(--line);
 }
 .md-table tbody tr:nth-child(even) td {
-  background: color-mix(in srgb, var(--c-ffffff, #ffffff) 2%, transparent);
+  background: color-mix(in srgb, var(--c-ffffff, #ffffff) 4%, transparent);
 }
 .md-table tbody tr:hover td {
   background: #ff9f1c0d;

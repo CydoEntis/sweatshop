@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { SearchField } from "../../shared/ui/SearchField";
+import { IconButton } from "../../shared/ui/IconButton";
 import {
   openWeb,
   type TicketSource,
@@ -278,15 +280,7 @@ export function TicketsPage({
             </button>
           </div>
           <div className="pg-tools">
-            <label className="pg-search">
-              <Stroke d={ICON.search} size={13} />
-              <input
-                className="field"
-                placeholder="Search id, title or label"
-                value={filters.search}
-                onChange={(e) => set({ search: e.target.value })}
-              />
-            </label>
+            <SearchField value={filters.search} onChange={(search) => set({ search })} placeholder="Search id, title or label" />
             <Select
               label="Status"
               value={filters.status}
@@ -508,10 +502,7 @@ function NotConnected({
               Connect {SOURCE_NAMES[source]}
             </button>
           )}
-          <button type="button" className="pg-btn" onClick={onCheck}>
-            <Stroke d={ICON.retry} size={13} width={2.2} />
-            Check again
-          </button>
+          <IconButton icon="retry" label="Check again" onClick={onCheck} />
         </div>
       </div>
       {onFactory && (

@@ -126,6 +126,7 @@ export const ICON = {
   snow: "M12 2v20M4.9 6l14.2 12M19.1 6L4.9 18M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5",
   shuffle: "M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5",
   chat: "M4 5h16v11H8l-4 4z",
+  trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
 };
 
 /** A filled folder in the project's own colour; an empty name is the grey of a chat with no folder. */

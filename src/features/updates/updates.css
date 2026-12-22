@@ -55,11 +55,10 @@
   gap: 16px;
   padding: 18px 18px 18px 16px;
   border-radius: 14px;
-  background: var(--c-17130f, #17130f);
-  box-shadow: inset 0 0 0 1px var(--c-26211c, #26211c);
+  background: var(--c-1c1814, #1c1814);
 }
 .update-hero.ready {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--c-1c1814, #1c1814));
 }
 .update-mark {
   width: 56px;
@@ -137,14 +136,10 @@
   background: var(--c-1c1814, #1c1814);
 }
 .channel-pick.on {
-  background: var(--c-221c17, #221c17);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--c-1c1814, #1c1814));
 }
 .channel-pick.on .opt-dot {
-  box-shadow:
-    inset 0 0 0 1.5px var(--orange),
-    inset 0 0 0 4px var(--c-221c17, #221c17),
-    inset 0 0 0 7px var(--orange);
+  background: radial-gradient(circle, var(--on-accent) 0 3px, var(--accent-fill) 3.5px);
 }
 
 /* The note under the box is small and dim; its menu reads like every other menu. */

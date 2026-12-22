@@ -192,6 +192,6 @@ button.sandbox-badge:hover {
   background: var(--orange);
 }
 .pane-prs.bad .pane-prs-n {
-  color: #fff;
+  color: var(--on-bad);
   background: var(--bad);
 }

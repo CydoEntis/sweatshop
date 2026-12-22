@@ -39,7 +39,7 @@
   color: var(--ink2);
 }
 .seg button.on {
-  background: var(--c-2a241e, #2a241e);
+  background: var(--c-332c25, #332c25);
   color: var(--ink);
   font-weight: 700;
 }
@@ -65,7 +65,7 @@
   text-align: center;
 }
 .kbd-btn.on {
-  border-color: var(--orange);
+  background: color-mix(in srgb, var(--accent) 20%, var(--c-1c1814, #1c1814));
   color: var(--orange);
 }
 .account {
@@ -77,7 +77,7 @@
   background: var(--c-120f0d, #120f0d);
 }
 .account .pill {
-  border: 1px solid;
+  background: color-mix(in srgb, currentColor 14%, transparent);
 }
 .small-btn {
   white-space: nowrap;
@@ -250,7 +250,6 @@
   padding: 12px 14px;
   border-radius: 12px;
   background: var(--c-0a0908, #0a0908);
-  box-shadow: inset 0 0 0 1px var(--c-26211c, #26211c);
 }
 .spot {
   border-radius: 4px;
@@ -262,7 +261,6 @@
 }
 .spot.on {
   background: var(--orange);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--orange) 50%, transparent);
 }
 .ach-group .small {
   font-weight: 500;
@@ -284,13 +282,15 @@
   gap: 4px;
   padding: 8px;
   border-radius: 10px;
-  background: var(--c-15110e, #15110e);
-  box-shadow: inset 0 0 0 1.5px transparent;
+  background: var(--c-1c1814, #1c1814);
   text-align: left;
   color: var(--ink);
 }
+.theme-pick:hover {
+  background: var(--c-2a231d, #2a231d);
+}
 .theme-pick.on {
-  box-shadow: inset 0 0 0 1.5px var(--orange);
+  background: color-mix(in srgb, var(--accent) 22%, var(--c-1c1814, #1c1814));
 }
 .theme-swatch {
   position: relative;
@@ -396,7 +396,6 @@
   padding: 26px 18px 16px;
   border-radius: 12px;
   background: var(--c-0e0c0a, #0e0c0a);
-  box-shadow: inset 0 0 0 1px var(--c-221c17, #221c17);
 }
 .look-preview-label {
   position: absolute;
