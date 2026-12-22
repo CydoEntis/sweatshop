@@ -260,22 +260,6 @@ export function FactoryFloor(p: FloorProps) {
         }}
       />
     );
-  if (p.setup)
-    return (
-      <FactoryWizard
-        repos={repos}
-        folders={p.folders}
-        start={p.setup.repo}
-        agent={p.agent}
-        budget={view.floor.budget}
-        onStarted={(repo) => {
-          p.onSetup(undefined);
-          p.onRepo(repo);
-          void act({ do: "wake" });
-        }}
-        onClose={() => p.onSetup(undefined)}
-      />
-    );
   return (
     <div className="fx-floor">
       <header className="fx-head">
@@ -390,6 +374,21 @@ export function FactoryFloor(p: FloorProps) {
       </div>
       <ShipBurst burst={p.burst} />
       {opened && <JobDrawer job={opened} act={(a) => void act(a)} onClose={() => p.onOpenJob(undefined)} shake={p.shake} />}
+      {p.setup && (
+        <FactoryWizard
+          repos={repos}
+          folders={p.folders}
+          start={p.setup.repo}
+          agent={p.agent}
+          budget={view.floor.budget}
+          onStarted={(repo) => {
+            p.onSetup(undefined);
+            p.onRepo(repo);
+            void act({ do: "wake" });
+          }}
+          onClose={() => p.onSetup(undefined)}
+        />
+      )}
       {handIn && repos.length > 0 && (
         <HandIn
           repos={repos}

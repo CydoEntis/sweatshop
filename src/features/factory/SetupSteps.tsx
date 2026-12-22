@@ -1,11 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { errorText, factoryRepoWeb, gitInfo, trackerKeys, type KeyedTracker, type RepoView } from "../../shared/api";
+import { accounts, errorText, factoryRepoWeb, gitInfo, trackerKeys, trackerLinearTeams, trackerPlaneProjects, type RepoView } from "../../shared/api";
 import { compactNumber, folderName } from "../../shared/format";
 import { CopyButton } from "../../shared/ui/ErrorNote";
 import { ICON, Stroke } from "../../shared/ui/Icons";
 import { TrackerLogo } from "../../shared/ui/TrackerLogo";
 import { Switch } from "../settings/controls";
-import { BUDGETS, CHECK_LIMITS, TRACKERS, type Form, type FormEdit } from "./setupForm";
+import { ConnectAccount } from "../accounts/ConnectAccount";
+import { NAMES, readable, readScope, type ConnectTracker } from "../accounts/connections";
+import { BUDGETS, CHECK_LIMITS, TRACKERS, type Form, type FormEdit, type Tracker } from "./setupForm";
 import type { Reach } from "./ticketReach";
 
 /** What the repo list says about a folder: its branch and GitHub repo, or why it can't be picked. */
@@ -104,33 +106,130 @@ export function ReachBar({ reach, onCheck }: { reach: Reach; onCheck: () => void
   );
 }
 
-function Field({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) {
+type Chip = { id: string; code?: string; name: string };
+
+/** The one-line pick under a source: which team or project it reads. */
+function Chips({ label, chips, value, onPick }: { label: string; chips: Chip[]; value: string; onPick: (id: string) => void }) {
   return (
-    <label className={`wz-field${wide ? " wide" : ""}`}>
+    <div className="col gap8">
       <span className="small strong">{label}</span>
-      {children}
-    </label>
+      <div className="wz-chips" role="radiogroup" aria-label={label}>
+        {chips.map((c) => (
+          <button key={c.id} type="button" role="radio" aria-checked={value === c.id} className={`wz-chip${value === c.id ? " on" : ""}`} onClick={() => onPick(c.id)}>
+            {c.code && <span className="mono tiny">{c.code}</span>}
+            {c.name}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
-/** Step 2: where tickets come from, the fields that source needs, and the live check. Factory settings reuses it. */
-export function TicketsStep({ form, set, reach, keyText, onKey, onCheck }: FormEdit & { reach: Reach; keyText: string; onKey: (key: string) => void; onCheck: () => void }) {
-  const [keyed, setKeyed] = useState<KeyedTracker[]>();
+/** Whether the picked source's account is connected: undefined while it's being asked. */
+function useConnected(tracker: Tracker, recheck: unknown): boolean | undefined {
+  const [found, setFound] = useState<{ tracker: Tracker; ok: boolean }>();
   useEffect(() => {
     let live = true;
-    trackerKeys()
-      .then((k) => live && setKeyed(k))
-      .catch(() => live && setKeyed([]));
+    const ask = tracker === "files" ? Promise.resolve(true) : tracker === "github" ? accounts().then((a) => a.github.signedIn === true) : trackerKeys().then((k) => k.includes(tracker));
+    ask
+      .catch(() => false)
+      .then((ok) => live && setFound({ tracker, ok }));
     return () => {
       live = false;
     };
-  }, [reach.state]);
-  const needsKey = (form.tracker === "linear" || form.tracker === "plane") && keyed !== undefined && !keyed.includes(form.tracker);
-  const input = (label: string, value: string, placeholder: string, onChange: (v: string) => void) => (
-    <input className="field mono" aria-label={label} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => e.key === "Enter" && onCheck()} />
+  }, [tracker, recheck]);
+  return found?.tracker === tracker ? found.ok : undefined;
+}
+
+const planeProjects = () => {
+  const { address, workspace } = readScope("plane");
+  return address && workspace ? trackerPlaneProjects(address, workspace) : Promise.resolve([]);
+};
+
+/** The teams (Linear) or projects (Plane) Sweatshop may read, as chips. */
+function useScopeChips(tracker: Tracker, ready: boolean): Chip[] | undefined {
+  const [found, setFound] = useState<{ tracker: Tracker; chips: Chip[] }>();
+  useEffect(() => {
+    if (!ready || (tracker !== "linear" && tracker !== "plane")) return;
+    let live = true;
+    const off = readScope(tracker).off;
+    const list =
+      tracker === "linear"
+        ? trackerLinearTeams().then((l) => readable(l, off, (t) => t.key).map((t) => ({ id: t.key, code: t.key, name: t.name })))
+        : planeProjects().then((l) => readable(l, off, (p) => p.identifier).map((p) => ({ id: p.identifier, code: p.identifier, name: p.name })));
+    list
+      .catch((): Chip[] => [])
+      .then((chips) => live && setFound({ tracker, chips }));
+    return () => {
+      live = false;
+    };
+  }, [tracker, ready]);
+  return found?.tracker === tracker ? found.chips : undefined;
+}
+
+/** The sign-in a source needs and doesn't have yet, with the way to it. */
+function NotConnected({ tracker, onConnect }: { tracker: ConnectTracker; onConnect: () => void }) {
+  const name = NAMES[tracker];
+  return (
+    <div className="wz-conn">
+      <span className="wz-tile-logo">
+        <TrackerLogo source={tracker} size={16} />
+      </span>
+      <span className="col grow minw0">
+        <b>{name} isn't connected yet</b>
+        <span className="small dim">{tracker === "github" ? "Sign in to the GitHub CLI once and this factory can read issues." : `Connect ${name} once and this factory can read its tickets.`}</span>
+      </span>
+      <button type="button" className="btn-cream" onClick={onConnect}>
+        Connect {name}
+      </button>
+    </div>
   );
+}
+
+type TicketsStepProps = FormEdit & {
+  reach: Reach;
+  onCheck: () => void;
+  /** What leads the step and what follows it: both give way to the connect flow. */
+  head?: ReactNode;
+  foot?: ReactNode;
+  onConnecting?: (connecting: boolean) => void;
+};
+
+/**
+ * Step 2: where tickets come from. A source whose account isn't connected offers its connect
+ * flow in place of the step (never a modal on a modal) and checks again on return; a connected one
+ * shows what it reads and the live check. Factory settings reuses it.
+ */
+export function TicketsStep({ form, set, reach, onCheck, head, foot, onConnecting }: TicketsStepProps) {
+  const [connecting, setConnecting] = useState<ConnectTracker>();
+  const connected = useConnected(form.tracker, reach.state);
+  const chips = useScopeChips(form.tracker, connected === true);
+  const connect = (tracker?: ConnectTracker) => {
+    setConnecting(tracker);
+    onConnecting?.(Boolean(tracker));
+  };
+  if (connecting)
+    return (
+      <>
+        <button type="button" className="pg-btn wz-back" onClick={() => connect(undefined)}>
+          <Stroke d={ICON.left} size={13} width={2.4} />
+          Back to factory setup
+        </button>
+        <ConnectAccount
+          tracker={connecting}
+          connected={false}
+          onDone={() => {
+            connect(undefined);
+            onCheck();
+          }}
+        />
+      </>
+    );
+  const plane = readScope("plane");
+  const pick = (id: string) => set(form.tracker === "plane" ? { project: id, planeUrl: plane.address ?? form.planeUrl, workspace: plane.workspace ?? form.workspace } : { project: id });
   return (
     <>
+      {head}
       <div className="wz-tiles" role="radiogroup" aria-label="Tickets come from">
         {TRACKERS.map((t) => (
           <button key={t.value} type="button" role="radio" aria-checked={form.tracker === t.value} className={`wz-tile${form.tracker === t.value ? " on" : ""}`} onClick={() => set({ tracker: t.value })}>
@@ -142,35 +241,26 @@ export function TicketsStep({ form, set, reach, keyText, onKey, onCheck }: FormE
           </button>
         ))}
       </div>
-      {form.tracker === "github" && (
-        <p className="small dim">
-          Reads open issues in <code>{folderName(form.repo)}</code> with the GitHub CLI login already on this computer.
-        </p>
-      )}
-      {form.tracker === "files" && (
-        <p className="small dim">
-          Reads one Markdown file per ticket from <code>.factory/tickets/</code> in the repo, named by its id.
-        </p>
-      )}
-      {form.tracker === "linear" && (
-        <div className="wz-fields">
-          <Field label="Team key (optional)">{input("Linear team key", form.project, "ENG", (project) => set({ project }))}</Field>
-          {needsKey && <Field label="API key">{<input className="field mono" type="password" aria-label="Linear API key" placeholder="Kept in the OS keychain" value={keyText} onChange={(e) => onKey(e.target.value)} />}</Field>}
-        </div>
-      )}
-      {form.tracker === "plane" && (
-        <div className="wz-fields three">
-          <Field label="Address">{input("Plane address", form.planeUrl, "https://plane.acme.dev", (planeUrl) => set({ planeUrl }))}</Field>
-          <Field label="Workspace">{input("Plane workspace", form.workspace, "acme", (workspace) => set({ workspace }))}</Field>
-          <Field label="Project">{input("Plane project id", form.project, "GAME", (project) => set({ project }))}</Field>
-          {needsKey && (
-            <Field label="API token" wide>
-              <input className="field mono" type="password" aria-label="Plane API token" placeholder="Kept in the OS keychain" value={keyText} onChange={(e) => onKey(e.target.value)} />
-            </Field>
+      {connected === false && form.tracker !== "files" ? (
+        <NotConnected tracker={form.tracker} onConnect={() => connect(form.tracker as ConnectTracker)} />
+      ) : (
+        <>
+          {form.tracker === "github" && (
+            <p className="small dim">
+              Reads open issues in <code>{folderName(form.repo)}</code> with the GitHub CLI login already on this computer.
+            </p>
           )}
-        </div>
+          {form.tracker === "files" && (
+            <p className="small dim">
+              Reads one Markdown file per ticket from <code>.factory/tickets/</code> in the repo, named by its id.
+            </p>
+          )}
+          {form.tracker === "linear" && chips && <Chips label="Which team" chips={[{ id: "", code: "ALL", name: "All teams" }, ...chips]} value={form.project.trim()} onPick={pick} />}
+          {form.tracker === "plane" && chips && (chips.length ? <Chips label="Which project" chips={chips} value={form.project.trim()} onPick={pick} /> : <p className="small dim">No Plane projects to read. Manage the connection in Settings.</p>)}
+          <ReachBar reach={reach} onCheck={onCheck} />
+        </>
       )}
-      <ReachBar reach={reach} onCheck={onCheck} />
+      {foot}
     </>
   );
 }

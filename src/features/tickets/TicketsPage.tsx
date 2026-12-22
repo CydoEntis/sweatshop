@@ -285,6 +285,7 @@ export function TicketsPage({
               ]}
               onChange={(priority) => set({ priority })}
             />
+            {spot?.tracker === "linear" && <LinearScope tickets={tickets} />}
           </div>
           {load?.more && source && (
             <p className="pg-note small dim">
@@ -350,6 +351,35 @@ export function TicketsPage({
   );
 }
 
+/** A Linear page's Team and Project filters: a team is a place of its own, so picking one reads it; a project narrows the one open. */
+function LinearScope({ tickets }: { tickets: Tickets }) {
+  const teams = tickets.groups.find((g) => g.tracker === "linear")?.items ?? [];
+  const projects = tickets.projectChoices;
+  return (
+    <>
+      {teams.length > 1 && (
+        <Select
+          label="Team"
+          value={tickets.item?.id ?? ""}
+          options={teams.map((t) => ({ value: t.id, name: t.name }))}
+          onChange={(id) => {
+            const next = teams.find((t) => t.id === id);
+            if (next) tickets.pick(next.spot);
+          }}
+        />
+      )}
+      {projects.length > 0 && (
+        <Select
+          label="Project"
+          value={tickets.project ?? ""}
+          options={[{ value: "", name: "All projects" }, ...projects.map((p) => ({ value: p.id, name: p.name }))]}
+          onChange={tickets.pickProject}
+        />
+      )}
+    </>
+  );
+}
+
 /** A message in the table's body, where the rows would be. */
 function TableNote({ title, children }: { title: string; children?: ReactNode }) {
   return (
@@ -369,11 +399,9 @@ function spotDetail(spot: TicketSpot, tickets: Tickets): string | null {
   return ".factory/tickets/";
 }
 
-/** The page's head: which tracker and where in it (a green dot once it reads), a Linear project
- * to narrow by, and when it last asked. */
+/** The page's head: which tracker and where in it (a green dot once it reads), and when it last asked. */
 function PageHead({ tickets, ok }: { tickets?: Tickets; ok?: boolean }) {
   const spot = tickets?.spot;
-  const choices = tickets?.projectChoices ?? [];
   return (
     <header className="pg-head">
       <h1 className="disp it">Tickets</h1>
@@ -385,17 +413,6 @@ function PageHead({ tickets, ok }: { tickets?: Tickets; ok?: boolean }) {
           <span className="mono tiny dim">{spotDetail(spot, tickets)}</span>
           {ok && <i className="tk-ok" title="Connected" />}
         </span>
-      )}
-      {spot?.tracker === "linear" && tickets && choices.length > 0 && (
-        <Select
-          label="Project"
-          value={tickets.project ?? ""}
-          options={[
-            { value: "", name: "All projects" },
-            ...choices.map((p) => ({ value: p.id, name: p.name })),
-          ]}
-          onChange={tickets.pickProject}
-        />
       )}
       <span className="grow" />
       {tickets && spot && (
@@ -806,8 +823,8 @@ function SendBar({
       >
         <Stroke d={ICON.send} size={13} width={2.4} />
         <span className="col">
-          <span>{tickets.handing ? "Handing in…" : `Hand in ${n}`}</span>
-          <span className="tiny mono">to its factory</span>
+          <span>{tickets.handing ? "Handing in…" : n === 0 ? "Pick tickets to hand in" : `Hand in ${n}`}</span>
+          <span className="tiny mono">into {name}</span>
         </span>
       </button>
     </footer>

@@ -14,7 +14,7 @@ const STEPS = ["Repo", "Tickets and start"] as const;
 const LAST = STEPS.length - 1;
 
 /**
- * A new factory in two steps: the repo, then where its tickets come from (checked live) and
+ * A new factory, in a modal over the app, in two steps: the repo, then where its tickets come from (checked live) and
  * Start. The setup and check commands found in the repo go in as they are, as clicking straight
  * through the old Commands step did; they, and everything else, are changed later in Factory
  * settings.
@@ -22,7 +22,8 @@ const LAST = STEPS.length - 1;
 export function FactoryWizard({ repos, folders, start, agent, budget, onStarted, onClose }: { repos: RepoView[]; folders: string[]; start?: string; agent: Provider; budget: number | null; onStarted: (repo: string) => void; onClose: () => void }) {
   const [form, setForm] = useState<Form>(() => blankForm(start ?? "", agent));
   const [step, setStep] = useState(0);
-  const [keyText, setKeyText] = useState("");
+  /** Connecting an account swaps the step for its flow, so Back and Next wait for it. */
+  const [connecting, setConnecting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [extra, setExtra] = useState<string[]>([]);
@@ -70,10 +71,11 @@ export function FactoryWizard({ repos, folders, start, agent, budget, onStarted,
     }
   };
 
-  const ready = [Boolean(form.repo), reach.ok && found && !saving][step];
+  const ready = !connecting && [Boolean(form.repo), reach.ok && found && !saving][step];
   const paths = [...new Set([...folders, ...repos.map((r) => r.settings.path), ...extra])];
   return (
-    <div className="wz">
+    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="wz wz-modal" role="dialog" aria-modal="true" aria-label="Set up a factory">
       <header className="wz-top">
         <h1 className="disp it">Set up a factory</h1>
         <Experimental />
@@ -95,9 +97,15 @@ export function FactoryWizard({ repos, folders, start, agent, budget, onStarted,
           {step === 0 && <RepoStep form={form} paths={paths} repos={repos} onPick={pick} onChoose={() => void choose()} />}
           {step === 1 && (
             <>
-              <StepHead title="Where do its tickets come from?" sub="Sweatshop only reads tickets. It never edits, comments on or moves them." />
-              <TicketsStep form={form} set={set} reach={reach.reach} keyText={keyText} onKey={setKeyText} onCheck={() => reach.check(keyText)} />
-              <StartSummary form={form} daily={budget} found={found} />
+              <TicketsStep
+                form={form}
+                set={set}
+                reach={reach.reach}
+                onCheck={reach.check}
+                onConnecting={setConnecting}
+                head={<StepHead title="Where do its tickets come from?" sub="Sweatshop only reads tickets. It never edits, comments on or moves them." />}
+                foot={<StartSummary form={form} daily={budget} found={found} />}
+              />
             </>
           )}
           {problem && <ErrorNote className="small" lead="Couldn't start the factory" text={problem} />}
@@ -126,6 +134,7 @@ export function FactoryWizard({ repos, folders, start, agent, budget, onStarted,
           </button>
         )}
       </footer>
+    </div>
     </div>
   );
 }

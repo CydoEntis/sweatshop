@@ -35,7 +35,6 @@ export function FactorySettings({ repo, station, budget, onBudget, onBack }: { r
   const [view, setView] = useState<LineView>();
   const [line, setLine] = useState<Line>();
   const [saving, setSaving] = useState<Saving>({ state: "idle" });
-  const [keyText, setKeyText] = useState("");
   const edited = useRef(false);
   const savedLine = useRef<Line | undefined>(undefined);
   // The floor re-reads the repo every few seconds; only an edit, not a fresh read, should save.
@@ -124,7 +123,7 @@ export function FactorySettings({ repo, station, budget, onBudget, onBack }: { r
                 <CheckTimeRow form={form} set={set} />
               </>
             )}
-            {section === "tickets" && <TicketsStep form={form} set={set} reach={reach.reach} keyText={keyText} onKey={setKeyText} onCheck={() => reach.check(keyText)} />}
+            {section === "tickets" && <TicketsStep form={form} set={set} reach={reach.reach} onCheck={reach.check} />}
             {section === "prs" && <PullsSection form={form} set={set} />}
           </div>
         </div>

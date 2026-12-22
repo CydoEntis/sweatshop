@@ -1014,6 +1014,58 @@ button.fx-title:hover {
   display: flex;
   flex-direction: column;
 }
+.wz-modal {
+  flex: none;
+  width: min(820px, 100%);
+  height: min(720px, 100%);
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--c-15110e, #15110e);
+}
+.wz-modal .wz-page {
+  max-width: none;
+  margin: 0;
+}
+.wz-back {
+  align-self: flex-start;
+}
+.wz-conn {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--c-171411, #171411);
+}
+.wz-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.wz-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--c-171411, #171411);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.wz-chip .mono {
+  color: var(--yellow);
+}
+.wz-chip:hover {
+  background: var(--c-1e1a16, #1e1a16);
+}
+.wz-chip.on {
+  background: var(--ink);
+  color: var(--c-1a130d, #1a130d);
+}
+.wz-chip.on .mono {
+  color: inherit;
+}
 .wz-top,
 .fxs-top {
   display: flex;

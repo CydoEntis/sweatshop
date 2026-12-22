@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { accounts, errorText, factoryTicketsTry, factoryTrackerCheck, trackerKeys, trackerKeySave } from "../../shared/api";
+import { accounts, errorText, factoryTicketsTry, factoryTrackerCheck, trackerKeys } from "../../shared/api";
 import { folderName } from "../../shared/format";
 import { sourceOf, TRACKERS, type Form } from "./setupForm";
 
@@ -23,8 +23,8 @@ async function listed(form: Form, one: string): Promise<Reach> {
   return { state: "ok", text: `Found ${counted(found.count, found.more, one)} in ${form.tracker === "files" ? ".factory/tickets/" : placeOf(form)}.` };
 }
 
-/** Saves a key typed into setup first, so the check reads with it. */
-async function reach(form: Form, key: string): Promise<Reach> {
+/** Whether the tracker can be read, and if so what's open in it. */
+async function reach(form: Form): Promise<Reach> {
   if (form.tracker === "files") return listed(form, "ticket");
   if (form.tracker === "github") {
     const a = await accounts();
@@ -33,8 +33,7 @@ async function reach(form: Form, key: string): Promise<Reach> {
   }
   const name = trackerName(form);
   if (form.tracker === "plane" && (!form.planeUrl.trim() || !form.workspace.trim() || !form.project.trim())) return { state: "off", text: "Fill in the address, workspace and project." };
-  if (key.trim()) await trackerKeySave(form.tracker, key.trim(), form.tracker === "plane" ? form.planeUrl.trim() : undefined);
-  else if (!(await trackerKeys()).includes(form.tracker)) {
+  if (!(await trackerKeys()).includes(form.tracker)) {
     if (form.provider === "claude" && (await factoryTrackerCheck(form.repo, form.tracker))) return { state: "ok", text: `The agent reads ${name} through its own connection.` };
     return { state: "off", text: `Add your ${name} API key.`, fix: "It's kept in the OS keychain, never in a file." };
   }
@@ -52,20 +51,20 @@ export function useTicketReach(form: Form) {
   latest.current = form;
   const run = useRef(0);
 
-  const check = useCallback((key = "") => {
+  const check = useCallback(() => {
     const f = latest.current;
     const id = ++run.current;
     setResult({ state: "checking" });
     setCheckedFor(sourceOf(f));
-    reach(f, key)
+    reach(f)
       .catch((e: unknown): Reach => ({ state: "off", text: errorText(e) }))
       .then((r) => id === run.current && setResult(r));
   }, []);
 
-  // Picking a repo or a tracker checks straight away; typed fields wait for Check again.
+  // Picking a repo, a tracker or a team or project to read checks straight away.
   useEffect(() => {
     if (form.repo) check();
-  }, [check, form.repo, form.tracker]);
+  }, [check, form.repo, form.tracker, form.project, form.workspace, form.planeUrl]);
 
   const fresh = checkedFor === sourceOf(form);
   return { reach: fresh ? result : ({ state: "off", text: "Changed since the last check." } as Reach), ok: fresh && result.state === "ok", check };
