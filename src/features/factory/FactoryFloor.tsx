@@ -20,8 +20,6 @@ import type { TileKey } from "./lineEdit";
 import type { Burst } from "./useFactory";
 
 const ALL = "";
-/** A lane with nothing in it shrinks to a strip this wide. */
-const EMPTY_LANE = "40px";
 const BURST_MS = 2800;
 /** The budget meter turns copper, then red, as the day's tokens run out. */
 const WARN_AT = 0.7;
@@ -92,27 +90,31 @@ function ShipBurst({ burst }: { burst: Burst | undefined }) {
 /** The lanes with a station behind them, which a gear on the lane opens in the settings. */
 const STATION_LANES: readonly LaneId[] = ["intake", "spec", "build", "review", "approve"];
 
-/**
- * One lane of the floor. With nothing in it, it shrinks to a strip while other lanes have work,
- * and stays open when the whole floor is clear, so the floor always looks like itself.
- */
-function Lane({ id, jobs, shrink, edit, children }: { id: LaneId; jobs: FloorJob[]; shrink: boolean; edit?: { title: string; onEdit: () => void }; children?: ReactNode }) {
+/** One lane of the floor: always open at the same width, with a quiet note when nothing is in it. */
+function Lane({ id, jobs, edit, children }: { id: LaneId; jobs: FloorJob[]; edit?: { title: string; onEdit: () => void }; children?: ReactNode }) {
   const lane = LANES.find((l) => l.id === id)!;
-  const busy = jobs.length > 0;
-  const strip = !busy && shrink;
   return (
-    <section className={`fx-lane ${id}${busy ? " busy" : ""}${strip ? " empty" : ""}`} aria-label={lane.name}>
+    <section className={`fx-lane ${id}${jobs.length ? " busy" : ""}`} aria-label={lane.name}>
       <header title={lane.does}>
-        <span className="mono faint">{lane.n}</span>
+        <span className="fx-lane-n mono">{lane.n}</span>
         <span className="fx-lane-name">{lane.name}</span>
-        {busy && <span className="fx-lane-count">{jobs.length}</span>}
+        <span className="fx-lane-count">{jobs.length}</span>
         {edit && (
           <button type="button" className="icon-btn fx-lane-gear" title={edit.title} aria-label={edit.title} onClick={edit.onEdit}>
-            <Stroke d={ICON.gear} size={12} width={2} />
+            <Stroke d={ICON.gear} size={13} width={2} />
           </button>
         )}
       </header>
-      {!strip && <div className="fx-lane-body scrolly">{children}</div>}
+      <div className="fx-lane-body scrolly">
+        {children}
+        {jobs.length === 0 && (
+          <p className="fx-lane-empty">
+            <strong>Nothing here</strong>
+            <br />
+            {lane.does}
+          </p>
+        )}
+      </div>
     </section>
   );
 }
@@ -121,29 +123,26 @@ function Lane({ id, jobs, shrink, edit, children }: { id: LaneId; jobs: FloorJob
 const SKELETON_CARDS = [2, 1, 3, 1, 2, 0, 1];
 
 function FloorSkeleton() {
-  const columns = SKELETON_CARDS.map((n) => (n ? "minmax(150px, 1fr)" : EMPTY_LANE)).join(" ");
   return (
     <div className="fx-floor" role="status" aria-label="Reading the factory floor">
       <header className="fx-head">
         <span className="skel-bar fx-skel-title" />
         <span className="skel-bar fx-skel-tally" />
       </header>
-      <div className="fx-lanes" style={{ gridTemplateColumns: columns }}>
+      <div className="fx-lanes">
         {LANES.map((l, i) => {
           const cards = SKELETON_CARDS[i] ?? 0;
           return (
-            <section key={l.id} className={`fx-lane ${l.id}${cards ? "" : " empty"}`}>
+            <section key={l.id} className={`fx-lane ${l.id}`}>
               <header>
-                <span className="mono faint">{l.n}</span>
+                <span className="fx-lane-n mono">{l.n}</span>
                 <span className="fx-lane-name">{l.name}</span>
               </header>
-              {cards > 0 && (
-                <div className="fx-lane-body">
-                  {Array.from({ length: cards }, (_, c) => (
-                    <span key={c} className="skel-bar skel-block fx-skel-card" />
-                  ))}
-                </div>
-              )}
+              <div className="fx-lane-body">
+                {Array.from({ length: cards }, (_, c) => (
+                  <span key={c} className="skel-bar skel-block fx-skel-card" />
+                ))}
+              </div>
             </section>
           );
         })}
@@ -217,9 +216,7 @@ export function FactoryFloor(p: FloorProps) {
   const since = todayStart(new Date(now));
   const points = jobs.filter(({ view: v }) => isShipped(v) && (v.notes.finished ?? 0) * 1000 >= since).reduce((s, j) => s + shipBonuses(j.view).reduce((a, b) => a + b.points, 0), 0);
   const byLane = (id: LaneId) => jobs.filter(({ view: v }) => laneOf(v) === id).sort((a, b) => (id === "done" ? (b.view.notes.finished ?? 0) - (a.view.notes.finished ?? 0) : 0));
-  // A clear floor keeps every lane open; once there's work, the empty ones shrink to strips.
   const clear = jobs.length === 0;
-  const columns = LANES.map((l) => (clear ? "minmax(0, 1fr)" : byLane(l.id).length ? (l.id === "done" ? "minmax(150px, 0.8fr)" : l.id === "needs-human" ? "minmax(220px, 1.4fr)" : "minmax(170px, 1fr)") : EMPTY_LANE)).join(" ");
   const acts: CardActs = { open: p.onOpenJob, act: (a) => void act(a) };
   const opened = p.openJob ? allJobs(view).find((j) => j.view.dir === p.openJob) : undefined;
   // One repo answers for the floor's controls when it shows them all: the first.
@@ -350,11 +347,11 @@ export function FactoryFloor(p: FloorProps) {
           </span>
         </div>
       )}
-      <div className="fx-lanes" style={{ gridTemplateColumns: columns }}>
+      <div className="fx-lanes">
         {LANES.map((l) => {
           const inLane = byLane(l.id);
           return (
-            <Lane key={l.id} id={l.id} jobs={inLane} shrink={!clear} edit={editLane(l.id)}>
+            <Lane key={l.id} id={l.id} jobs={inLane} edit={editLane(l.id)}>
               {clear && l.id === "intake" && (
                 <button type="button" className="fx-lane-add" onClick={() => (repos.length ? add("pick") : p.onSetup({}))}>
                   <Stroke d={ICON.plus} size={13} width={2.4} />
@@ -365,7 +362,7 @@ export function FactoryFloor(p: FloorProps) {
                 l.id === "done" ? (
                   <ShippedRow key={j.view.dir} job={j} now={now} acts={acts} />
                 ) : (
-                  <JobCard key={j.view.dir} job={j} active={view?.active.includes(j.view.dir) ?? false} held={held} many={many} dense={inLane.length > 4} now={now} sentBackAt={p.sentBack[j.view.dir]} acts={acts} />
+                  <JobCard key={j.view.dir} job={j} active={view?.active.includes(j.view.dir) ?? false} held={held} many={many} now={now} sentBackAt={p.sentBack[j.view.dir]} acts={acts} />
                 ),
               )}
             </Lane>

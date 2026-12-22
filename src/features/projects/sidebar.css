@@ -229,7 +229,7 @@
   pointer-events: none;
   border-radius: 12px;
   background: var(--c-141110, #141110);
-  box-shadow: 0 16px 48px #000d;
+  box-shadow: var(--pop-shadow-lg);
   animation: msgin 0.14s ease-out;
 }
 .hc-head {

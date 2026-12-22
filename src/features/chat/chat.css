@@ -417,7 +417,7 @@
   background: var(--c-221c17, #221c17);
   box-shadow:
     0 0 0 1px var(--c-3a322a, #3a322a),
-    0 8px 24px #0009;
+    var(--pop-shadow);
   color: var(--ink);
   font-size: 12.5px;
   font-weight: 650;
@@ -429,7 +429,7 @@
 .to-latest.missed {
   background: var(--orange);
   color: #14100c;
-  box-shadow: 0 8px 24px #0009;
+  box-shadow: var(--pop-shadow);
 }
 
 /* ——— Copy, Quote and Edit, only while the pointer is over a message ——— */
