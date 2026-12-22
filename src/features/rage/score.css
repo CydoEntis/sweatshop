@@ -1,5 +1,14 @@
 /* ——— Your score, at the foot of the sidebar ——— */
+/* The card is one short row. Nothing may stretch it, whatever else the sidebar holds. */
+.side-foot > * {
+  flex: none;
+}
+.score-slot {
+  flex: none;
+  height: auto;
+}
 .score-card {
+  max-height: 64px;
   display: flex;
   align-items: center;
   gap: 10px;
