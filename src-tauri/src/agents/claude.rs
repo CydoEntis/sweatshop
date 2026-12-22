@@ -1,6 +1,7 @@
 //! Runs the user's own `claude` program as the foreman for one order and streams what it,
 //! and the crew it hires, are doing.
 
+use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
@@ -12,7 +13,7 @@ use crate::agents::events::{
 };
 use crate::agents::hold::{Hold, Verdict};
 use crate::agents::images;
-use crate::agents::run::{Order, Program, Running, items};
+use crate::agents::run::{Control, Order, Program, Running, items};
 use crate::agents::sandbox;
 use crate::projects::place::Place;
 use crate::remote::Machine;
@@ -126,7 +127,7 @@ fn args(run: &ClaudeRun, json_input: bool) -> Vec<String> {
 pub async fn execute(
     run: &ClaudeRun,
     sink: &dyn Sink,
-    cancel: &mut tokio::sync::oneshot::Receiver<()>,
+    control: &mut Control,
 ) -> Result<Finish, String> {
     let place = run.order.check(run.session_id.as_deref())?;
     let pictures = images::check(&run.order.images)?;
@@ -152,7 +153,7 @@ pub async fn execute(
     if hold.is_some() {
         agent.write_line(message.trim_end()).await?;
     }
-    let Some(reported_error) = stream(&mut agent, sink, cancel, hold).await? else {
+    let Some(reported_error) = stream(&mut agent, sink, control, hold).await? else {
         return Ok(Finish::Cancelled);
     };
     match agent.failure().await? {
@@ -167,11 +168,12 @@ pub async fn execute(
 async fn stream(
     agent: &mut Running,
     sink: &dyn Sink,
-    cancel: &mut tokio::sync::oneshot::Receiver<()>,
+    control: &mut Control,
     mut hold: Option<Hold>,
 ) -> Result<Option<bool>, String> {
     let mut reported_error = false;
     let mut last_event = Instant::now();
+    let mut fired: HashSet<String> = HashSet::new();
     loop {
         let quiet = last_event.elapsed();
         let recheck = match &hold {
@@ -191,9 +193,16 @@ async fn stream(
             None => IDLE_FOREVER,
         };
         tokio::select! {
-            _ = &mut *cancel => {
+            _ = &mut control.cancel => {
                 agent.stop().await?;
                 return Ok(None);
+            }
+            Some(helper) = control.fire.recv() => {
+                let task = hold.as_ref().and_then(|h| h.task_of(&helper)).map(str::to_owned);
+                if let Some(task) = task {
+                    agent.write_line(&stop_request(&task)).await?;
+                    fired.insert(helper);
+                }
             }
             line = agent.next_line() => {
                 let Some(line) = line? else { return Ok(Some(reported_error)) };
@@ -201,7 +210,7 @@ async fn stream(
                 if let (Some(h), Ok(value)) = (&mut hold, serde_json::from_str(&line)) {
                     h.feed(&value);
                 }
-                for event in parse_line(&line) {
+                for event in fired_as_such(parse_line(&line), &fired) {
                     reported_error |= matches!(event, WorkEvent::Error { .. });
                     sink.emit(event)?;
                 }
@@ -209,6 +218,39 @@ async fn stream(
             () = tokio::time::sleep(recheck) => {}
         }
     }
+}
+
+/// Claude Code's request to stop one background task (what its SDK calls `stopTask`); the
+/// task's notification then says it stopped.
+fn stop_request(task_id: &str) -> String {
+    json!({
+        "type": "control_request",
+        "request_id": format!("sweatshop-stop-{task_id}"),
+        "request": { "subtype": "stop_task", "task_id": task_id },
+    })
+    .to_string()
+}
+
+/// A helper the boss fired that Claude Code reports as stopped is a fired one, not one that
+/// stopped on its own.
+fn fired_as_such(events: Vec<WorkEvent>, fired: &HashSet<String>) -> Vec<WorkEvent> {
+    events
+        .into_iter()
+        .map(|event| match event {
+            WorkEvent::CrewDone {
+                id,
+                outcome: CrewOutcome::Stopped,
+                summary,
+                ..
+            } if fired.contains(&id) => WorkEvent::CrewDone {
+                id,
+                outcome: CrewOutcome::Fired,
+                summary,
+                reason: None,
+            },
+            other => other,
+        })
+        .collect()
 }
 
 /// Built-in commands that do something useful without a terminal; the rest (model, config,
@@ -956,9 +998,9 @@ mod tests {
                 "Start ONE background helper using the Agent tool with run_in_background true; its job is to run the shell command \"sleep 25; echo helper-finished\" in the background and report the output. After starting it, give your reply \"started\" without waiting. When the helper reports back, tell me its output.",
             );
             let log = Log(Mutex::new(Vec::new()));
-            let (_tx, mut cancel) = tokio::sync::oneshot::channel();
+            let (mut control, _tx) = Control::detached();
             let start = Instant::now();
-            let finish = execute(&run, &log, &mut cancel).await.unwrap();
+            let finish = execute(&run, &log, &mut control).await.unwrap();
             println!("ended after {:?}\n{}", start.elapsed(), report(&log, start));
             assert!(matches!(finish, Finish::Done));
             let events = log.0.lock().unwrap();
@@ -982,12 +1024,62 @@ mod tests {
 
         #[tokio::test]
         #[ignore]
+        async fn firing_one_helper_leaves_the_other_and_the_order_to_finish() {
+            let (run, _dir) = run(
+                "Start TWO background helpers with the Agent tool, each with run_in_background true, both in one message. Helper one: run the shell command \"sleep 60; echo ONE-done\" and report. Helper two: run the shell command \"sleep 20; echo TWO-done\" and report. Then reply 'started' without waiting. When they report back, tell me both outputs, or that one was stopped.",
+            );
+            let log = std::sync::Arc::new(Log(Mutex::new(Vec::new())));
+            let (_tx, cancel) = tokio::sync::oneshot::channel();
+            let (fire_tx, fire) = tokio::sync::mpsc::unbounded_channel();
+            let mut control = Control { cancel, fire };
+            let start = Instant::now();
+            let watch = log.clone();
+            let firing = tokio::spawn(async move {
+
+                loop {
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                    let hired = watch.0.lock().unwrap().iter().find_map(|(_, e)| match e {
+                        WorkEvent::Hire { id, task } if task.contains("60") => Some(id.clone()),
+                        _ => None,
+                    });
+                    if let Some(id) = hired {
+                        tokio::time::sleep(Duration::from_secs(4)).await;
+                        let sent = Instant::now();
+                        fire_tx.send(id).unwrap();
+                        return sent;
+                    }
+                }
+            });
+            let finish = execute(&run, &*log, &mut control).await.unwrap();
+            let sent = firing.await.unwrap();
+            println!("ended after {:?}\n{}", start.elapsed(), report(&log, start));
+            assert!(matches!(finish, Finish::Done));
+            let events = log.0.lock().unwrap();
+            let fired_at = events.iter().find_map(|(at, e)| match e {
+                WorkEvent::CrewDone {
+                    outcome: CrewOutcome::Fired,
+                    ..
+                } => Some(*at),
+                _ => None,
+            });
+            println!("fired helper reported {:?} after the fire", fired_at.map(|at| at.duration_since(sent)));
+            assert!(fired_at.is_some_and(|at| at.duration_since(sent) < Duration::from_secs(5)));
+            assert!(start.elapsed() < Duration::from_secs(55));
+            let done = events
+                .iter()
+                .filter(|(_, e)| matches!(e, WorkEvent::CrewDone { outcome: CrewOutcome::Done, .. }))
+                .count();
+            assert!(done >= 1, "the second helper should finish normally");
+        }
+
+        #[tokio::test]
+        #[ignore]
         async fn an_order_without_helpers_ends_at_once() {
             let (run, _dir) = run("Reply with the single word: pong");
             let log = Log(Mutex::new(Vec::new()));
-            let (_tx, mut cancel) = tokio::sync::oneshot::channel();
+            let (mut control, _tx) = Control::detached();
             let start = Instant::now();
-            let finish = execute(&run, &log, &mut cancel).await.unwrap();
+            let finish = execute(&run, &log, &mut control).await.unwrap();
             let events = log.0.lock().unwrap();
             let result_at = events
                 .iter()
@@ -1009,13 +1101,13 @@ mod tests {
                 "Start ONE background helper using the Agent tool with run_in_background true that runs the shell command \"sleep 60\" and reply \"started\".",
             );
             let log = Log(Mutex::new(Vec::new()));
-            let (tx, mut cancel) = tokio::sync::oneshot::channel();
+            let (mut control, tx) = Control::detached();
             let stopper = tokio::spawn(async move {
                 tokio::time::sleep(Duration::from_secs(12)).await;
                 let _ = tx.send(());
                 Instant::now()
             });
-            let finish = execute(&run, &log, &mut cancel).await.unwrap();
+            let finish = execute(&run, &log, &mut control).await.unwrap();
             let returned = Instant::now();
             let sent = stopper.await.unwrap();
             println!(
@@ -1239,6 +1331,37 @@ mod tests {
                 }
             ]
         );
+    }
+
+    #[test]
+    fn stopping_a_helper_is_claude_codes_stop_task_request() {
+        let sent: Value = serde_json::from_str(&stop_request("a1b2")).unwrap();
+        assert_eq!(sent["type"], "control_request");
+        assert_eq!(sent["request"]["subtype"], "stop_task");
+        assert_eq!(sent["request"]["task_id"], "a1b2");
+        assert_eq!(sent["request_id"], "sweatshop-stop-a1b2");
+    }
+
+    #[test]
+    fn only_a_fired_helper_that_stopped_counts_as_fired() {
+        let stopped = |id: &str| WorkEvent::CrewDone {
+            id: id.into(),
+            outcome: CrewOutcome::Stopped,
+            summary: Some("Agent stopped".into()),
+            reason: Some("stopped: Agent stopped".into()),
+        };
+        let fired: HashSet<String> = ["toolu_A".to_owned()].into();
+        let out = fired_as_such(vec![stopped("toolu_A"), stopped("toolu_B")], &fired);
+        assert_eq!(
+            out[0],
+            WorkEvent::CrewDone {
+                id: "toolu_A".into(),
+                outcome: CrewOutcome::Fired,
+                summary: Some("Agent stopped".into()),
+                reason: None
+            }
+        );
+        assert_eq!(out[1], stopped("toolu_B"));
     }
 
     #[test]

@@ -3,7 +3,7 @@
 //! when one of them finishes, so the input stays open until no helper is left and no wake-up
 //! turn is due.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use serde_json::Value;
@@ -28,6 +28,8 @@ pub enum Verdict {
 /// What the foreman's event stream says is still going on.
 pub struct Hold {
     tasks: HashSet<String>,
+    /// Each helper's task id by the `tool_use_id` its events carry, which is how the window knows it.
+    task_ids: HashMap<String, String>,
     /// A turn began and its `result` hasn't come.
     turn_open: bool,
     /// A helper's notification came and the turn it wakes hasn't begun.
@@ -38,6 +40,7 @@ impl Hold {
     pub fn new() -> Self {
         Hold {
             tasks: HashSet::new(),
+            task_ids: HashMap::new(),
             turn_open: true,
             wake_due: false,
         }
@@ -56,6 +59,9 @@ impl Hold {
             (Some("system"), Some("task_started")) if held(v) => {
                 if let Some(id) = v["task_id"].as_str() {
                     self.tasks.insert(id.to_owned());
+                    if let Some(tool) = v["tool_use_id"].as_str() {
+                        self.task_ids.insert(tool.to_owned(), id.to_owned());
+                    }
                 }
             }
             (Some("system"), Some("task_notification")) => {
@@ -68,6 +74,14 @@ impl Hold {
             (Some("result"), _) => self.turn_open = false,
             _ => {}
         }
+    }
+
+    /// The running task behind a helper the window knows by its `tool_use_id`.
+    pub fn task_of(&self, tool_use_id: &str) -> Option<&str> {
+        self.task_ids
+            .get(tool_use_id)
+            .filter(|task| self.tasks.contains(*task))
+            .map(String::as_str)
     }
 
     fn begin_turn(&mut self) {
@@ -181,6 +195,17 @@ mod tests {
             replay(COMPLETED, usize::MAX).verdict(WAKE_GRACE),
             Verdict::Close
         );
+    }
+
+    #[test]
+    fn a_helper_is_found_by_the_id_its_events_carry_while_it_runs() {
+        let (tool, task) = ("toolu_A", "task1");
+        let mut hold = Hold::new();
+        hold.feed(&json!({"type": "system", "subtype": "task_started", "task_id": task, "tool_use_id": tool, "task_type": "local_agent"}));
+        assert_eq!(hold.task_of(tool), Some(task));
+        assert_eq!(hold.task_of("toolu_unknown"), None);
+        hold.feed(&json!({"type": "system", "subtype": "task_notification", "task_id": task}));
+        assert_eq!(hold.task_of(tool), None);
     }
 
     #[test]

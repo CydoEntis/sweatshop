@@ -333,6 +333,24 @@ pub async fn stop_job(service: State<'_, Service>, job_id: String) -> Result<boo
     Ok(answer["ok"] == true)
 }
 
+/// Fires one helper of a running order without stopping the order. False when the order isn't
+/// running any more.
+#[tauri::command]
+pub async fn stop_helper(
+    service: State<'_, Service>,
+    job_id: String,
+    helper_id: String,
+) -> Result<bool, String> {
+    validate::job_id(&job_id)?;
+    let Ok(mut conn) = reach(&service.dir).await else {
+        return Ok(false);
+    };
+    let answer = conn
+        .request(&json!({ "op": "fire", "jobId": job_id, "helperId": helper_id }))
+        .await?;
+    Ok(answer["ok"] == true)
+}
+
 /// A change to the factory floor. The floor runs in the service, so this starts it if needed.
 #[tauri::command]
 pub async fn factory_act(service: State<'_, Service>, act: Value) -> Result<Value, String> {

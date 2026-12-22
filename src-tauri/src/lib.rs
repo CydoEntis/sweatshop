@@ -40,6 +40,7 @@ pub fn run() {
             service::client::agent_run,
             service::client::agent_watch,
             service::client::stop_job,
+            service::client::stop_helper,
             service::client::factory_act,
             factory::window::factory_floor,
             factory::window::factory_file,

@@ -13,7 +13,7 @@ use crate::agents::events::{
 };
 use crate::agents::hold::IDLE_CAP;
 use crate::agents::images;
-use crate::agents::run::{Order, Probe, Program, Running, items, stderr_tail};
+use crate::agents::run::{Control, Order, Probe, Program, Running, items, stderr_tail};
 use crate::projects::place::Place;
 use crate::remote::far::Input;
 use crate::remote::{self, Machine};
@@ -85,7 +85,7 @@ impl CodexRun {
 pub async fn execute(
     run: &CodexRun,
     sink: &dyn Sink,
-    cancel: &mut tokio::sync::oneshot::Receiver<()>,
+    control: &mut Control,
 ) -> Result<Finish, String> {
     let place = run.order.check(run.thread_id.as_deref())?;
     check_skills(&run.skills)?;
@@ -112,7 +112,7 @@ pub async fn execute(
             boxed,
         )
         .await?;
-    let outcome = shift(&mut agent, &cwd, run, &pictures, sink, cancel).await;
+    let outcome = shift(&mut agent, &cwd, run, &pictures, sink, &mut control.cancel).await;
     // The app server keeps running after a turn; this run is over, so it goes.
     let errors = agent.close(outcome.is_err()).await;
     outcome.map_err(|e| with_tail(e, &errors))
@@ -1090,9 +1090,9 @@ mod tests {
             }))
             .unwrap();
             let log = Log(Mutex::new(Vec::new()));
-            let (_tx, mut cancel) = tokio::sync::oneshot::channel();
+            let (mut control, _tx) = Control::detached();
             let start = Instant::now();
-            let finish = execute(&run, &log, &mut cancel).await.unwrap();
+            let finish = execute(&run, &log, &mut control).await.unwrap();
             println!("ended after {:?}", start.elapsed());
             let _ = std::fs::remove_dir_all(&dir);
             assert!(matches!(finish, Finish::Done));

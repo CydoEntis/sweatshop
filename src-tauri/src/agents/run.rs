@@ -21,6 +21,23 @@ use crate::validate;
 
 const STDERR_TAIL_CHARS: usize = 600;
 
+/// What the boss can tell a running job: stop it, or fire one helper of it.
+pub struct Control {
+    pub cancel: tokio::sync::oneshot::Receiver<()>,
+    /// Ids of helpers to fire, as the events named them.
+    pub fire: tokio::sync::mpsc::UnboundedReceiver<String>,
+}
+
+impl Control {
+    /// A job nobody will ever stop, for tests and one-off runs.
+    #[cfg(test)]
+    pub fn detached() -> (Self, tokio::sync::oneshot::Sender<()>) {
+        let (tx, cancel) = tokio::sync::oneshot::channel();
+        let (_, fire) = tokio::sync::mpsc::unbounded_channel();
+        (Control { cancel, fire }, tx)
+    }
+}
+
 /// What every order carries, whichever provider runs it.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]

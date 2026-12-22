@@ -92,6 +92,8 @@ pub enum CrewOutcome {
     Done,
     Failed,
     Stopped,
+    /// The boss fired this one helper while it worked.
+    Fired,
 }
 
 /// How much the foreman may do on its own; each provider maps it to its own settings.

@@ -33,11 +33,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{oneshot, watch};
+use tokio::sync::watch;
 
 use crate::agents::claude::{self, ClaudeRun};
 use crate::agents::codex::{self, CodexRun};
 use crate::agents::events::{Finish, Sink, WorkEvent, finish};
+use crate::agents::run::Control;
 use crate::agents::sandbox::Mode;
 use crate::factory::forge::Gh;
 use crate::factory::job::Stage;
@@ -131,6 +132,8 @@ pub enum Request {
     Run { provider: Provider, run: Value },
     Watch { job_id: String, from: usize },
     Stop { job_id: String },
+    /// Fires one helper of a running job; `helper_id` is the id its events carry.
+    Fire { job_id: String, helper_id: String },
     Attach,
     Factory { act: FactoryAct },
     Quit,
@@ -629,6 +632,11 @@ async fn handle(
             let stopped = shared.cancels.stop(&job_id);
             write_line(&mut write, &json!({ "ok": stopped })).await
         }
+        Request::Fire { job_id, helper_id } => {
+            validate::job_id(&job_id)?;
+            let sent = helper_id.len() <= 200 && shared.cancels.fire(&job_id, &helper_id);
+            write_line(&mut write, &json!({ "ok": sent })).await
+        }
         Request::Attach => {
             write_line(&mut write, &json!({ "ok": true })).await?;
             // Stays open while the window does; the line it never sends ends with the window.
@@ -723,11 +731,11 @@ impl Order {
     async fn execute(
         &self,
         sink: &dyn Sink,
-        cancel: &mut oneshot::Receiver<()>,
+        control: &mut Control,
     ) -> Result<Finish, String> {
         match self {
-            Order::Claude(r) => claude::execute(r, sink, cancel).await,
-            Order::Codex(r) => codex::execute(r, sink, cancel).await,
+            Order::Claude(r) => claude::execute(r, sink, control).await,
+            Order::Codex(r) => codex::execute(r, sink, control).await,
         }
     }
 }
@@ -737,7 +745,7 @@ fn start(shared: &Arc<Shared>, provider: Provider, run: Value) -> Result<String,
     let order = Order::parse(provider, run)?;
     let job_id = order.job_id().to_owned();
     validate::job_id(&job_id)?;
-    let mut cancel = shared.cancels.register(&job_id)?;
+    let mut control = shared.cancels.register(&job_id)?;
     if let Err(e) = shared.begin(&job_id) {
         shared.cancels.finish(&job_id);
         return Err(e);
@@ -748,7 +756,7 @@ fn start(shared: &Arc<Shared>, provider: Provider, run: Value) -> Result<String,
     };
     shared.note(&format!("job {job_id} started"));
     tokio::spawn(async move {
-        let outcome = order.execute(&sink, &mut cancel).await;
+        let outcome = order.execute(&sink, &mut control).await;
         sink.shared.note(&ending(&sink.job_id, &outcome));
         sink.shared.cancels.finish(&sink.job_id);
         // Recording into memory can't fail; the window reads the outcome from the events.

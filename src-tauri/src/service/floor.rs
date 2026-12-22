@@ -122,7 +122,7 @@ impl Floor {
             "sandbox": sandbox,
         });
         let order = Order::parse(repo.provider, order)?;
-        let mut cancel = self.shared.cancels.register(run_id)?;
+        let mut control = self.shared.cancels.register(run_id)?;
         if let Err(e) = self.shared.begin(run_id) {
             self.shared.cancels.finish(run_id);
             return Err(e);
@@ -136,7 +136,7 @@ impl Floor {
             error: Mutex::new(None),
             tokens: AtomicU64::new(0),
         };
-        let outcome = order.execute(&sink, &mut cancel).await;
+        let outcome = order.execute(&sink, &mut control).await;
         self.shared.cancels.finish(run_id);
         let failed = outcome.as_ref().err().cloned();
         let _ = finish(&sink.record, outcome);
