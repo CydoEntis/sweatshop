@@ -174,6 +174,7 @@ async fn stream(
     let mut reported_error = false;
     let mut last_event = Instant::now();
     let mut fired: HashSet<String> = HashSet::new();
+    let mut cost_so_far = 0.0;
     loop {
         let quiet = last_event.elapsed();
         let recheck = match &hold {
@@ -204,6 +205,16 @@ async fn stream(
                     fired.insert(helper);
                 }
             }
+            Some(said) = control.say.recv() => {
+                // With the input closed the foreman is already being let go.
+                if let Some(h) = &mut hold {
+                    let pictures = images::check(&said.images)?;
+                    agent.write_line(order_message(&said.text, &pictures)?.trim_end()).await?;
+                    h.said();
+                    last_event = Instant::now();
+                    sink.emit(WorkEvent::Said { text: said.text, images: said.images })?;
+                }
+            }
             line = agent.next_line() => {
                 let Some(line) = line? else { return Ok(Some(reported_error)) };
                 last_event = Instant::now();
@@ -211,12 +222,33 @@ async fn stream(
                     h.feed(&value);
                 }
                 for event in fired_as_such(parse_line(&line), &fired) {
+                    let event = new_cost_only(event, &mut cost_so_far);
                     reported_error |= matches!(event, WorkEvent::Error { .. });
                     sink.emit(event)?;
                 }
             }
             () = tokio::time::sleep(recheck) => {}
         }
+    }
+}
+
+/// Claude Code's `total_cost_usd` counts the whole process so far, and a foreman's process
+/// answers many turns (helper wake-ups, messages from the boss), so each result reports only
+/// what its own turn added.
+fn new_cost_only(event: WorkEvent, so_far: &mut f64) -> WorkEvent {
+    match event {
+        WorkEvent::Usage {
+            tokens,
+            cost_usd: Some(total),
+        } => {
+            let added = (total - *so_far).max(0.0);
+            *so_far = so_far.max(total);
+            WorkEvent::Usage {
+                tokens,
+                cost_usd: Some(added),
+            }
+        }
+        other => other,
     }
 }
 
@@ -1031,7 +1063,8 @@ mod tests {
             let log = std::sync::Arc::new(Log(Mutex::new(Vec::new())));
             let (_tx, cancel) = tokio::sync::oneshot::channel();
             let (fire_tx, fire) = tokio::sync::mpsc::unbounded_channel();
-            let mut control = Control { cancel, fire };
+            let (_, say) = tokio::sync::mpsc::unbounded_channel();
+            let mut control = Control { cancel, fire, say };
             let start = Instant::now();
             let watch = log.clone();
             let firing = tokio::spawn(async move {
@@ -1070,6 +1103,60 @@ mod tests {
                 .filter(|(_, e)| matches!(e, WorkEvent::CrewDone { outcome: CrewOutcome::Done, .. }))
                 .count();
             assert!(done >= 1, "the second helper should finish normally");
+        }
+
+        #[tokio::test]
+        #[ignore]
+        async fn the_foreman_answers_a_message_while_its_helper_still_works() {
+            let (run, _dir) = run(
+                "Start ONE background helper with the Agent tool, run_in_background true; its job is to run the shell command \"sleep 30; echo helper-finished\" in the background and report the output. Then reply \"started\" without waiting. When the helper reports back, tell me its output.",
+            );
+            let log = std::sync::Arc::new(Log(Mutex::new(Vec::new())));
+            let (_tx, cancel) = tokio::sync::oneshot::channel();
+            let (_, fire) = tokio::sync::mpsc::unbounded_channel();
+            let (say_tx, say) = tokio::sync::mpsc::unbounded_channel();
+            let mut control = Control { cancel, fire, say };
+            let start = Instant::now();
+            let watch = log.clone();
+            let talking = tokio::spawn(async move {
+                loop {
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                    if watch.0.lock().unwrap().iter().any(|(_, e)| matches!(e, WorkEvent::Hire { .. })) {
+                        break;
+                    }
+                }
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                say_tx
+                    .send(crate::agents::run::Say {
+                        text: "what is the helper doing? answer in one short sentence".into(),
+                        images: Vec::new(),
+                    })
+                    .unwrap();
+                Instant::now()
+            });
+            let finish = execute(&run, &*log, &mut control).await.unwrap();
+            let sent = talking.await.unwrap();
+            println!("ended after {:?}\n{}", start.elapsed(), report(&log, start));
+            assert!(matches!(finish, Finish::Done));
+            let events = log.0.lock().unwrap();
+            let at = |want: &dyn Fn(&WorkEvent) -> bool| events.iter().position(|(_, e)| want(e));
+            let said = at(&|e| matches!(e, WorkEvent::Said { .. })).expect("the message was handed over");
+            let helper_done = at(&|e| matches!(e, WorkEvent::CrewDone { outcome: CrewOutcome::Done, .. })).expect("the helper still completes");
+            let answer = events[said..helper_done]
+                .iter()
+                .find(|(_, e)| matches!(e, WorkEvent::Text { .. }))
+                .expect("the foreman answered before the helper finished");
+            println!("answered {:?} after the message, helper done {:?} after it", answer.0.duration_since(sent), events[helper_done].0.duration_since(sent));
+            let usages: Vec<f64> = events
+                .iter()
+                .filter_map(|(_, e)| match e {
+                    WorkEvent::Usage { cost_usd, .. } => *cost_usd,
+                    _ => None,
+                })
+                .collect();
+            println!("one usage per result, each its own cost: {usages:?}");
+            assert!(usages.len() >= 3);
+            assert!(usages.iter().all(|c| *c >= 0.0));
         }
 
         #[tokio::test]
@@ -1331,6 +1418,23 @@ mod tests {
                 }
             ]
         );
+    }
+
+    #[test]
+    fn each_result_reports_the_cost_its_own_turn_added() {
+        let usage = |total| WorkEvent::Usage {
+            tokens: 1,
+            cost_usd: Some(total),
+        };
+        let mut so_far = 0.0;
+        let costs: Vec<_> = [0.5, 0.75, 0.75]
+            .into_iter()
+            .map(|t| match new_cost_only(usage(t), &mut so_far) {
+                WorkEvent::Usage { cost_usd, .. } => cost_usd.unwrap(),
+                _ => unreachable!(),
+            })
+            .collect();
+        assert_eq!(costs, [0.5, 0.25, 0.0]);
     }
 
     #[test]

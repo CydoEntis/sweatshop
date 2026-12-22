@@ -3,11 +3,15 @@ use std::sync::{Mutex, MutexGuard};
 
 use tokio::sync::{mpsc, oneshot};
 
-use crate::agents::run::Control;
+use crate::agents::run::{Control, Say};
 use crate::service::lock;
 
-/// What reaches a running job: the sender that stops it and the one that fires a helper.
-type Handle = (oneshot::Sender<()>, mpsc::UnboundedSender<String>);
+/// What reaches a running job: the senders that stop it, fire a helper and talk to its foreman.
+struct Handle {
+    stop: oneshot::Sender<()>,
+    fire: mpsc::UnboundedSender<String>,
+    say: mpsc::UnboundedSender<Say>,
+}
 
 /// Running jobs by id.
 #[derive(Default)]
@@ -25,8 +29,16 @@ impl Jobs {
         }
         let (stop, cancel) = oneshot::channel();
         let (fire_tx, fire) = mpsc::unbounded_channel();
-        map.insert(id.to_owned(), (stop, fire_tx));
-        Ok(Control { cancel, fire })
+        let (say_tx, say) = mpsc::unbounded_channel();
+        map.insert(
+            id.to_owned(),
+            Handle {
+                stop,
+                fire: fire_tx,
+                say: say_tx,
+            },
+        );
+        Ok(Control { cancel, fire, say })
     }
 
     pub fn finish(&self, id: &str) {
@@ -42,14 +54,21 @@ impl Jobs {
         // The job may finish between the lookup and the send; then there is nothing to stop.
         self.map()
             .remove(id)
-            .is_some_and(|(stop, _)| stop.send(()).is_ok())
+            .is_some_and(|job| job.stop.send(()).is_ok())
     }
 
     /// True when the job is running and has been told to fire the helper.
     pub fn fire(&self, id: &str, helper: &str) -> bool {
         self.map()
             .get(id)
-            .is_some_and(|(_, fire)| fire.send(helper.to_owned()).is_ok())
+            .is_some_and(|job| job.fire.send(helper.to_owned()).is_ok())
+    }
+
+    /// True when the job is running and has been handed the message.
+    pub fn say(&self, id: &str, say: Say) -> bool {
+        self.map()
+            .get(id)
+            .is_some_and(|job| job.say.send(say).is_ok())
     }
 }
 
@@ -86,5 +105,19 @@ mod tests {
         assert!(job.cancel.try_recv().is_err());
         jobs.finish("a");
         assert!(!jobs.fire("a", "h1"));
+    }
+
+    #[test]
+    fn a_message_reaches_only_a_running_job() {
+        let jobs = Jobs::default();
+        let say = || Say {
+            text: "hi".into(),
+            images: Vec::new(),
+        };
+        assert!(!jobs.say("a", say()));
+        let mut job = jobs.register("a").unwrap();
+        assert!(jobs.say("a", say()));
+        assert_eq!(job.say.try_recv().unwrap().text, "hi");
+        assert!(job.cancel.try_recv().is_err());
     }
 }

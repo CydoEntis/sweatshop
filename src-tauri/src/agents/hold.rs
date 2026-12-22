@@ -84,6 +84,16 @@ impl Hold {
             .map(String::as_str)
     }
 
+    /// The boss sent the foreman a message; its turn is on the way even if no event says so yet.
+    ///
+    /// Sent mid-turn it is taken in at the turn's next safe point and answered under the same
+    /// `result`; sent between turns it starts its own (see the fixtures). Until an event shows
+    /// which, a turn is due, so a `result` that came just before it can't close the input.
+    pub fn said(&mut self) {
+        self.turn_open = true;
+        self.wake_due = true;
+    }
+
     fn begin_turn(&mut self) {
         self.turn_open = true;
         self.wake_due = false;
@@ -127,6 +137,11 @@ mod tests {
 
     const STOPPED: &str = include_str!("fixtures/helper_stopped.jsonl");
     const COMPLETED: &str = include_str!("fixtures/helper_completed.jsonl");
+    /// A message sent while the foreman waited on its helper: it began a turn of its own.
+    const SAID_BETWEEN: &str = include_str!("fixtures/say_between_turns.jsonl");
+    /// A message sent while the foreman was busy: Claude Code took it in at a safe point and
+    /// answered it under the turn's one `result`.
+    const SAID_DURING: &str = include_str!("fixtures/say_mid_turn.jsonl");
     const SECOND: Duration = Duration::from_secs(1);
 
     fn replay(log: &str, upto: usize) -> Hold {
@@ -230,5 +245,55 @@ mod tests {
         assert_eq!(hold.verdict(IDLE_CAP - SECOND), Verdict::Wait);
         assert_eq!(hold.verdict(IDLE_CAP), Verdict::GiveUp);
         assert_eq!(hold.recheck_in(IDLE_CAP - SECOND), SECOND);
+    }
+
+    fn results(log: &str) -> usize {
+        log.lines().filter(|l| l.contains(r#""type":"result""#)).count()
+    }
+
+    #[test]
+    fn a_message_between_turns_is_a_turn_of_its_own() {
+        assert_eq!(results(SAID_BETWEEN), 4);
+        let mut hold = Hold::new();
+        let mut turns = 0;
+        for line in SAID_BETWEEN.lines() {
+            let v: Value = serde_json::from_str(line).unwrap();
+            if v["subtype"] == "init" && turns == 2 {
+                hold.said();
+                assert_eq!(hold.verdict(Duration::from_secs(1)), Verdict::Wait);
+            }
+            turns += usize::from(v["subtype"] == "init");
+            hold.feed(&v);
+        }
+        assert_eq!(hold.verdict(WAKE_GRACE), Verdict::Close);
+    }
+
+    #[test]
+    fn a_message_during_a_turn_is_answered_under_its_one_result() {
+        assert_eq!(results(SAID_DURING), 2);
+        let mut hold = Hold::new();
+        for line in SAID_DURING.lines() {
+            hold.feed(&serde_json::from_str(line).unwrap());
+        }
+        assert_eq!(hold.verdict(WAKE_GRACE), Verdict::Close);
+    }
+
+    #[test]
+    fn a_message_holds_the_input_open_even_when_the_turn_before_it_just_ended() {
+        let mut hold = Hold::new();
+        hold.feed(&json!({"type": "result"}));
+        assert_eq!(hold.verdict(Duration::ZERO), Verdict::Close);
+        hold.said();
+        assert_eq!(hold.verdict(WAKE_GRACE * 4), Verdict::Wait);
+        hold.feed(&json!({"type": "system", "subtype": "init"}));
+        hold.feed(&json!({"type": "result"}));
+        assert_eq!(hold.verdict(Duration::ZERO), Verdict::Close);
+
+        // The turn that was running ends before the message is taken in; its own turn follows.
+        hold.feed(&json!({"type": "assistant", "parent_tool_use_id": null}));
+        hold.said();
+        hold.feed(&json!({"type": "result"}));
+        assert_eq!(hold.verdict(Duration::ZERO), Verdict::Wait);
+        assert_eq!(hold.verdict(WAKE_GRACE), Verdict::Close);
     }
 }
