@@ -9,6 +9,7 @@ import { HelperAvatar } from "./Avatars";
 import { BotPortrait } from "../bots/BotPortrait";
 import type { BotLook } from "../bots/bots";
 import { helperTag } from "./names";
+import { FireButton } from "./FireButton";
 
 /** How long a task handed out, or a report handed back, shows as a dot on its line. */
 const HAND_OUT_MS = 1600;
@@ -30,6 +31,7 @@ export function FloorDrawer({
   onClose,
   onOpenHelper,
   onSlip,
+  onFire,
   face,
 }: {
   project: Project;
@@ -43,6 +45,7 @@ export function FloorDrawer({
   onClose: () => void;
   onOpenHelper: (id: string) => void;
   onSlip: (id: string) => void;
+  onFire?: (id: string) => void;
 }) {
   const crew = shift?.crew ?? [];
   const scrapped = Boolean(shift?.scrapped);
@@ -79,7 +82,7 @@ export function FloorDrawer({
         {shift && shift.done && crew.length === 0 && shift.asked && <div className="alone centre">Asked for {shift.asked}. The foreman did it alone.</div>}
         <div className="tiles">
           {crew.map((h) => (
-            <Tile key={h.id} h={h} folder={project.folder} crew={crew} rage={rage} now={now} depts={project.depts} reporting={reporting} scrapped={scrapped} onOpen={() => onOpenHelper(h.id)} onFire={() => onSlip(h.id)} />
+            <Tile key={h.id} h={h} folder={project.folder} crew={crew} rage={rage} now={now} depts={project.depts} reporting={reporting} scrapped={scrapped} onOpen={() => onOpenHelper(h.id)} onSlip={() => onSlip(h.id)} onFire={onFire} />
           ))}
         </div>
         <Feed lines={shift ? floorChatter(shift) : []} now={now} />
@@ -108,10 +111,10 @@ function Feed({ lines, now }: { lines: Chatter[]; now: number }) {
   );
 }
 
-type TileProps = { h: Helper; folder: string; crew: Helper[]; rage: string; now: number; depts: boolean; reporting: boolean; scrapped: boolean; onOpen: () => void; onFire: () => void };
+type TileProps = { h: Helper; folder: string; crew: Helper[]; rage: string; now: number; depts: boolean; reporting: boolean; scrapped: boolean; onOpen: () => void; onSlip: () => void; onFire?: (id: string) => void };
 
 /** A helper's desk: the card with its grade and numbers, and the verdict under it. */
-function Tile({ h, folder, crew, rage, now, depts, reporting, scrapped, onOpen, onFire }: TileProps) {
+function Tile({ h, folder, crew, rage, now, depts, reporting, scrapped, onOpen, onSlip, onFire }: TileProps) {
   const g = grade(h, crew);
   const lost = wasted(h, scrapped);
   const top = Math.max(1, ...crew.map((c) => c.tokens));
@@ -155,10 +158,11 @@ function Tile({ h, folder, crew, rage, now, depts, reporting, scrapped, onOpen, 
           {verdict(h, g)}
         </span>
         {(g === "F" || g === "D") && canSlip(h) && h.status !== "slipped" && (
-          <button type="button" className="fire-now" onClick={onFire}>
-            FIRE
+          <button type="button" className="fire-now" onClick={onSlip}>
+            CLEAR
           </button>
         )}
+        {h.firing ? <span className="fire-wait mono">stopping…</span> : <FireButton h={h} onFire={onFire} text />}
       </span>
     </div>
   );

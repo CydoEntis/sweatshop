@@ -11,11 +11,11 @@ import { HANDOVER_PROMPT } from "../rage/rage";
 import { POINTS } from "../rage/score";
 import type { RageFx } from "../rage/useRageFx";
 import type { Score } from "../rage/useScore";
-import { errorText, gitScrap, remoteOf } from "../../shared/api";
+import { errorText, gitScrap, remoteOf, stopHelper } from "../../shared/api";
 import { clock, plural } from "../../shared/format";
 import type { Sound } from "../../shared/sound";
 import type { Foreman, Project, Reply } from "../../shared/types";
-import { canSlip, currentShift } from "./crew";
+import { canSlip, canStopHelper, currentShift } from "./crew";
 import { recapNote, restartWithRecap } from "./handover";
 import { foremanName, helperTag } from "./names";
 import { logLine, reportError } from "../../shared/problems";
@@ -23,6 +23,7 @@ import { logLine, reportError } from "../../shared/problems";
 const SHUT_UP_HEAT = SKILLS.find((s) => s.id === "shutup")?.cost ?? 12;
 const REVIEW_SLIP_MS = 1400;
 const SLIP_STAGGER_MS = 260;
+const FIRE_WAIT_MS = 10_000;
 const WALKOUT_MS = 500;
 const CLEAN_HOUSE_PAUSE_MS = 700;
 const NEW_FOREMAN_MS = 1900;
@@ -51,11 +52,11 @@ type Deps = {
   runOrder: (projectId: string, reply: Reply, folder: string, prompt: string, images: string[]) => Promise<string>;
   dropQueue: (projectId: string) => void;
   closeModal: () => void;
-  /** Helpers just pink-slipped: a session open on one of them closes. */
+  /** Helpers just cleared: a session open on one of them closes. */
   onSlipped: (helperIds: string[]) => void;
 };
 
-/** The boss managing the crew: Shut up, pink slips, reviews, firing the foreman, scrapping a shift. */
+/** The boss managing the crew: Shut up, clearing helpers, reviews, firing the foreman, scrapping a shift. */
 export function useCrewActions(deps: Deps) {
   const { floor, fx, score, sfx, addHeat, feat, showToast, findBot, setBotStatus, stopReply, runOrder, dropQueue, closeModal, onSlipped } = deps;
   const { dispatch, latest, patch, setForeman, say } = floor;
@@ -137,10 +138,38 @@ export function useCrewActions(deps: Deps) {
       dispatch({ type: "slip", projectId, helperIds });
       count("slips", helperIds.length);
       feat({ type: "slip", helpers: helperIds.length });
-      if (!quiet) award([{ label: helperIds.length > 1 ? `Pink slips ×${helperIds.length}` : "Pink slip", points: POINTS.slip * helperIds.length }]);
+      if (!quiet) award([{ label: helperIds.length > 1 ? `Cleared ×${helperIds.length}` : "Cleared", points: POINTS.slip * helperIds.length }]);
       onSlipped(helperIds);
     },
     [award, count, dispatch, feat, onSlipped],
+  );
+
+  /** Fires one working helper: the agent stops it right now, and it counts as a pink slip for points. */
+  const fireHelper = useCallback(
+    async (projectId: string, helperId: string) => {
+      const reply = latest(projectId)?.messages.findLast((m): m is Reply => m.kind === "reply" && m.crew.some((h) => h.id === helperId));
+      const helper = reply?.crew.find((h) => h.id === helperId);
+      if (!reply || !helper || !canStopHelper(helper)) return;
+      dispatch({ type: "firing", projectId, helperId, on: true });
+      const giveUp = (why: string) => {
+        dispatch({ type: "firing", projectId, helperId, on: false });
+        showToast(why);
+      };
+      try {
+        if (!(await stopHelper(reply.id, helperId))) return giveUp("Couldn't fire that helper: its order isn't running any more.");
+      } catch (e) {
+        return giveUp(`Couldn't fire that helper: ${errorText(e)}`);
+      }
+      count("slips", 1);
+      feat({ type: "slip", helpers: 1 });
+      award([{ label: "Fired a helper", points: POINTS.slip }]);
+      // The agent confirms by reporting the helper stopped; if it never does, put the button back.
+      setTimeout(() => {
+        const still = latest(projectId)?.messages.some((m) => m.kind === "reply" && m.crew.some((h) => h.id === helperId && h.firing));
+        if (still) giveUp("That helper didn't stop. Try again, or use Shut up.");
+      }, FIRE_WAIT_MS);
+    },
+    [award, count, dispatch, feat, latest, showToast],
   );
 
   const slipFinished = useCallback(
@@ -227,7 +256,7 @@ export function useCrewActions(deps: Deps) {
       const out = (shift?.crew ?? []).filter((h) => h.status !== "slipped").map((h) => h.id);
       if (out.length) {
         slip(projectId, out, true);
-        award([{ label: `Mass pink slip ×${out.length}`, points: POINTS.slip * out.length }]);
+        award([{ label: `Mass clear-out ×${out.length}`, points: POINTS.slip * out.length }]);
       }
       await sleep(CLEAN_HOUSE_PAUSE_MS);
       await fire(projectId, { clean: true });
@@ -235,7 +264,7 @@ export function useCrewActions(deps: Deps) {
     [award, bannerWord, closeModal, fire, latest, slip, stopRunning],
   );
 
-  /** The cheapest finished helper is promoted; the ones who failed get pink slips, one by one. */
+  /** The cheapest finished helper is promoted; the ones who failed are cleared, one by one. */
   const review = useCallback(
     (projectId: string) => {
       const p = latest(projectId);
@@ -247,11 +276,11 @@ export function useCrewActions(deps: Deps) {
       const best = done[0];
       if (best) dispatch({ type: "promote", projectId, helperId: best.id });
       const praise = best ? `${helperTag(best.badge)} did the job on the fewest tokens: Employee of the month. ` : "";
-      const blame = bad.length ? `${plural(bad.length, "helper")} failed and got pink slips.` : "Nobody failed, so nobody got fired.";
+      const blame = bad.length ? `${plural(bad.length, "helper")} failed and were cleared.` : "Nobody failed, so nobody got fired.";
       say(projectId, card("/review", `You reviewed the last shift. ${praise}${blame}`, "#F2C94C"));
       sfx("ding");
       setTimeout(() => slip(projectId, bad.map((h) => h.id), true), REVIEW_SLIP_MS + bad.length * SLIP_STAGGER_MS);
-      award([...(best ? [{ label: "Promotion", points: POINTS.promote }] : []), ...(bad.length ? [{ label: `Pink slips ×${bad.length}`, points: POINTS.slip * bad.length }] : [])]);
+      award([...(best ? [{ label: "Promotion", points: POINTS.promote }] : []), ...(bad.length ? [{ label: `Cleared ×${bad.length}`, points: POINTS.slip * bad.length }] : [])]);
     },
     [award, dispatch, latest, say, sfx, showToast, slip],
   );
@@ -278,7 +307,7 @@ export function useCrewActions(deps: Deps) {
     [award, closeModal, dispatch, latest, quakeBox, say, shoutWord, showToast],
   );
 
-  return { busyFiring, stopping, setCrew, shutUp, slip, slipFinished, fire, cleanHouse, review, scrap };
+  return { busyFiring, stopping, setCrew, shutUp, slip, fireHelper, slipFinished, fire, cleanHouse, review, scrap };
 }
 
 export type CrewActions = ReturnType<typeof useCrewActions>;

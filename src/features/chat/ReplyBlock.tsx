@@ -1,7 +1,7 @@
 import { ICON, Stroke } from "../../shared/ui/Icons";
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { splitAsk } from "./ask";
-import { elapsed, needsLook, pickUpWords, STATUS_WORD, troubleLine } from "../crew/crew";
+import { elapsed, needsLook, pickUpWords, statusClass, statusWord, troubleLine } from "../crew/crew";
 import { narrate, summaryOf } from "./replyShape";
 import { firstLine, plural, shortPaths } from "../../shared/format";
 import type { Helper, Project, Reply } from "../../shared/types";
@@ -347,7 +347,7 @@ function CrewBrief({ crew, endedAt }: { crew: Helper[]; endedAt?: number }) {
         <div key={h.id} className="brief-row">
           <span className="dim ellipsis">{h.badge}</span>
           <span className="ellipsis">{firstLine(h.task)}</span>
-          <span className={`brief-chip st-${h.status}`}>{STATUS_WORD[h.status]}</span>
+          <span className={`brief-chip st-${statusClass(h)}`}>{statusWord(h)}</span>
           <span className="mono dim">{elapsed(h, endedAt ?? h.endedAt ?? h.startedAt)}</span>
         </div>
       ))}
@@ -374,7 +374,7 @@ function CrewRows({
           type="button"
           className="crew-row"
           onClick={() => onOpenHelper(h.id)}
-          aria-label={`Helper ${h.badge}: ${h.task}, ${STATUS_WORD[h.status]}`}
+          aria-label={`Helper ${h.badge}: ${h.task}, ${statusWord(h)}`}
           style={{ opacity: h.status === "slipped" ? 0.45 : 1 }}
         >
           <HelperFace h={h} rage={accent} />
@@ -395,8 +395,8 @@ function CrewRows({
                 ? shortPaths(h.action, project.folder)
                 : ""}
           </span>
-          <span className={`mono when st-${h.status}`}>
-            {STATUS_WORD[h.status]}
+          <span className={`mono when st-${statusClass(h)}`}>
+            {statusWord(h)}
           </span>
         </button>
       ))}

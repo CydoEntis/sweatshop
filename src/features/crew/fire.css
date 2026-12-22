@@ -1,0 +1,42 @@
+.fire-btn {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--orange) 16%, transparent);
+  color: var(--orange);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.fire-btn.with-text {
+  position: static;
+  width: auto;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+.fire-btn:hover {
+  background: var(--orange);
+  color: var(--c-0a0908, #0a0908);
+}
+.hrow-wrap:has(.fire-btn) .hrow {
+  padding-right: 36px;
+}
+.brief-chip.st-fired,
+.when.st-fired {
+  color: var(--orange);
+}
+.tile-fire {
+  margin-left: auto;
+}
+.fire-wait {
+  font-size: 11px;
+  color: var(--orange);
+}

@@ -163,11 +163,11 @@ export function statusPill(h: Helper): { word: string; tone: Tone } {
     case "failed":
       return { word: "FAILED", tone: "bad" };
     case "home":
-      return { word: "SENT HOME", tone: "warn" };
+      return h.fired ? { word: "FIRED", tone: "warn" } : { word: "SENT HOME", tone: "warn" };
     case "stopped":
       return { word: "STOPPED", tone: "warn" };
     case "slipped":
-      return { word: "PINK-SLIPPED", tone: "bad" };
+      return { word: "CLEARED", tone: "dim" };
   }
 }
 
@@ -181,7 +181,7 @@ export function reportPill(h: Helper): { text: string; tone: Tone } | undefined 
     case "failed":
       return { text: `Failed after ${took}`, tone: "bad" };
     case "home":
-      return { text: `Sent home after ${took}`, tone: "warn" };
+      return { text: `${h.fired ? "Fired" : "Sent home"} after ${took}`, tone: "warn" };
     case "stopped":
       return { text: `${h.cutOff ? "Cut off" : "Stopped"} after ${took}`, tone: "warn" };
   }
@@ -192,7 +192,7 @@ export type Report = { pill?: { text: string; tone: Tone }; why?: string; text?:
 /** The helper's last message: the outcome once, why it stopped when it did, its own report, and the words to hand a troubled job back. */
 export function reportOf(h: Helper): Report | undefined {
   if (!h.outcome) return undefined;
-  const why = h.outcome === "stopped" ? stopLine(h) : h.outcome === "home" ? "You said shut up, so this helper stopped here and went home." : undefined;
+  const why = h.outcome === "stopped" ? stopLine(h) : h.outcome === "home" ? (h.fired ? "You fired this helper, so it stopped right there." : "You said shut up, so this helper stopped here and went home.") : undefined;
   return { pill: reportPill(h), why, text: h.result?.trim() || undefined, askWords: h.outcome === "stopped" || h.outcome === "failed" ? pickUpWords(h) : undefined };
 }
 

@@ -425,6 +425,7 @@ export default function App() {
     onTyped: rage.onTyped,
     slip: crew.slip,
     slipFinished: crew.slipFinished,
+    fireHelper: crew.fireHelper,
     patch,
     pickFolder: folders.pickFolder,
     browse: folders.browse,
@@ -641,6 +642,7 @@ export default function App() {
               back={projectLabel(openSession)}
               onClose={() => setSession(undefined)}
               onSlip={() => crew.slip(openSession.id, [sessionHelper.helper.id])}
+              onFire={openSession.provider === "claude" && !openSession.team && !openSession.machine ? (helperId) => void crew.fireHelper(openSession.id, helperId) : undefined}
               onAsk={(words) => {
                 setSession(undefined);
                 toBox(words, "edit");

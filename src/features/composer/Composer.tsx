@@ -94,6 +94,7 @@ type ComposerProps = {
   onTyped: () => void;
   onOpenHelper: (id: string) => void;
   onSlipFinished: () => void;
+  onFire?: (helperId: string) => void;
   onPatch: (patch: Partial<Project>) => void;
   onFolder: (path: string, machine?: Machine) => void;
   onBrowse: () => void;
@@ -340,6 +341,7 @@ export function Composer(props: ComposerProps) {
                 area.current?.focus();
               }}
               onSlipFinished={props.onSlipFinished}
+              onFire={props.onFire}
             />
           )}
           {fresh && (

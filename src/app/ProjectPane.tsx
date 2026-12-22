@@ -48,6 +48,7 @@ export type PaneActions = {
   onTyped: () => void;
   slip: (projectId: string, helperIds: string[]) => void;
   slipFinished: (projectId: string) => void;
+  fireHelper: (projectId: string, helperId: string) => void;
   patch: (projectId: string, change: Partial<Project>) => void;
   pickFolder: (
     projectId: string,
@@ -128,6 +129,8 @@ export function ProjectPane(props: Props) {
     act,
   } = props;
   const id = project.id;
+  // Claude Code can stop one helper of a run here; Codex stops a helper only after its current command, and a run on another machine has no open input to ask through.
+  const canFire = project.provider === "claude" && !project.team && !project.machine;
   const shift = currentShift(project);
   const pending = pendingAsk(project);
   const asking =
@@ -208,6 +211,7 @@ export function ProjectPane(props: Props) {
           onTyped={act.onTyped}
           onOpenHelper={openHelper}
           onSlipFinished={() => act.slipFinished(id)}
+          onFire={canFire ? (helperId) => void act.fireHelper(id, helperId) : undefined}
           onPatch={(change) => act.patch(id, change)}
           onFolder={(path, machine) => void act.pickFolder(id, path, machine)}
           onBrowse={() => void act.browse(id)}
@@ -292,6 +296,7 @@ export function ProjectPane(props: Props) {
           onClose={props.onCloseFloor}
           onOpenHelper={openHelper}
           onSlip={(helperId) => act.slip(id, [helperId])}
+          onFire={canFire ? (helperId) => void act.fireHelper(id, helperId) : undefined}
           face={project.team ? lookOf(project.team.pm) : undefined}
         />
       )}

@@ -4,7 +4,7 @@ import type { Stats } from "../../shared/storage";
 import type { Helper, Project } from "../../shared/types";
 import { Modal } from "../../shared/ui/Dialogs";
 import { PROVIDERS } from "../../shared/ui/Icons";
-import { projectTokens, STATUS_COLOR, STATUS_WORD, wasted, wasteReason } from "./crew";
+import { projectTokens, STATUS_COLOR, statusWord, wasted, wasteReason } from "./crew";
 import { helperTag } from "./names";
 
 type Row = { h: Helper; project: Project; shift: number; scrapped: boolean };
@@ -182,7 +182,7 @@ function EmployeesTable({ rows, onOpenHelper }: { rows: Row[]; onOpenHelper: (pr
               </span>
               <span className="ellipsis dim2">{r.h.task}</span>
               <span className="mono tiny" style={{ color: STATUS_COLOR[r.h.status] }}>
-                {STATUS_WORD[r.h.status]}
+                {statusWord(r.h)}
               </span>
               <span className="mono right">{compactNumber(r.h.tokens)}</span>
               <span className="mono right" style={{ color: lost ? "#FF6B57" : "#857B6F" }}>

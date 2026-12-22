@@ -115,13 +115,15 @@ describe("pills", () => {
     expect(statusPill(helper({ status: "working" }))).toEqual({ word: "WORKING", tone: "work" });
     expect(statusPill(helper({ status: "promoted" })).word).toBe("DONE");
     expect(statusPill(helper({ status: "home" })).word).toBe("SENT HOME");
-    expect(statusPill(helper({ status: "slipped" })).word).toBe("PINK-SLIPPED");
+    expect(statusPill(helper({ status: "slipped" })).word).toBe("CLEARED");
   });
 
   it("says how it ended once, in the report", () => {
     expect(reportPill(helper())?.text).toBe("Finished in 11m 09s");
     expect(reportPill(helper({ outcome: "failed" }))?.text).toBe("Failed after 11m 09s");
     expect(reportPill(helper({ outcome: "home" }))?.text).toBe("Sent home after 11m 09s");
+    expect(reportPill(helper({ outcome: "home", fired: true }))?.text).toBe("Fired after 11m 09s");
+    expect(statusPill(helper({ status: "home", fired: true }))).toEqual({ word: "FIRED", tone: "warn" });
     expect(reportPill(helper({ outcome: undefined }))).toBeUndefined();
   });
 });

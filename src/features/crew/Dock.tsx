@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { burnRate, canSlip, needsLook, stopLine, pickUpWords, dockPace, crewSummary, elapsed, STATUS_WORD } from "./crew";
+import { burnRate, canSlip, needsLook, stopLine, pickUpWords, dockPace, crewSummary, elapsed, statusClass, statusWord } from "./crew";
 import { compactNumber, firstLine, shortPaths } from "../../shared/format";
 import type { Helper, Reply } from "../../shared/types";
 import { ICON, Stroke } from "../../shared/ui/Icons";
 import { HelperFace, TaskTags } from "./HelperBits";
+import { FireButton } from "./FireButton";
 
 const SPARK_SAMPLES = 40;
 const SPARK_W = 80;
@@ -24,7 +25,7 @@ export function reportLine(h: Helper, folder: string): string {
   if (h.status === "working") return h.action ? `On it: ${shortPaths(h.action, folder)}` : "Just clocked in.";
   if (h.status === "stopped") return stopLine(h).slice(0, REPORT_CHARS);
   if (h.result) return firstLine(h.result).slice(0, REPORT_CHARS);
-  return STATUS_WORD[h.status];
+  return statusWord(h);
 }
 
 function HelperRow({
@@ -36,6 +37,7 @@ function HelperRow({
   reporting,
   onOpen,
   onPickUp,
+  onFire,
   burn = true,
 }: {
   h: Helper;
@@ -46,17 +48,18 @@ function HelperRow({
   reporting: boolean;
   onOpen: (id: string) => void;
   onPickUp?: (text: string) => void;
+  onFire?: (id: string) => void;
   burn?: boolean;
 }) {
   const rate = burnRate(h, now);
-  const right = h.status === "working" ? elapsed(h, now) : STATUS_WORD[h.status];
+  const right = h.firing ? "stopping…" : h.status === "working" ? elapsed(h, now) : statusWord(h);
   return (
     <div className="hrow-wrap">
       <button
         type="button"
-        className={`hrow${burn ? " with-burn" : ""} st-${h.status}`}
+        className={`hrow${burn ? " with-burn" : ""} st-${statusClass(h)}`}
         onClick={() => onOpen(h.id)}
-        aria-label={`Helper ${h.badge}: ${h.task}, ${STATUS_WORD[h.status]}`}
+        aria-label={`Helper ${h.badge}: ${h.task}, ${statusWord(h)}`}
         title={h.status === "stopped" ? stopLine(h) : (h.result ?? h.task)}
       >
         <HelperFace h={h} rage={rage} />
@@ -65,9 +68,10 @@ function HelperRow({
           <TaskTags h={h} depts={depts} />
         </span>
         <span className="mono action">{h.action ? shortPaths(h.action, folder) : ""}</span>
-        <span className={`mono when st-${h.status}`}>{right}</span>
+        <span className={`mono when st-${statusClass(h)}`}>{right}</span>
         {burn && <span className="mono burn">{rate > 0 ? `${compactNumber(Math.round(rate))}/s` : ""}</span>}
       </button>
+      <FireButton h={h} onFire={onFire} />
       {needsLook(h) && (
         <span className="hrow-trouble">
           <span className="small">{h.status === "stopped" ? stopLine(h) : `Failed${h.result ? `: ${firstLine(h.result)}` : ""}`}</span>
@@ -95,6 +99,7 @@ export function Dock({
   burnHistory,
   onOpen,
   onPickUp,
+  onFire,
   onSlipFinished,
 }: {
   shift: Reply;
@@ -107,6 +112,7 @@ export function Dock({
   burnHistory: number[];
   onOpen: (id: string) => void;
   onPickUp?: (text: string) => void;
+  onFire?: (id: string) => void;
   onSlipFinished: () => void;
 }) {
   // Open while the crew works; once the shift is over it folds to one line unless the boss opens it.
@@ -142,13 +148,13 @@ export function Dock({
       <div className="dock-list" style={{ maxHeight: open ? LIST_HEIGHT : 0 }}>
         <div className="scrolly dock-scroll">
           {crew.map((h) => (
-            <HelperRow key={h.id} h={h} folder={folder} rage={rage} now={now} depts={depts} reporting={reporting} onOpen={onOpen} onPickUp={onPickUp} />
+            <HelperRow key={h.id} h={h} folder={folder} rage={rage} now={now} depts={depts} reporting={reporting} onOpen={onOpen} onPickUp={onPickUp} onFire={onFire} />
           ))}
         </div>
         {finished > 0 && (
           <div className="dock-foot">
             <button type="button" className="slip-btn" onClick={onSlipFinished}>
-              Pink-slip finished ({finished})
+              Clear finished ({finished})
             </button>
           </div>
         )}

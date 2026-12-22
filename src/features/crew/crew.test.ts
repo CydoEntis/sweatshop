@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Helper, Reply } from "../../shared/types";
-import { crewSummary, dockPace, floorChatter, needsLook, shiftStatus, stopLine, troubleLine } from "./crew";
+import { canStopHelper, crewSummary, dockPace, floorChatter, needsLook, shiftStatus, statusClass, statusWord, stopLine, troubleLine } from "./crew";
 
 const helper = (over: Partial<Helper>): Helper => ({ id: "a", badge: "Kevin", boss: "Sal", task: "Write tests", status: "working", log: [], tools: 0, tokens: 0, prevTokens: 0, prevAt: 0, tokensAt: 0, startedAt: 1000, ...over });
 const shift = (crew: Helper[], done = false): Reply => ({ kind: "reply", id: "r", who: "Sal", text: "", tools: [], crew, done, shift: 1, title: "t" });
@@ -58,7 +58,22 @@ describe("a helper that ended badly", () => {
     expect(stopLine(h)).toMatch(/^Cut off, unfinished/);
   });
 
-  it("stops needing a look once pink-slipped", () => {
+  it("lets the boss fire a helper only while it works and isn't already going", () => {
+    expect(canStopHelper(helper({}))).toBe(true);
+    expect(canStopHelper(helper({ firing: true }))).toBe(false);
+    expect(canStopHelper(helper({ status: "done" }))).toBe(false);
+    expect(canStopHelper(helper({ look: {} as unknown as Helper["look"] }))).toBe(false);
+  });
+
+  it("calls a fired helper fired, not sent home, and sums them apart", () => {
+    const fired = helper({ status: "home", outcome: "home", fired: true });
+    expect(statusWord(fired)).toBe("fired");
+    expect(statusClass(fired)).toBe("fired");
+    expect(statusWord(helper({ status: "home", outcome: "home" }))).toBe("sent home");
+    expect(crewSummary([fired, helper({ id: "b", status: "home", outcome: "home" })])).toBe("1 sent home · 1 fired");
+  });
+
+  it("stops needing a look once cleared", () => {
     expect(needsLook(helper({ status: "slipped", outcome: "stopped" }))).toBe(false);
   });
 });

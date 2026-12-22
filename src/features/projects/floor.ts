@@ -21,6 +21,7 @@ export type FloorAction =
   /** `logged`: the event came from the foreman job's record in the background service. */
   | { type: "event"; projectId: string; replyId: string; event: WorkEvent; now: number; logged?: boolean }
   | { type: "slip"; projectId: string; helperIds: string[] }
+  | { type: "firing"; projectId: string; helperId: string; on: boolean }
   | { type: "promote"; projectId: string; helperId: string }
   | { type: "scrap"; projectId: string; orderId: string }
   | { type: "changed"; projectId: string; replyId: string; changed: Reply["changed"] }
@@ -92,10 +93,10 @@ function newHelper(id: string, task: string, boss: string, now: number, taken: s
 const addEntry = (log: SessionEntry[], entry: SessionEntry) => [...log, entry].slice(-MAX_LOG_KEPT);
 
 /** A helper's turn ended; promotions and pink slips already handed out stay. */
-function finish(h: Helper, outcome: NonNullable<Helper["outcome"]>, now: number, result?: string, why?: Pick<Helper, "reason" | "cutOff">): Helper {
+function finish(h: Helper, outcome: NonNullable<Helper["outcome"]>, now: number, result?: string, why?: Pick<Helper, "reason" | "cutOff" | "fired">): Helper {
   if (h.outcome) return h;
   const keep = h.status === "promoted" || h.status === "slipped";
-  return { ...h, ...why, outcome, status: keep ? h.status : outcome, endedAt: now, result: result ?? h.result };
+  return { ...h, ...why, firing: undefined, outcome, status: keep ? h.status : outcome, endedAt: now, result: result ?? h.result };
 }
 
 /** The boss pressed Shut up: the only way a helper is "sent home". */
@@ -170,8 +171,10 @@ export function applyEvent(reply: Reply, event: WorkEvent, now: number): Reply {
           : { ...h, prevTokens: h.tokens, prevAt: h.tokensAt, tokens: event.tokens, tokensAt: now },
       );
     case "crewDone": {
-      const why = event.outcome === "stopped" ? { reason: event.reason ?? undefined } : undefined;
-      return updateHelper(reply, event.id, (h) => finish(h, event.outcome, now, event.summary ?? undefined, why));
+      if (event.outcome === "fired") return updateHelper(reply, event.id, (h) => finish(h, "home", now, event.summary ?? undefined, { fired: true }));
+      const outcome = event.outcome;
+      const why = outcome === "stopped" ? { reason: event.reason ?? undefined } : undefined;
+      return updateHelper(reply, event.id, (h) => finish(h, outcome, now, event.summary ?? undefined, why));
     }
     case "error":
       return { ...reply, error: reply.error ? `${reply.error}\n${event.message}` : event.message };
@@ -267,6 +270,10 @@ export function floorReducer(state: FloorState, action: FloorAction): FloorState
       return mapProject(state, action.projectId, (p) => applyWork(p, action));
     case "slip":
       return mapProject(state, action.projectId, (p) => mapReplies(p, (r) => ({ ...r, crew: slip(r.crew, action.helperIds) })));
+    case "firing":
+      return mapProject(state, action.projectId, (p) =>
+        mapReplies(p, (r) => ({ ...r, crew: r.crew.map((h) => (h.id === action.helperId && h.status === "working" ? { ...h, firing: action.on || undefined } : h)) })),
+      );
     case "promote":
       return mapProject(state, action.projectId, (p) => mapReplies(p, (r) => (r.crew.some((h) => h.id === action.helperId) ? { ...r, crew: promote(r.crew, action.helperId) } : r)));
     case "scrap":

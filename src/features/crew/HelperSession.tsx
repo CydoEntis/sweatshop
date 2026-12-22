@@ -6,6 +6,7 @@ import type { Helper } from "../../shared/types";
 import { HelperTile } from "./Avatars";
 import { SendButtons } from "../composer/BoxFoot";
 import { ICON, Stroke } from "../../shared/ui/Icons";
+import { FireButton } from "./FireButton";
 import { HelperChanges } from "./HelperChanges";
 import { HelperMessages } from "./HelperMessages";
 import { aboutHelper, changedFiles, helperLabel, helperRef, hiredBy, statusPill } from "./helperChat";
@@ -44,7 +45,7 @@ function useStickToBottom(changed: string, follow: boolean) {
   return { box, missed, onScroll, toBottom };
 }
 
-function Header({ helper, now, back, changes, view, onClose, onView, onSlip }: { helper: Helper; now: number; back: string; changes: number; view: "chat" | "changes"; onClose: () => void; onView: (v: "chat" | "changes") => void; onSlip: () => void }) {
+function Header({ helper, now, back, changes, view, onClose, onView, onSlip, onFire }: { helper: Helper; now: number; back: string; changes: number; view: "chat" | "changes"; onClose: () => void; onView: (v: "chat" | "changes") => void; onSlip: () => void; onFire?: (id: string) => void }) {
   const pill = statusPill(helper);
   return (
     <div className="hs-head">
@@ -83,9 +84,11 @@ function Header({ helper, now, back, changes, view, onClose, onView, onSlip }: {
         {view === "changes" ? "Back to chat" : "Changes"}
         <span className="hs-btn-n">{changes}</span>
       </button>
+      <FireButton h={helper} onFire={onFire} text />
+      {helper.firing && <span className="fire-wait mono">stopping…</span>}
       {canSlip(helper) && (
         <button type="button" className="slip-outline" onClick={onSlip}>
-          Pink-slip
+          Clear
         </button>
       )}
     </div>
@@ -129,6 +132,7 @@ export function HelperSession({
   back,
   onClose,
   onSlip,
+  onFire,
   onAsk,
   onToast,
 }: {
@@ -139,6 +143,8 @@ export function HelperSession({
   back: string;
   onClose: () => void;
   onSlip: () => void;
+  /** Fires this helper while it works; absent when the agent can't stop one helper alone. */
+  onFire?: (id: string) => void;
   /** Hands words to the project chat's message box, to edit and send. */
   onAsk: (words: string) => void;
   onToast: (text: string) => void;
@@ -149,7 +155,7 @@ export function HelperSession({
 
   return (
     <div role="region" aria-label="Helper session" className="session">
-      <Header helper={helper} now={now} back={back} changes={files.length} view={view} onClose={onClose} onView={setView} onSlip={onSlip} />
+      <Header helper={helper} now={now} back={back} changes={files.length} view={view} onClose={onClose} onView={setView} onSlip={onSlip} onFire={onFire} />
       <div className="scrolly hs-scroll" ref={box} onScroll={onScroll}>
         <div className="hs-col">
           {view === "changes" ? (

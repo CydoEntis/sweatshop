@@ -124,7 +124,20 @@ describe("the floor", () => {
     expect(currentShift(p)?.id).toBe("r1");
   });
 
-  it("pink-slips only finished helpers and scraps an order with its reply", () => {
+  it("marks a fired helper as sent home by the boss, and clears its stopping state", () => {
+    let s = start();
+    const id = s.selectedId ?? "";
+    s = floorReducer(s, { type: "order", projectId: id, order: order(), reply: reply() });
+    s = floorReducer(s, { type: "event", projectId: id, replyId: "r1", event: { type: "hire", id: "a", task: "x" }, now: 1 });
+    s = floorReducer(s, { type: "firing", projectId: id, helperId: "a", on: true });
+    expect(currentShift(s.projects[0]!)?.crew[0]?.firing).toBe(true);
+    s = floorReducer(s, { type: "event", projectId: id, replyId: "r1", event: { type: "crewDone", id: "a", outcome: "fired", summary: null }, now: 5 });
+    const h = currentShift(s.projects[0]!)?.crew[0];
+    expect(h).toMatchObject({ status: "home", outcome: "home", fired: true });
+    expect(h?.firing).toBeUndefined();
+  });
+
+  it("clears only finished helpers and scraps an order with its reply", () => {
     let s = start();
     const id = s.selectedId ?? "";
     s = floorReducer(s, { type: "order", projectId: id, order: order(), reply: reply() });

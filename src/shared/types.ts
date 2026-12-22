@@ -10,7 +10,7 @@ export type AgentSkill = { name: string; desc?: string; path?: string };
 export type RageLevel = 0 | 1 | 2 | 3;
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 export type PermissionMode = "acceptEdits" | "auto" | "plan" | "bypassPermissions";
-export type CrewOutcome = "done" | "failed" | "stopped";
+export type CrewOutcome = "done" | "failed" | "stopped" | "fired";
 /**
  * "home" means sent home by the boss pressing Shut up; "stopped" means the agent reported it stopped
  * (or the run ended around it) without the boss asking; "slipped" means pink-slipped by the boss.
@@ -68,6 +68,10 @@ export type Helper = {
   outcome?: "done" | "failed" | "home" | "stopped";
   /** The agent's own words for why a stopped helper stopped; absent when it gave none. */
   reason?: string;
+  /** The boss fired this helper while it worked; it ended as "home". */
+  fired?: boolean;
+  /** A fire is on its way and the helper hasn't stopped yet. */
+  firing?: boolean;
   /** The foreman's run ended (or the service died) while this helper was still working. */
   cutOff?: boolean;
   /** What they're doing right now, in a line. */

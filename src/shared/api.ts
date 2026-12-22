@@ -68,6 +68,8 @@ export type Followed = "ended" | "lost" | "unknown";
 export const followJob = (jobId: string, from: number, onEvent: OnEvent) => invoke<Followed>("agent_watch", { jobId, from, onEvent: channel(onEvent) });
 
 export const stopJob = (jobId: string) => invoke<boolean>("stop_job", { jobId });
+/** Fires one helper of a running order; false when the order is no longer running. */
+export const stopHelper = (jobId: string, helperId: string) => invoke<boolean>("stop_helper", { jobId, helperId });
 
 export type CodexModel = { id: string; name: string; desc: string; isDefault: boolean; older: boolean; efforts: string[] };
 export const codexModels = () => invoke<CodexModel[]>("codex_models");

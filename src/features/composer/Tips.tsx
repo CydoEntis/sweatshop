@@ -14,7 +14,7 @@ export function Tips(props: { project: Project; busy: boolean; focused: boolean;
         <kbd>{showCombo(props.shutUpKey)}</kbd> or the stop button shuts everyone up, right now.
       </Hint>
       <Hint id="crew" ready={props.crewHired}>
-        That's the crew the foreman hired. Click a helper to see what it did, or to pink-slip it.
+        That's the crew the foreman hired. Click a helper to see what it did, or to clear it.
       </Hint>
       <Hint id="skills" ready={ordered && !props.busy}>
         Type <kbd>/</kbd> for your agent's skills. <kbd>/btw</kbd> asks the foreman something on the side, even mid-order.
