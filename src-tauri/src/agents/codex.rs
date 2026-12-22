@@ -8,8 +8,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::agents::events::{
-    CrewOutcome, Finish, MAX_BLOCK_LINES, PermissionMode, Sink, Step, WorkEvent, change_line,
-    output_tail, shorten,
+    CrewOutcome, Finish, MAX_DIFF_LINES, PermissionMode, Sink, Step, WorkEvent, change_line,
+    output_tail, shorten, shorten_command,
 };
 use crate::agents::images;
 use crate::agents::run::{Order, Probe, Program, Running, items, stderr_tail};
@@ -538,7 +538,7 @@ fn text_of<'v>(item: &'v Value, key: &str) -> &'v str {
 }
 
 fn command_line(item: &Value) -> String {
-    shorten(unwrap_shell(text_of(item, "command")))
+    shorten_command(unwrap_shell(text_of(item, "command")))
 }
 
 fn changed_paths(changes: &[Value]) -> String {
@@ -601,7 +601,7 @@ fn changed_lines(changes: &[Value]) -> Vec<String> {
             let (sign, rest) = l.split_at_checked(1)?;
             matches!(sign, "+" | "-").then(|| change_line(sign, rest))
         })
-        .take(MAX_BLOCK_LINES)
+        .take(MAX_DIFF_LINES)
         .collect()
 }
 

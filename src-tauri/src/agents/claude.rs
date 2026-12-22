@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::agents::events::{
     CrewOutcome, Finish, PermissionMode, Sink, Step, WorkEvent, diff_lines, output_tail, shorten,
+    shorten_command,
 };
 use crate::agents::images;
 use crate::agents::run::{Order, Program, Running, items};
@@ -466,7 +467,7 @@ fn step_of(name: &str, input: &Value) -> Step {
             field("file_path").to_owned(),
             diff_lines("", field("content")),
         ),
-        "Bash" | "PowerShell" => ("Run", shorten(field("command")), Vec::new()),
+        "Bash" | "PowerShell" => ("Run", shorten_command(field("command")), Vec::new()),
         "Grep" | "Glob" => ("Search", shorten(field("pattern")), Vec::new()),
         "WebSearch" => ("Search", shorten(field("query")), Vec::new()),
         "WebFetch" => ("Fetch", shorten(field("url")), Vec::new()),
