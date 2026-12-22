@@ -26,10 +26,15 @@ const MAX_BODY_CHARS: usize = 20_000;
 /// `owner/name` from a GitHub remote, in any of the forms git writes it.
 pub fn github_repo(remote: &str) -> Option<String> {
     let remote = remote.trim();
-    let rest = remote
-        .strip_prefix("https://github.com/")
-        .or_else(|| remote.strip_prefix("git@github.com:"))
-        .or_else(|| remote.strip_prefix("ssh://git@github.com/"))?;
+    let (host, rest) = match remote.split_once("://") {
+        Some((_, url)) => url.split_once('/')?,
+        None => remote.split_once(':')?,
+    };
+    let host = host.rsplit('@').next().unwrap_or(host);
+    // An ssh config alias such as `github.com-personal` still reaches github.com.
+    if host != "github.com" && !host.starts_with("github.com-") {
+        return None;
+    }
     let path = rest.trim_end_matches('/').trim_end_matches(".git");
     let mut parts = path.split('/');
     let (owner, name) = (parts.next()?, parts.next()?);
@@ -278,6 +283,18 @@ fn detail_of(printed: &str) -> Result<Detail, String> {
     })
 }
 
+/// Where `gh` runs: in the project's own folder when it is on this computer, because a `gh`
+/// wrapper that picks the account per repo (a work login for work repos) only sees which repo
+/// it is in from there. `-R` still names the repo, so any other folder works as a fallback.
+fn gh_dir(folder: &str, far: bool) -> std::path::PathBuf {
+    let here = std::path::Path::new(folder);
+    if !far && here.is_dir() {
+        here.to_path_buf()
+    } else {
+        std::env::temp_dir()
+    }
+}
+
 /// `owner/name` of the project's GitHub repo, from its origin.
 async fn repo_of(folder: &str, machine: Option<Machine>) -> Result<String, String> {
     let origin = git::origin(folder, machine).await?;
@@ -327,10 +344,11 @@ pub async fn pull_detail(
     machine: Option<Machine>,
     number: u64,
 ) -> Result<Detail, String> {
+    let dir = gh_dir(&folder, machine.is_some());
     let repo = repo_of(&folder, machine).await?;
     let number = number.to_string();
     let args = ["pr", "view", &number, "-R", &repo, "--json", DETAIL_FIELDS];
-    let printed = shell::tool_ok("gh", &args, &std::env::temp_dir(), LIST_LIMIT).await?;
+    let printed = shell::tool_ok("gh", &args, &dir, LIST_LIMIT).await?;
     detail_of(&printed)
 }
 
@@ -341,11 +359,11 @@ pub async fn pull_requests(
     machine: Option<Machine>,
     query: Query,
 ) -> Result<Page, String> {
+    let dir = gh_dir(&folder, machine.is_some());
     let repo = repo_of(&folder, machine).await?;
     let args = list_args(&repo, &query)?;
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    // `-R` names the repo, so gh can run from anywhere on this computer.
-    let printed = shell::tool_ok("gh", &args, &std::env::temp_dir(), LIST_LIMIT).await?;
+    let printed = shell::tool_ok("gh", &args, &dir, LIST_LIMIT).await?;
     page_of(repo, &printed)
 }
 
@@ -369,7 +387,12 @@ mod tests {
             github_repo("ssh://git@github.com/CydoEntis/sweatshop"),
             want
         );
+        assert_eq!(
+            github_repo("git@github.com-personal:CydoEntis/sweatshop.git"),
+            want
+        );
         assert_eq!(github_repo("https://gitlab.com/a/b.git"), None);
+        assert_eq!(github_repo("git@gitlab.com:a/b.git"), None);
         assert_eq!(github_repo("https://github.com/a/b/c"), None);
         assert_eq!(github_repo("https://github.com/a/b;rm"), None);
     }

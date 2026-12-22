@@ -10,7 +10,8 @@ import { Select } from "../../shared/ui/Select";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import { Markdown } from "../chat/Markdown";
 import { Switch } from "../settings/controls";
-import { checkState, filterCounts, filterRows, inScope, PULL_FILTERS, PULL_SORTS, pullProblem, searchRows, sortRows, type PullFilter, type PullRow, type PullScope, type PullSort } from "./pulls";
+import { checkState, filterCounts, filterRows, inScope, PULL_FILTERS, PULL_SORTS, searchRows, sortRows, type PullFilter, type PullRow, type PullScope, type PullSort } from "./pulls";
+import { PullBanners } from "./PullBanners";
 import type { Pulls } from "./usePulls";
 
 const STATES: { value: PullState; name: string }[] = [
@@ -21,7 +22,6 @@ const STATES: { value: PullState; name: string }[] = [
 ];
 const SCOPE_ALL = "all";
 const SCOPE_FACTORY = "factory";
-const COPIED_MS = 1400;
 
 const scopeValue = (s: PullScope) => (s.kind === "repo" ? s.repo : s.kind);
 const scopeOf = (v: string): PullScope => (v === SCOPE_ALL || v === SCOPE_FACTORY ? { kind: v } : { kind: "repo", repo: v });
@@ -51,7 +51,7 @@ export function PullsPage({
   const counts = filterCounts(scoped);
   const shown = sortRows(searchRows(filterRows(scoped, filter), search), sort, up);
   const pickedRow = shown.find((r) => rowId(r) === picked);
-  const problems = Object.entries(pulls.loaded).filter(([, l]) => l.error);
+  const failures = Object.entries(pulls.loaded).flatMap(([key, l]) => (l.error ? [{ key, name: pulls.sources.find((s) => s.key === key)?.name ?? key, error: l.error }] : []));
   const cut = Object.values(pulls.loaded).some((l) => l.page?.more);
   const filters = PULL_FILTERS.filter((f) => !(f.id === "factory" && pulls.scope.kind === "factory"));
   const copy = (text: string, what: string) =>
@@ -125,9 +125,7 @@ export function PullsPage({
           </div>
 
           {cut && <p className="pg-note small dim">More than 50 open in a repo. Showing the newest 50; search to narrow.</p>}
-          {problems.map(([key, l]) => (
-            <Problem key={key} error={l.error ?? ""} name={pulls.sources.find((s) => s.key === key)?.name ?? key} onCopied={onCopied} />
-          ))}
+          <PullBanners failures={failures} />
 
           <div className="pg-table scrolly" role="table" aria-label="Pull requests">
             <div className="pg-row pg-th pr-cols" role="row">
@@ -427,37 +425,4 @@ function Preview({ r, now, onClose, onOpenJob, onCopyBranch }: { r: PullRow; now
 function Empty({ any, sources }: { any: boolean; sources: number }) {
   if (sources === 0) return <p className="pg-empty">No git projects yet. Open one, or set up the factory, and its pull requests show here.</p>;
   return <p className="pg-empty">{any ? "Nothing matches. Clear the search or pick another filter." : "No open pull requests."}</p>;
-}
-
-/** Why one folder's pull requests couldn't be listed, and what to do about it. */
-function Problem({ error, name, onCopied }: { error: string; name: string; onCopied: (what: string) => void }) {
-  const [copied, setCopied] = useState(false);
-  const kind = pullProblem(error);
-  if (kind === "notGithub") return null;
-  if (kind === "signedOut" || kind === "noGh") {
-    const say =
-      kind === "noGh" ? "The GitHub CLI isn't installed, so pull requests can't be listed. Install it from cli.github.com, then sign in:" : "The GitHub CLI isn't signed in. Run this in a terminal:";
-    return (
-      <div className="pg-problem row gap8">
-        <span className="grow small">{say}</span>
-        <button
-          type="button"
-          className="pg-btn mono"
-          onClick={() =>
-            void navigator.clipboard.writeText("gh auth login").then(
-              () => {
-                setCopied(true);
-                onCopied("Copied gh auth login");
-                window.setTimeout(() => setCopied(false), COPIED_MS);
-              },
-              (e: unknown) => reportError("Couldn't copy", e),
-            )
-          }
-        >
-          {copied ? "Copied" : "gh auth login"}
-        </button>
-      </div>
-    );
-  }
-  return <ErrorNote className="small pg-problem" lead={kind === "offline" ? `Couldn't reach GitHub for ${name}` : `Couldn't list ${name}'s pull requests`} text={error} />;
 }
