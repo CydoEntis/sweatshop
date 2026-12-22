@@ -11,6 +11,8 @@ import { ICON, Stroke } from "../../shared/ui/Icons";
 import { Select } from "../../shared/ui/Select";
 import { AddTickets, type AddWay } from "./AddTickets";
 import { FactorySettings } from "./FactorySettings";
+import { phaseVars, type PhaseColors } from "./phaseColors";
+import { TRAY } from "./PhaseColorsSection";
 import { FactoryWizard } from "./FactoryWizard";
 import { HandIn } from "./HandIn";
 import { JobCard, ShippedRow, type CardActs } from "./JobCard";
@@ -41,6 +43,8 @@ export type FloorProps = {
   onSetup: (setup: { repo?: string } | undefined) => void;
   folders: string[];
   agent: Provider;
+  phaseColors: PhaseColors;
+  onPhaseColors: (next: PhaseColors) => void;
   shake: () => void;
   /** The factory's own pull requests, with their open count; red when one fails its checks. */
   pulls: { open: number; failing: boolean; onOpen: () => void };
@@ -109,9 +113,8 @@ function Lane({ id, jobs, edit, children }: { id: LaneId; jobs: FloorJob[]; edit
         {children}
         {jobs.length === 0 && (
           <p className="fx-lane-empty">
-            <strong>Nothing here</strong>
-            <br />
-            {lane.does}
+            <Stroke d={TRAY} size={18} width={1.6} />
+            Nothing here
           </p>
         )}
       </div>
@@ -250,6 +253,8 @@ export function FactoryFloor(p: FloorProps) {
         repo={editing}
         station={station}
         budget={view.floor.budget}
+        phaseColors={p.phaseColors}
+        onPhaseColors={p.onPhaseColors}
         onBudget={(tokens) => void act({ do: "budget", tokens })}
         onBack={() => {
           setStation(undefined);
@@ -258,7 +263,7 @@ export function FactoryFloor(p: FloorProps) {
       />
     );
   return (
-    <div className="fx-floor">
+    <div className="fx-floor" style={phaseVars(p.phaseColors)}>
       <header className="fx-head">
         <div className="row gap12 fx-head-top">
           <h1 className="disp it">Factory</h1>

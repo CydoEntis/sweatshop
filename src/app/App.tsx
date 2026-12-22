@@ -569,6 +569,8 @@ export default function App() {
                 onSetup={setFactorySetup}
                 folders={folders.recent}
                 agent={settings.agent}
+                phaseColors={settings.phaseColors}
+                onPhaseColors={(phaseColors) => patchSettings({ phaseColors })}
                 shake={fx.quakeAll}
                 pulls={{ open: factoryPulls.length, failing: factoryPulls.some((r) => checkState(r.pull.checks) === "fail"), onOpen: () => openPulls({ kind: "factory" }, { label: "Floor", go: () => openFactory() }) }}
                 onTickets={(repo) => {
