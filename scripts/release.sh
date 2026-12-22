@@ -16,7 +16,7 @@ cd "$(git rev-parse --show-toplevel)"
 branch="$(git branch --show-current)"
 [[ "$branch" == "dev" ]] || { echo "release from dev, not $branch" >&2; exit 1; }
 [[ -z "$(git status --porcelain)" ]] || { echo "commit or set aside your changes first" >&2; exit 1; }
-git fetch -q origin dev main --tags
+git fetch -q origin dev main --tags --force
 [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/dev)" ]] || { echo "dev isn't the same as origin/dev; pull or push first" >&2; exit 1; }
 git merge-base --is-ancestor origin/main HEAD || { echo "main has commits dev doesn't; merge main into dev first" >&2; exit 1; }
 if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
