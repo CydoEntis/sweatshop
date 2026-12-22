@@ -158,7 +158,8 @@
   display: flex;
   flex-direction: column;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--tint) 11%, var(--panel));
+  /* The lane is the dim backdrop; its cards are lit well above it so they never melt into it. */
+  background: color-mix(in srgb, var(--tint) 9%, var(--bg));
 }
 .fx-lane.intake {
   --tint: var(--ph-intake);
@@ -263,7 +264,7 @@
 
 /* ——— Cards: the same parts in the same places, so a lane reads as a column ——— */
 .fx-card {
-  --card: var(--raise);
+  --card: color-mix(in srgb, var(--ink) 9%, var(--raise));
   position: relative;
   text-align: left;
   display: flex;
@@ -272,6 +273,7 @@
   padding: 10px 12px 9px;
   border-radius: 6px;
   background: var(--card);
+  box-shadow: 0 1px 2px #0000004d;
   overflow: hidden;
   flex: none;
 }
@@ -498,18 +500,18 @@ button.fx-title:hover {
 /* The card's colour by state: a wash for the ones that need a look. */
 .fx-card.is-waiting,
 .fx-card.is-unread {
-  background: color-mix(in srgb, var(--copper) 11%, var(--card));
+  background: color-mix(in srgb, var(--copper) 14%, var(--card));
 }
 .fx-card.is-sentBack {
-  background: color-mix(in srgb, var(--fx-red) 10%, var(--card));
+  background: color-mix(in srgb, var(--fx-red) 13%, var(--card));
   animation: fx-jolt 0.4s ease-out;
 }
 .fx-card.is-stalled {
-  background: color-mix(in srgb, var(--fx-red) 10%, var(--card));
+  background: color-mix(in srgb, var(--fx-red) 13%, var(--card));
 }
 .fx-card.is-broken,
 .fx-card.is-closed {
-  opacity: 0.75;
+  opacity: 0.88;
 }
 @keyframes fx-jolt {
   25% {
