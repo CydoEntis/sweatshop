@@ -279,7 +279,7 @@ export const lastReply = (p: Project): Reply | undefined => p.messages.findLast(
  * Who runs a project, as the boss reads it: a bot or a team's PM by name, otherwise just "the
  * foreman". A foreman's badge stays inside the app, to tell one foreman's work from the next.
  */
-export function bossName(p: Project, capital = false): string {
+export function bossName(p: Pick<Project, "bot" | "team" | "foreman">, capital = false): string {
   if ((p.bot || p.team) && p.foreman) return p.foreman.badge;
   return capital ? "The foreman" : "the foreman";
 }

@@ -18,6 +18,9 @@ const STAR = "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1
 const TICK = "M5 12.5l4.5 4.5L19 7";
 const STAR_ON = "#F5C542";
 
+/** What the picker changes: a chat's foreman, or a bot in the builder (which has no foreman yet). */
+export type PickerFor = Pick<Project, "provider" | "model" | "effort"> & Partial<Pick<Project, "fresh" | "foreman" | "bot" | "team">>;
+
 /**
  * The agent, model and reasoning picker: agents down the left, their models in the middle, reasoning
  * on the right. Picking another agent's model switches the foreman; the chat stays and the new agent
@@ -30,7 +33,7 @@ export function ModelPicker({
   onEffort,
   onClose,
 }: {
-  project: Project;
+  project: PickerFor;
   /** The foreman is mid-order, so the agent can't change until it's done. */
   busy: boolean;
   onPick: (provider: Provider, model: string) => void;
@@ -107,7 +110,7 @@ export function ModelPicker({
   return (
     <div className="pop-menu model-picker pi" role="dialog" aria-label="Agent, model and reasoning" data-menu>
       <div className="mp-cols">
-        <AgentRail provider={project.provider} tab={q ? undefined : tab} onTab={openTab} />
+        <AgentRail provider={project.provider} foreman={Boolean(project.foreman)} tab={q ? undefined : tab} onTab={openTab} />
         <div className="mp-models">
           <label className="mp-search">
             <Stroke d={ICON.search} size={13} width={2.2} />
@@ -163,7 +166,7 @@ type KeyAct = "down" | "up" | "tab" | "more" | "less" | "pick" | "close";
 const KEYS: Partial<Record<string, KeyAct>> = { ArrowDown: "down", ArrowUp: "up", Tab: "tab", ArrowRight: "more", ArrowLeft: "less", Enter: "pick", Escape: "close" };
 
 /** Said only when picking would do more than change the model. */
-function SwitchWarning({ project, busy, to }: { project: Project; busy: boolean; to?: Provider }) {
+function SwitchWarning({ project, busy, to }: { project: PickerFor; busy: boolean; to?: Provider }) {
   if (!to || to === project.provider || project.fresh || !project.foreman) return null;
   const agent = PROVIDERS[to].label;
   return <div className="mp-foot">{busy ? `Mid-order. Switch to ${agent} once the foreman's done.` : `Switches ${bossName(project)} to ${agent}, with a recap of this chat.`}</div>;
@@ -178,7 +181,7 @@ function StarIcon({ on, size, idle }: { on: boolean; size: number; idle: string 
 }
 
 /** Favourites, then each agent; `tab` is undefined while a search spans them all. */
-function AgentRail({ provider, tab, onTab }: { provider: Provider; tab?: Tab; onTab: (tab: Tab) => void }) {
+function AgentRail({ provider, foreman, tab, onTab }: { provider: Provider; foreman: boolean; tab?: Tab; onTab: (tab: Tab) => void }) {
   return (
     <div className="mp-rail" role="tablist" aria-orientation="vertical" aria-label="Agents">
       <RailTab on={tab === "fav"} label="Favourites" onClick={() => onTab("fav")}>
@@ -186,7 +189,7 @@ function AgentRail({ provider, tab, onTab }: { provider: Provider; tab?: Tab; on
       </RailTab>
       <span className="mp-rail-rule" aria-hidden />
       {AGENTS.map((a) => (
-        <RailTab key={a} on={tab === a} label={`${PROVIDERS[a].label}${a === provider ? " · the foreman now" : ""}`} onClick={() => onTab(a)}>
+        <RailTab key={a} on={tab === a} label={`${PROVIDERS[a].label}${a === provider ? (foreman ? " · the foreman now" : " · picked") : ""}`} onClick={() => onTab(a)}>
           <span className="mp-agent">
             <AgentLogo provider={a} size={17} />
             {a === provider && <span className="mp-cur" style={{ background: PROVIDERS[a].color }} aria-hidden />}
