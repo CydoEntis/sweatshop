@@ -196,8 +196,6 @@ export type Project = {
   team?: Team;
   /** Each team bot's own session in this project, so it remembers earlier rounds. */
   teamSessions?: Record<string, string>;
-  /** The model and reasoning a Chaotic team bot rolled for its session here, kept for the rounds that resume it. */
-  teamPicks?: Record<string, { model: string; effort?: Effort }>;
   provider: Provider;
   /** Empty means the provider's own default. */
   model: string;

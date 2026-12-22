@@ -2,10 +2,8 @@ import { useEffect, useState } from "react";
 import type { Provider } from "../../shared/types";
 import { MASCOT } from "../../shared/ui/Brand";
 import { blankBot, finishBot, type Bot } from "../bots/bots";
-import { withStrength } from "../bots/strength";
 import { useAccounts } from "../models/AccountBits";
 import { canWork } from "../models/accounts";
-import { knownChoices } from "../models/useAgentModels";
 import { newId } from "../projects/floor";
 import { LookControls, type Look } from "../settings/LookControls";
 import { AGENTS, AgentsStep } from "./AgentsStep";
@@ -46,7 +44,7 @@ export function Welcome({
     if (found) setPicked((p) => (canWork(found[p]) ? p : (AGENTS.find((id) => canWork(found[id])) ?? p)));
   }, [found]);
 
-  const built = finishBot({ ...bot, provider: picked, personality: bot.line });
+  const built = finishBot({ ...bot, provider: picked, instructions: bot.line, ...(picked === bot.provider ? {} : { model: "" }) });
   const last = step === LAST_STEP;
   return (
     <div className="welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
@@ -87,8 +85,7 @@ export function Welcome({
             className="btn-hot"
             disabled={last && !built}
             title={last && !built ? "Give your bot a name first" : undefined}
-            // The strength sets the model and reasoning for the agent picked in the first step.
-            onClick={() => (last ? onDone({ agent: picked, bot: built && withStrength(built, built.tag, knownChoices(picked)) }) : setStep(step + 1))}
+            onClick={() => (last ? onDone({ agent: picked, bot: built }) : setStep(step + 1))}
           >
             {last ? "Open the shop" : "Next"}
           </button>

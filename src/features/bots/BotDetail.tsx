@@ -1,13 +1,14 @@
-import { useState } from "react";
-import { RATING_NAMES, skillsOf, TAG_COLOR, type Bot, type BotJob, type BotSkills, type BotStatus } from "./bots";
+import { useEffect, useRef, useState } from "react";
+import type { Bot, BotJob, BotStatus } from "./bots";
 import type { Project } from "../../shared/types";
 import { compactNumber } from "../../shared/format";
 import { BotPortrait } from "./BotPortrait";
-import { AgentLogo, PROVIDERS } from "../../shared/ui/Icons";
+import { BotProps } from "./BotProps";
+import { InstructionsEditor } from "./InstructionsEditor";
 import { ago, doing, groupInfo, groupOf, okShare, type Doing } from "./room";
 
 const BARS_SHOWN = 8;
-const PIPS = [1, 2, 3, 4, 5] as const;
+const SAVE_AFTER_MS = 500;
 
 const shareColor = (share: number) => (share >= 0.75 ? "#6FD6A8" : share >= 0.5 ? "#F5C542" : "#FF9F1C");
 
@@ -18,6 +19,8 @@ export function BotDetail({
   projects,
   now,
   onEdit,
+  onSave,
+  onToast,
   onChat,
   onStatus,
   onForget,
@@ -27,37 +30,49 @@ export function BotDetail({
   bots: Bot[];
   projects: Project[];
   now: number;
-  onEdit: () => void;
+  onEdit: (bot: Bot) => void;
+  onSave: (bot: Bot) => void;
+  onToast: (text: string) => void;
   onChat: () => void;
   onStatus: (s: BotStatus) => void;
   onForget: () => void;
   onOpenProject: (projectId: string) => void;
 }) {
   const fired = bot.status === "fired";
-  const skills = skillsOf(bot);
   const recent = bot.record.recent ?? [];
+  const [text, setText] = useState(bot.instructions);
+  const save = (patch: Partial<Bot>) => onSave({ ...bot, instructions: text, ...patch });
+  useSavedAsYouType(bot, text, onSave);
+  const edit = () => onEdit({ ...bot, instructions: text });
   return (
     <div className={`room-detail scrolly${fired ? " fired" : ""}`}>
-      <Hero bot={bot} projects={projects} onEdit={onEdit} />
+      <Hero
+        bot={bot}
+        projects={projects}
+        onEdit={edit}
+        onProps={(patch) => {
+          save(patch);
+          onToast(`Saved. ${bot.name} uses it from the next order.`);
+        }}
+      />
       <RightNow now={doing(bot, projects, now, bots)} onOpenProject={onOpenProject} />
-      <div className="room-two">
-        <GoodAndBad skills={skills} />
-        <Ratings skills={skills} />
+      <div className="room-card room-ins">
+        <InstructionsEditor value={text} onChange={setText} note="saves as you type" />
       </div>
       <RecordStats bot={bot} recent={recent} />
       <span className="room-label">Recent work</span>
       <RecentWork recent={recent} now={now} />
-      <div className="room-actions">{fired ? <FiredActions onRehire={() => onStatus("hire")} onForget={onForget} /> : <StaffActions bot={bot} onChat={onChat} onStatus={onStatus} onEdit={onEdit} />}</div>
+      <div className="room-actions">{fired ? <FiredActions onRehire={() => onStatus("hire")} onForget={onForget} /> : <StaffActions bot={bot} onChat={onChat} onStatus={onStatus} onEdit={edit} />}</div>
     </div>
   );
 }
 
-function Hero({ bot, projects, onEdit }: { bot: Bot; projects: Project[]; onEdit: () => void }) {
+function Hero({ bot, projects, onEdit, onProps }: { bot: Bot; projects: Project[]; onEdit: () => void; onProps: (patch: Partial<Bot>) => void }) {
   const fired = bot.status === "fired";
   const group = groupInfo(groupOf(bot, projects));
   return (
     <div className="room-hero">
-      <button type="button" className="room-art" onClick={onEdit} title="Change their look or personality">
+      <button type="button" className="room-art" onClick={onEdit} title="Change their look or lines">
         <BotPortrait look={bot.look} raging={fired} size={132} />
         {fired && <span className="fired-stamp">FIRED</span>}
       </button>
@@ -66,15 +81,10 @@ function Hero({ bot, projects, onEdit }: { bot: Bot; projects: Project[]; onEdit
           <span className="chip-soft">
             <span className="dot" style={{ background: group?.dot }} /> {group?.label}
           </span>
-          <span className="chip-soft strong" style={{ color: TAG_COLOR[bot.tag] }}>
-            {bot.tag}
-          </span>
-          <span className="chip-soft">
-            <AgentLogo provider={bot.provider} size={11} /> {PROVIDERS[bot.provider].label}
-          </span>
         </span>
         <span className="disp it room-name">{bot.name}</span>
         <span className="dim">{bot.line}</span>
+        <BotProps bot={bot} onChange={onProps} />
       </span>
     </div>
   );
@@ -100,47 +110,21 @@ function RightNow({ now, onOpenProject }: { now: Doing; onOpenProject: (projectI
   );
 }
 
-function Chips({ items, className }: { items: string[]; className: string }) {
-  return (
-    <span className="room-chips">
-      {items.map((g) => (
-        <span key={g} className={className}>
-          {g}
-        </span>
-      ))}
-    </span>
-  );
-}
-
-function GoodAndBad({ skills }: { skills: BotSkills }) {
-  return (
-    <div className="room-card">
-      <span className="room-label">Good at</span>
-      <Chips items={skills.good} className="chip-good" />
-      <span className="room-label">Keep away from</span>
-      <Chips items={skills.bad} className="chip-bad" />
-    </div>
-  );
-}
-
-function Ratings({ skills }: { skills: BotSkills }) {
-  return (
-    <div className="room-card">
-      <span className="room-label">Ratings</span>
-      {RATING_NAMES.map((name, i) => {
-        const rating = skills.ratings[i] ?? 0;
-        return (
-          <span key={name} className="room-rating" aria-label={`${name} ${skills.ratings[i]} of 5`}>
-            <span className="small">{name}</span>
-            <span className="pips">
-              {PIPS.map((n) => (
-                <span key={n} className={n <= rating ? (name === "Chaos" ? "on bad" : "on") : ""} />
-              ))}
-            </span>
-          </span>
-        );
-      })}
-    </div>
+/** The instructions are kept a moment after the last keystroke, and when the profile closes. */
+function useSavedAsYouType(bot: Bot, text: string, onSave: (bot: Bot) => void) {
+  const latest = useRef({ bot, text, onSave });
+  latest.current = { bot, text, onSave };
+  useEffect(() => {
+    if (text === bot.instructions) return;
+    const timer = setTimeout(() => onSave({ ...bot, instructions: text }), SAVE_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [bot, text, onSave]);
+  useEffect(
+    () => () => {
+      const { bot: b, text: t, onSave: save } = latest.current;
+      if (t !== b.instructions) save({ ...b, instructions: t });
+    },
+    [],
   );
 }
 

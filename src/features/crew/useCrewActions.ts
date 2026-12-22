@@ -86,7 +86,7 @@ export function useCrewActions(deps: Deps) {
       if (team && !pm) return;
       const badge = pm ? pm.name : p.team ? foremanName([p.foreman.badge, ...p.fired]) : p.foreman.badge;
       // The PM runs on its own model; a Chaotic PM rolls one for the session this starts.
-      patch(projectId, { team, teamSessions: team ? p.teamSessions : undefined, teamPicks: team ? p.teamPicks : undefined, ...(pm ? { provider: pm.provider, ...startPick(pm) } : {}) });
+      patch(projectId, { team, teamSessions: team ? p.teamSessions : undefined, ...(pm ? { provider: pm.provider, ...startPick(pm) } : {}) });
       if (p.fresh) return setForeman(projectId, { ...p.foreman, badge });
       const recap = recapOf(p.messages);
       setForeman(projectId, { ...restartWithRecap(p.foreman, recap), badge, shouts: 0 });

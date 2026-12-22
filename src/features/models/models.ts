@@ -50,7 +50,7 @@ export function prettyModel(id: string): string {
 /** Favourites are kept as "provider:model". */
 export const modelKey = (provider: Provider, id: string) => `${provider}:${id}`;
 
-export function modelName(project: Project): string {
+export function modelName(project: Pick<Project, "provider" | "model">): string {
   if (!project.model) return "Default";
   if (project.provider === "claude") return CLAUDE_MODELS.find((m) => m.id === project.model)?.name ?? prettyModel(project.model);
   return project.model;

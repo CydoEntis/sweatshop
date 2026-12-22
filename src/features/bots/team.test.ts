@@ -38,7 +38,7 @@ describe("team prompts", () => {
   it("tells the PM its team and the block format", () => {
     const text = pmPreamble(pm, [docs, cowboy], "/data/bots/manager/NOTES.md");
     expect(text).toContain("you are Middle Manager");
-    expect(text).toContain("- Docs Guy (Careful)");
+    expect(text).toContain("- Docs Guy: Quotes");
     expect(text).toContain("```assign\nto:");
     expect(text).toContain(`up to ${MAX_ROUNDS} rounds`);
   });

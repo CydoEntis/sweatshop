@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { TAG_COLOR, type Bot } from "../bots/bots";
+import type { Bot } from "../bots/bots";
+import { botModelName } from "../bots/botModel";
 import { MAX_TEAM, type Team } from "../bots/team";
 import { BotPortrait } from "../bots/BotPortrait";
 import { Modal } from "../../shared/ui/Dialogs";
@@ -67,8 +68,8 @@ function CrewPick({ bot, on, role, onClick }: { bot: Bot; on: boolean; role: "ra
       <BotPortrait look={bot.look} size={36} />
       <span className="col gap2 minw0">
         <span className="strong ellipsis">{bot.name}</span>
-        <span className="tiny" style={{ color: TAG_COLOR[bot.tag] }}>
-          {bot.tag}
+        <span className="tiny dim2">
+          {botModelName(bot)}
           {bot.status === "bench" ? " · bench" : ""}
         </span>
       </span>

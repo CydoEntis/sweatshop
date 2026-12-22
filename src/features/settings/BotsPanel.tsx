@@ -26,13 +26,13 @@ export function BotsPanel({ bots, onBreakRoom, onBuildBot }: { bots: Bot[]; onBr
           Open
         </button>
       </Row>
-      <Row title="Build a bot" desc="Pick a head, eyes, hat and paint, then give them a personality.">
+      <Row title="Build a bot" desc="Pick a head, eyes, hat and paint, then write their instructions.">
         <button type="button" className="btn-hot small-btn" onClick={onBuildBot}>
           Build
         </button>
       </Row>
       <Label>Good to know</Label>
-      <Row title="Personalities change the voice, not the work" desc="A bot talks in character, but the agent underneath still writes normal code. Each bot keeps its own notes file, so it remembers you between chats." />
+      <Row title="Instructions go with every order" desc="What you write for a bot is sent to the agent with each order. Each bot keeps its own notes file, so it remembers you between chats." />
     </div>
   );
 }

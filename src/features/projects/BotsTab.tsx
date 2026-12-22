@@ -4,7 +4,8 @@ import type { MenuAt } from "../../shared/ui/ContextMenu";
 import { ICON, Stroke } from "../../shared/ui/Icons";
 import type { AlertKind } from "../alerts/notify";
 import { BotPortrait } from "../bots/BotPortrait";
-import { STATUS_WORD as BOT_STATUS, TAG_COLOR, type Bot } from "../bots/bots";
+import { STATUS_WORD as BOT_STATUS, type Bot } from "../bots/bots";
+import { botModelName } from "../bots/botModel";
 import { busyBots } from "./cards";
 import { lastReply } from "./floor";
 import { NewButton, SideHead, SideSection, UnreadDot } from "./SideBits";
@@ -101,9 +102,7 @@ function BotRow({ bot: b, on, busy, said, unread, onChat, onMenu }: { bot: Bot; 
         <span className="row gap6 minw0">
           {unread && <UnreadDot kind={unread} label="New" />}
           <span className="strong ellipsis">{b.name}</span>
-          <span className="tiny" style={{ color: TAG_COLOR[b.tag] }}>
-            {b.tag}
-          </span>
+          <span className="tiny dim2">{botModelName(b)}</span>
         </span>
         <span className="tiny dim2 ellipsis">{busy ? "Working…" : said || (fired ? BOT_STATUS.fired : b.line)}</span>
       </span>

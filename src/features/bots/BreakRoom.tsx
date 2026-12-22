@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { blankBot, TAG_COLOR, type Bot, type BotStatus } from "./bots";
+import { blankBot, type Bot, type BotStatus } from "./bots";
+import { botModelName } from "./botModel";
 import type { Project } from "../../shared/types";
 import { MARK } from "../../shared/ui/Brand";
 import { newId } from "../projects/floor";
@@ -14,6 +15,7 @@ export function BreakRoom({
   bots,
   projects,
   onSave,
+  onToast,
   onChat,
   onStatus,
   onForget,
@@ -26,6 +28,7 @@ export function BreakRoom({
   /** Opens straight in the builder on this bot (a new one, or one to edit). */
   editing?: Bot;
   onSave: (bot: Bot) => void;
+  onToast: (text: string) => void;
   onChat: (botId: string) => void;
   onStatus: (botId: string, status: BotStatus) => void;
   onForget: (botId: string) => void;
@@ -64,7 +67,9 @@ export function BreakRoom({
               bots={bots}
               projects={projects}
               now={now}
-              onEdit={() => setEditing(bot)}
+              onEdit={setEditing}
+              onSave={onSave}
+              onToast={onToast}
               onChat={() => onChat(bot.id)}
               onStatus={(s) => onStatus(bot.id, s)}
               onForget={() => {
@@ -132,9 +137,7 @@ function RosterRow({ bot, on, line, onPick }: { bot: Bot; on: boolean; line: str
       <span className="col gap2 grow">
         <span className="row gap6">
           <span className="strong ellipsis">{bot.name}</span>
-          <span className="tiny strong" style={{ color: TAG_COLOR[bot.tag] }}>
-            {bot.tag}
-          </span>
+          <span className="tiny dim2">{botModelName(bot)}</span>
         </span>
         <span className="small dim ellipsis">{line}</span>
       </span>

@@ -721,6 +721,7 @@ export default function App() {
           }}
           editing={hallBot}
           onSave={saveBot}
+          onToast={showToast}
           onChat={chatWithBot}
           onStatus={setBotStatus}
           onForget={forgetBot}
