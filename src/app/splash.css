@@ -1,37 +1,46 @@
-/* ——— The start-up splash: a wall cracks and the mascot punches through ——— */
+/* ——— The launch screen: the logo behind a pane of glass that cracks and breaks out ———
+   A fixed dark stage in every theme: the art is lit by its own glow, so light themes don't change it.
+   Times are from the first frame of `.play` (launch.ts holds the totals). */
 .splash {
+  --brk: 1150ms;
+  --k: 1;
   position: fixed;
   inset: 0;
   z-index: 10000;
   overflow: hidden;
   background: #0a0807;
+  color: #b3a899;
   cursor: default;
-  transition: opacity 0.32s ease-in, transform 0.32s ease-in;
+  transition: opacity 0.24s ease-in;
+}
+.splash[data-level="medium"] {
+  --brk: 1000ms;
 }
 .splash.leaving {
   opacity: 0;
-  transform: scale(1.06);
+}
+/* The app is ready underneath: clicks go through to it while the show finishes. */
+.splash.ready {
   pointer-events: none;
 }
 .splash-stage {
   position: absolute;
   inset: 0;
 }
-.burst .splash-stage {
-  animation: splash-quake 0.9s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+.splash.shake .splash-stage {
+  animation: splash-quake 1700ms linear both;
+}
+.splash.fury {
+  --k: 1.7;
 }
 
-/* Behind the wall: the furnace the mascot comes out of. */
 .splash-glow {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(circle at 50% 46%, #ff6a1a55 0%, #ff3b1f22 28%, transparent 60%),
-    radial-gradient(circle at 50% 120%, #ff3b1f40, transparent 55%),
+    radial-gradient(ellipse 42% 30% at 50% 46%, #ff6a1a44 0%, #ff3b1f1a 55%, transparent 100%),
+    radial-gradient(circle at 50% 120%, #ff3b1f30, transparent 55%),
     #0b0806;
-}
-.burst .splash-glow {
-  animation: splash-heat 1.6s ease-in-out 0.5s infinite alternate;
 }
 
 .splash-logo {
@@ -42,123 +51,255 @@
   align-items: center;
   justify-content: center;
   gap: 14px;
+  padding-bottom: 6vh;
+  /* Behind the glass: dim until it breaks out. */
+  filter: brightness(0.38) saturate(0.7);
+  opacity: 0.7;
 }
 .splash-mascot {
-  width: min(30vmin, 240px);
-  filter: drop-shadow(0 18px 40px #000c) drop-shadow(0 0 30px #ff5a1f55);
+  width: min(24vmin, 200px);
+  filter: drop-shadow(0 0 26px #ff5a1f66);
 }
 .splash-word {
-  width: min(50vmin, 420px);
+  width: min(52vmin, 440px);
   filter: drop-shadow(0 10px 24px #000c);
 }
-.burst .splash-mascot {
-  animation: splash-punch 0.62s cubic-bezier(0.2, 1.5, 0.4, 1) 0.5s both;
+.splash.play .splash-logo {
+  animation: splash-lit 0.5s ease-out 0.3s both;
 }
-.burst .splash-word {
-  animation: splash-slam 0.5s cubic-bezier(0.5, 0, 0.3, 1.4) 0.78s both;
+.splash.play[data-level="low"] .splash-logo {
+  animation-delay: 0.45s;
 }
-.calm .splash-logo {
-  animation: splash-fade 0.4s ease-out both;
+.splash.play[data-level="medium"] .splash-logo,
+.splash.play[data-level="high"] .splash-logo,
+.splash.play[data-level="extreme"] .splash-logo {
+  animation: splash-punch 0.42s cubic-bezier(0.2, 1.4, 0.4, 1) var(--brk) both;
 }
 
-/* The wall: concrete block with mortar lines, in pieces that hold together until the punch. */
-.splash-wall {
-  position: absolute;
-  inset: 0;
-}
-.splash-shard {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(ellipse at 50% 50%, transparent 30%, #0a0807cc 100%),
-    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='92'><rect width='220' height='92' fill='%231b1714'/><rect x='2' y='2' width='106' height='42' fill='%23211c18'/><rect x='112' y='2' width='106' height='42' fill='%231d1916'/><rect x='-53' y='48' width='106' height='42' fill='%23191512'/><rect x='57' y='48' width='106' height='42' fill='%23231e1a'/><rect x='167' y='48' width='106' height='42' fill='%231e1a16'/><path d='M0 0H220M0 46H220M0 0V46M110 0V46M55 46V92M165 46V92' stroke='%230b0907' stroke-width='4'/></svg>") center / 220px 92px,
-    #1b1714;
-  animation: splash-shatter 0.75s cubic-bezier(0.2, 0.7, 0.3, 1) 0.5s both;
-}
+/* Cracks: thin pale lines with an orange glow. The first hit draws a part, the second the rest;
+   after the break they dim to 45% and stay until the fade. */
 .splash-cracks {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   overflow: visible;
-  animation: splash-gone 0.12s linear 0.52s both;
 }
 .splash-cracks polyline {
   fill: none;
-  stroke: #ffb347;
-  stroke-width: 3;
+  stroke: #ffc27a;
+  stroke-width: 2;
   stroke-linejoin: round;
-  stroke-dasharray: 2400;
-  stroke-dashoffset: 2400;
-  filter: drop-shadow(0 0 6px #ff6a1a) drop-shadow(0 0 14px #ff3b1f);
-  animation: splash-crack 0.45s cubic-bezier(0.6, 0, 0.9, 0.4) 0.05s forwards;
+  stroke-dasharray: var(--len);
+  stroke-dashoffset: var(--len);
+  filter: drop-shadow(0 0 5px #ff6a1a) drop-shadow(0 0 12px #ff3b1f99);
 }
-.splash-dust {
+.play .splash-cracks polyline.hit1 {
+  animation:
+    splash-crack-a 0.16s cubic-bezier(0.5, 0, 0.9, 0.4) 0.5s both,
+    splash-crack-b 0.24s ease-out 0.8s forwards;
+}
+.play .splash-cracks polyline.hit2 {
+  animation: splash-crack-c 0.26s ease-out 0.8s both;
+}
+.play .splash-cracks {
+  animation: splash-dim 0.3s linear var(--brk) both;
+}
+
+/* The glass: faint panes held by the cracks, flying at the viewer when it breaks. */
+.splash-glass {
+  position: absolute;
+  inset: 0;
+}
+.splash-shard {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, #ffe9d018, #ffb34710 45%, #ffffff0c);
+  animation: splash-shatter 0.8s cubic-bezier(0.2, 0.7, 0.3, 1) var(--brk) both;
+}
+.splash-ember {
   position: absolute;
   left: 50%;
-  top: 50%;
+  top: 48%;
   width: var(--size);
   height: var(--size);
-  border-radius: 2px;
-  background: #8a7a68;
+  border-radius: 50%;
+  background: #ffb347;
+  box-shadow: 0 0 8px #ff6a1a;
   opacity: 0;
-  animation: splash-dust 0.9s cubic-bezier(0.1, 0.8, 0.3, 1) both;
+  animation: splash-ember 0.9s cubic-bezier(0.1, 0.8, 0.3, 1) both;
+  animation-delay: calc(var(--brk) + 20ms);
 }
+.splash-ember:nth-child(odd) {
+  background: #ff6a1a;
+}
+
+.splash-stamp {
+  position: absolute;
+  left: 50%;
+  top: 70%;
+  translate: -50% 0;
+  padding: 4px 16px;
+  border-radius: 6px;
+  background: #e5281e;
+  color: #fff4e8;
+  font-weight: 900;
+  font-style: italic;
+  font-size: clamp(16px, 3.4vmin, 30px);
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+  opacity: 0;
+  animation: splash-slam 0.26s cubic-bezier(0.5, 0, 0.3, 1.5) calc(var(--brk) + 280ms) both;
+}
+
 .splash-flash {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(circle at 50% 48%, #fff4d6, #ffb347 30%, transparent 70%);
+  background: radial-gradient(circle at 50% 46%, #fff4d6, #ffb347 30%, transparent 70%);
   opacity: 0;
 }
-.burst .splash-flash {
-  animation: splash-flash 0.32s ease-out 0.5s both;
+.splash.play[data-level="high"] .splash-flash,
+.splash.play[data-level="extreme"] .splash-flash {
+  animation: splash-flash 0.34s ease-out var(--brk) both;
+}
+.splash.fury .splash-flash {
+  background: radial-gradient(circle at 50% 46%, #ff8a6a, #e5281e 35%, transparent 75%);
+}
+.splash-edges {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 90px #e5281ecc,
+    inset 0 0 220px #e5281e66;
+  opacity: 0;
+}
+.splash.fury.play .splash-edges {
+  animation: splash-edge 0.5s ease-out var(--brk) both;
+}
+
+/* The bar and its line run underneath, to the length of the show. */
+.splash-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 14vh;
+  width: min(34vw, 260px);
+  height: 3px;
+  translate: -50% 0;
+  border-radius: 2px;
+  background: #ffffff14;
+  overflow: hidden;
+}
+.splash-bar i {
+  display: block;
+  width: 12%;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #ff9f1c, #e5281e);
+}
+.splash.play .splash-bar i {
+  animation: splash-fill var(--ms) cubic-bezier(0.3, 0.4, 0.5, 1) both;
+}
+.splash-status,
+.splash-skip {
+  position: absolute;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.splash-status {
+  left: 50%;
+  bottom: calc(14vh - 22px);
+  translate: -50% 0;
+  white-space: nowrap;
+}
+.splash-skip {
+  right: 20px;
+  bottom: 16px;
+  color: #857b6f;
 }
 
 @keyframes splash-quake {
-  0%, 8% { transform: none; }
-  20% { transform: translate(-1px, 1px); }
-  32% { transform: translate(2px, -1px); }
-  44% { transform: translate(-3px, 2px) rotate(-0.3deg); }
-  56% { transform: translate(9px, -7px) rotate(0.6deg); }
-  64% { transform: translate(-8px, 6px) rotate(-0.5deg); }
-  74% { transform: translate(5px, -3px); }
-  86% { transform: translate(-2px, 1px); }
+  0%, 28% { transform: none; }
+  30% { transform: translate(calc(-2px * var(--k)), calc(1px * var(--k))); }
+  33%, 46% { transform: none; }
+  48% { transform: translate(calc(3px * var(--k)), calc(-2px * var(--k))); }
+  52%, 66% { transform: none; }
+  68% { transform: translate(calc(-11px * var(--k)), calc(7px * var(--k))) rotate(-0.5deg); }
+  72% { transform: translate(calc(9px * var(--k)), calc(-6px * var(--k))) rotate(0.5deg); }
+  78% { transform: translate(calc(-5px * var(--k)), calc(3px * var(--k))); }
+  86% { transform: translate(calc(2px * var(--k)), calc(-1px * var(--k))); }
   100% { transform: none; }
 }
-@keyframes splash-crack {
+@keyframes splash-lit {
+  from { filter: brightness(0.38) saturate(0.7); opacity: 0.7; }
+  to { filter: none; opacity: 1; }
+}
+@keyframes splash-punch {
+  from { filter: brightness(0.38) saturate(0.7); opacity: 0.7; transform: none; }
+  45% { filter: brightness(1.5); opacity: 1; transform: scale(1.12); }
+  to { filter: none; opacity: 1; transform: none; }
+}
+@keyframes splash-crack-a {
+  from { stroke-dashoffset: var(--len); }
+  to { stroke-dashoffset: calc(var(--len) * 0.55); }
+}
+@keyframes splash-crack-b {
   to { stroke-dashoffset: 0; }
 }
-@keyframes splash-gone {
-  to { opacity: 0; }
+@keyframes splash-crack-c {
+  from { stroke-dashoffset: var(--len); }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes splash-dim {
+  to { opacity: 0.45; }
 }
 @keyframes splash-shatter {
   0% { transform: none; opacity: 1; }
-  100% { transform: translate(var(--dx), var(--dy)) rotate(var(--spin)) scale(1.5); opacity: 0; }
+  100% { transform: translate(var(--dx), var(--dy)) rotate(var(--spin)) scale(var(--zoom)); opacity: 0; }
 }
-@keyframes splash-punch {
-  0% { transform: scale(0.35) rotate(-8deg); opacity: 0; }
-  40% { opacity: 1; }
-  70% { transform: scale(1.14) rotate(3deg); }
-  100% { transform: none; opacity: 1; }
+@keyframes splash-ember {
+  0% { transform: translate(-50%, -50%); opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.4); opacity: 0; }
 }
 @keyframes splash-slam {
-  0% { transform: scale(2.6) rotate(-10deg); opacity: 0; }
+  0% { transform: scale(2.4) rotate(-8deg); opacity: 0; }
   60% { opacity: 1; }
   100% { transform: rotate(-3deg); opacity: 1; }
 }
 @keyframes splash-flash {
   0% { opacity: 0; }
-  20% { opacity: 0.9; }
+  20% { opacity: 0.85; }
   100% { opacity: 0; }
 }
-@keyframes splash-dust {
-  0% { transform: translate(-50%, -50%); opacity: 0.9; }
-  100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(200deg); opacity: 0; }
+@keyframes splash-edge {
+  0% { opacity: 0; }
+  30% { opacity: 1; }
+  100% { opacity: 0.55; }
 }
-@keyframes splash-heat {
-  to { filter: brightness(1.25); }
+@keyframes splash-fill {
+  from { width: 12%; }
+  to { width: 100%; }
 }
-@keyframes splash-fade {
-  from { opacity: 0; transform: scale(0.96); }
+
+/* Reduced motion plays as Off (a fade, no shake); this keeps it that way if the plan is ignored. */
+@media (prefers-reduced-motion: reduce) {
+  .splash-stage,
+  .splash-flash,
+  .splash-edges,
+  .splash-shard,
+  .splash-ember,
+  .splash-stamp {
+    animation: none;
+  }
+  .splash-flash,
+  .splash-edges,
+  .splash-shard,
+  .splash-ember,
+  .splash-stamp {
+    display: none;
+  }
+  .splash.play .splash-logo {
+    animation: splash-lit 0.5s ease-out both;
+  }
 }
