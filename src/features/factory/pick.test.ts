@@ -37,4 +37,9 @@ describe("handing in a listed ticket", () => {
     expect(readsHere(ticket("linear", "ENG-4"), "linear")).toBe(true);
     expect(readsHere(ticket("files", "login-bug"), "github")).toBe(false);
   });
+
+  it("reads a GitHub issue here when it's from another repo than the factory's", () => {
+    expect(readsHere(ticket("github", "93"), "github", false)).toBe(true);
+    expect(readsHere(ticket("files", "login-bug"), "files", false)).toBe(false);
+  });
 });

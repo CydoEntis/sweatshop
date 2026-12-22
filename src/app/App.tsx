@@ -74,7 +74,7 @@ import { clearSaves } from "../shared/saves";
 import { guardOf } from "../features/sandbox/sandbox";
 import { useSandboxSupport } from "../features/sandbox/useSandboxSupport";
 import { useContainerStatus } from "../features/sandbox/useContainerStatus";
-import { errorText, factoryTicketText, type HandedIn } from "../shared/api";
+import { errorText, trackerTicketText, type HandedIn } from "../shared/api";
 
 const TOAST_MS = 2600;
 
@@ -256,7 +256,7 @@ export default function App() {
     async (repo: string, t: Row) => {
       let text = "";
       try {
-        text = await factoryTicketText(repo, t.key, t.source);
+        text = await trackerTicketText(t.spot, t.key);
       } catch (e) {
         showToast(`Couldn't read the ticket, so only its title went in: ${errorText(e)}`);
       }
@@ -634,7 +634,7 @@ export default function App() {
         <HandIn
           repos={tickets.repos}
           repo={tickets.repo.settings.path}
-          onRepo={tickets.pick}
+          onRepo={tickets.pickTarget}
           onHandIn={(text, pasted) => factory.act<HandedIn>({ do: "handIn", repo: tickets.repo?.settings.path ?? "", text, pasted })}
           onClose={() => setPasting(false)}
         />

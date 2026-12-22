@@ -1,7 +1,9 @@
-//! Listing a repo's tickets to pick from, before any of them is handed in. Read only: nothing
-//! here changes a ticket, and nothing is kept but the person's tracker keys, which live in the
-//! system's secure store. GitHub issues come through the person's own `gh`; Linear and Plane
-//! through their APIs with the person's key; local tickets from `.factory/tickets/`.
+//! Listing tickets to pick from, before any of them is handed in. Read only: nothing here changes
+//! a ticket, and nothing is kept but the person's tracker keys, which live in the system's secure
+//! store. GitHub issues come through the person's own `gh`; Linear and Plane through their APIs
+//! with the person's key; local tickets from `.factory/tickets/`. Tickets are listed by where
+//! they live in the tracker (a `Spot`), not by the repo that works them, so any team's ticket can
+//! be handed to any factory.
 
 mod files;
 pub mod github;
@@ -9,7 +11,7 @@ mod http;
 pub mod linear;
 pub mod plane;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -222,15 +224,103 @@ pub async fn remove_key(tracker: Keyed) -> Result<(), String> {
     secrets::remove(tracker.name()).await
 }
 
-/// The repo's open tickets that match, from its tracker.
 /// Where tickets can be listed from.
 pub const SOURCES: [&str; 4] = ["github", "linear", "plane", "files"];
 
+/// A place in a tracker to list tickets from, whether or not a factory reads it: a repo's GitHub
+/// issues or ticket files, a Linear team or project (or the whole workspace), a Plane project.
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(tag = "tracker", rename_all = "lowercase")]
+pub enum Spot {
+    Github {
+        repo: String,
+    },
+    Files {
+        repo: String,
+    },
+    Linear {
+        #[serde(default)]
+        team: Option<String>,
+        #[serde(default)]
+        project: Option<String>,
+    },
+    Plane {
+        address: String,
+        workspace: String,
+        project: String,
+    },
+}
+
+fn folder(repo: &str) -> Result<PathBuf, String> {
+    let root = PathBuf::from(repo);
+    if !root.is_dir() {
+        return Err(format!("{repo} isn't a folder"));
+    }
+    Ok(root)
+}
+
+fn plane_place(address: &str, workspace: &str, project: &str) -> Result<plane::Place, String> {
+    plane::Place::new(Some(address), Some(workspace), Some(project))
+}
+
+/// The open tickets at a spot that match.
+pub async fn list_at(spot: &Spot, q: Query) -> Result<Page, String> {
+    let q = checked(q)?;
+    match spot {
+        Spot::Github { repo } => github::list(&folder(repo)?, &q).await,
+        Spot::Files { repo } => files::list(&folder(repo)?, &q),
+        Spot::Linear { team, project } => {
+            let key = key(Keyed::Linear).await?;
+            linear::list(&key, team.as_deref(), project.as_deref(), &q).await
+        }
+        Spot::Plane {
+            address,
+            workspace,
+            project,
+        } => {
+            let place = plane_place(address, workspace, project)?;
+            plane::list(&key(Keyed::Plane).await?, &place, &q).await
+        }
+    }
+}
+
+/// One ticket's text and comments at a spot, to read it or hand it in.
+pub async fn text_at(spot: &Spot, ticket: &str) -> Result<String, String> {
+    match spot {
+        Spot::Github { repo } => github::text(&folder(repo)?, ticket).await,
+        Spot::Files { repo } => files::text(&folder(repo)?, ticket),
+        Spot::Linear { .. } => linear::text(&key(Keyed::Linear).await?, ticket).await,
+        Spot::Plane {
+            address,
+            workspace,
+            project,
+        } => {
+            let place = plane_place(address, workspace, project)?;
+            plane::text(&key(Keyed::Plane).await?, &place, ticket).await
+        }
+    }
+}
+
+/// The Linear teams the saved key can see, each with its projects.
+pub async fn linear_teams() -> Result<Vec<linear::Team>, String> {
+    linear::teams(&key(Keyed::Linear).await?).await
+}
+
+/// The projects of a Plane workspace that the saved key can see.
+pub async fn plane_projects(address: &str, workspace: &str) -> Result<Vec<plane::Project>, String> {
+    plane::projects(&key(Keyed::Plane).await?, address, workspace).await
+}
+
+/// A repo's open tickets that match, from the tracker its factory settings name: setup's live
+/// check, before anything is saved.
 pub async fn list(repo: &Path, cfg: &Config, q: Query) -> Result<Page, String> {
     let q = checked(q)?;
     match cfg.tracker.as_str() {
         "github" => github::list(repo, &q).await,
-        "linear" => linear::list(&key(Keyed::Linear).await?, cfg.project.as_deref(), &q).await,
+        "linear" => {
+            let key = key(Keyed::Linear).await?;
+            linear::list(&key, cfg.project.as_deref(), None, &q).await
+        }
         "plane" => plane::list(&key(Keyed::Plane).await?, &plane::Place::of(cfg)?, &q).await,
         _ => files::list(repo, &q),
     }
@@ -243,16 +333,6 @@ pub async fn labels(repo: &Path, cfg: &Config) -> Result<Vec<Label>, String> {
         "linear" => linear::labels(&key(Keyed::Linear).await?, cfg.project.as_deref()).await,
         "plane" => plane::labels(&key(Keyed::Plane).await?, &plane::Place::of(cfg)?).await,
         _ => Ok(Vec::new()),
-    }
-}
-
-/// One ticket's text and comments, to read before handing it in.
-pub async fn text(repo: &Path, cfg: &Config, ticket: &str) -> Result<String, String> {
-    match cfg.tracker.as_str() {
-        "github" => github::text(repo, ticket).await,
-        "linear" => linear::text(&key(Keyed::Linear).await?, ticket).await,
-        "plane" => plane::text(&key(Keyed::Plane).await?, &plane::Place::of(cfg)?, ticket).await,
-        _ => files::text(repo, ticket),
     }
 }
 
@@ -307,6 +387,36 @@ mod tests {
     fn tickets_read_like_copied_issues() {
         let text = ticket_text("Cache it", " body \n", &[("sam".into(), "yes".into())]);
         assert_eq!(text, "# Cache it\n\nbody\n\n## Comment from sam\n\nyes\n");
+    }
+
+    #[test]
+    fn spots_read_as_the_window_sends_them() {
+        let spot = |v: serde_json::Value| serde_json::from_value::<Spot>(v).unwrap();
+        assert_eq!(
+            spot(serde_json::json!({ "tracker": "linear" })),
+            Spot::Linear {
+                team: None,
+                project: None
+            }
+        );
+        assert_eq!(
+            spot(serde_json::json!({ "tracker": "linear", "team": "ENG", "project": "p-1" })),
+            Spot::Linear {
+                team: Some("ENG".into()),
+                project: Some("p-1".into())
+            }
+        );
+        assert_eq!(
+            spot(serde_json::json!({ "tracker": "github", "repo": "/r" })),
+            Spot::Github { repo: "/r".into() }
+        );
+        assert!(serde_json::from_value::<Spot>(serde_json::json!({ "tracker": "jira" })).is_err());
+        assert!(
+            serde_json::from_value::<Spot>(
+                serde_json::json!({ "tracker": "plane", "address": "https://p" })
+            )
+            .is_err()
+        );
     }
 
     #[test]

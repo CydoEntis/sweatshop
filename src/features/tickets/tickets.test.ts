@@ -3,13 +3,18 @@ import type { JobView, RepoView } from "../../shared/api";
 import type { FloorJob } from "../factory/line";
 import {
   groupTickets,
+  jobsFor,
   keepTicket,
+  linkedRepo,
+  loadId,
   NO_FILTERS,
   onLineIndex,
   placesFor,
   priorityOf,
   sortTickets,
-  sourcesFor,
+  spotFor,
+  spotGroups,
+  spotId,
   statusTone,
   toggleBatch,
   viewCounts,
@@ -19,6 +24,7 @@ import {
 
 const row = (key: string, more: Partial<Row> = {}): Row => ({
   source: "linear",
+  spot: { tracker: "linear" },
   key,
   title: `Ticket ${key}`,
   status: "Todo",
@@ -58,23 +64,96 @@ describe("tickets", () => {
     ]);
   });
 
-  it("read GitHub without a factory, and a factory's own tracker first", () => {
-    expect(sourcesFor({ path: "/c", name: "c" }, [])).toEqual(["github"]);
-    expect(sourcesFor({ path: "/c", name: "c" }, ["linear", "plane"])).toEqual([
-      "github",
-      "linear",
+  const factory = (path: string, config: object) =>
+    ({
+      settings: { path },
+      name: path.slice(1),
+      config: { tracker: "github", project: null, ...config },
+    }) as unknown as RepoView;
+  const eng = factory("/eng", { tracker: "linear", project: "eng" });
+  const anyTeam = factory("/any", { tracker: "linear", project: null });
+  const plane = factory("/game", {
+    tracker: "plane",
+    planeUrl: "https://plane.acme.dev/",
+    workspace: "acme",
+    project: "game",
+  });
+
+  it("list by tracker: GitHub by repo, Linear by team, Plane by project", () => {
+    const places = placesFor([eng, plane], ["/c"], (p) => p.slice(1));
+    const known = {
+      keys: ["linear"],
+      teams: [
+        { key: "ENG", name: "Engineering", projects: [{ id: "p1", name: "API" }] },
+        { key: "OPS", name: "Ops", projects: [] },
+      ],
+      plane: {},
+    };
+    const groups = spotGroups(places, [eng, plane], known);
+    expect(groups.map((g) => g.tracker)).toEqual(["github", "linear", "plane"]);
+    expect(groups[0]?.items.map((i) => i.name)).toEqual(["eng", "game", "c"]);
+    expect(groups[1]?.items.map((i) => [i.name, i.sub])).toEqual([
+      ["All teams", "Every open issue"],
+      ["Engineering", "ENG · 1 project"],
+      ["Ops", "OPS · 0 projects"],
     ]);
+    // Until Plane's own list is read, the project the factory names.
+    expect(groups[2]?.items.map((i) => i.spot)).toEqual([
+      { tracker: "plane", address: "https://plane.acme.dev", workspace: "acme", project: "GAME" },
+    ]);
+    const read = spotGroups(places, [plane], {
+      keys: [],
+      plane: { "https://plane.acme.dev|acme": [{ identifier: "WEB", name: "Website" }] },
+    });
+    expect(read.find((g) => g.tracker === "plane")?.items.map((i) => i.name)).toEqual(["Website"]);
+  });
+
+  it("offer to connect Linear until its key is saved", () => {
+    const groups = spotGroups([], [], { keys: [], plane: {} });
+    const linear = groups.find((g) => g.tracker === "linear");
+    expect(linear?.items).toEqual([]);
+    expect(linear?.connect?.spot).toEqual({ tracker: "linear" });
+    expect(groups.some((g) => g.tracker === "plane")).toBe(false);
+  });
+
+  it("send a spot's tickets to the factory linked to it, if one is", () => {
+    const repos = [eng, anyTeam, plane];
+    expect(linkedRepo({ tracker: "linear", team: "ENG" }, repos)).toBe("/eng");
+    expect(linkedRepo({ tracker: "linear", team: "OPS" }, repos)).toBe("/any");
+    expect(linkedRepo({ tracker: "linear", team: "OPS" }, [eng])).toBeUndefined();
+    expect(linkedRepo({ tracker: "linear" }, [eng])).toBeUndefined();
     expect(
-      sourcesFor({ path: "/a", name: "a", repo: repo("/a", "plane") }, [
-        "linear",
-      ]),
-    ).toEqual(["plane", "github", "linear"]);
-    expect(
-      sourcesFor({ path: "/a", name: "a", repo: repo("/a", "linear") }, [
-        "linear",
-      ]),
-    ).toEqual(["linear", "github"]);
-    expect(sourcesFor(undefined, [])).toEqual([]);
+      linkedRepo({ tracker: "plane", address: "https://plane.acme.dev", workspace: "acme", project: "GAME" }, repos),
+    ).toBe("/game");
+    expect(linkedRepo({ tracker: "github", repo: "/c" }, repos)).toBe("/c");
+  });
+
+  it("open on where a factory reads its tickets", () => {
+    expect(spotFor(eng)).toEqual({ tracker: "linear", team: "ENG" });
+    expect(spotFor(anyTeam)).toEqual({ tracker: "linear" });
+    expect(spotFor(plane)).toEqual({
+      tracker: "plane",
+      address: "https://plane.acme.dev",
+      workspace: "acme",
+      project: "GAME",
+    });
+    expect(spotFor(factory("/r", {}))).toEqual({ tracker: "github", repo: "/r" });
+  });
+
+  it("tell spots apart, a Linear project only for what's loaded", () => {
+    expect(spotId({ tracker: "github", repo: "C:\\Code\\App\\" })).toBe("github:c:/code/app");
+    expect(spotId({ tracker: "linear", team: "eng", project: "p1" })).toBe("linear:ENG");
+    expect(loadId({ tracker: "linear", team: "eng", project: "p1" })).toBe("linear:ENG/p1");
+  });
+
+  it("look for a GitHub issue on the line only in its own repo", () => {
+    const at = (path: string, source: string, key: string) => ({
+      ...job(source, key, { stage: "build" }),
+      repo: { settings: { path } } as RepoView,
+    });
+    const jobs = [at("/a", "github", "9"), at("/b", "github", "9"), at("/b", "linear", "ENG-1")];
+    expect(jobsFor({ tracker: "github", repo: "/a" }, jobs)).toHaveLength(1);
+    expect(jobsFor({ tracker: "linear" }, jobs)).toHaveLength(3);
   });
 
   it("know where they are on the line", () => {

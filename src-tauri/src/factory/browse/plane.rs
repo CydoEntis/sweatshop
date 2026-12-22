@@ -1,6 +1,7 @@
 //! Plane work items, through Plane's API with the person's own key. Plane runs wherever the
 //! team put it, so its address, workspace and project come from the repo's factory settings.
 
+use serde::Serialize;
 use serde_json::Value;
 
 use super::{Label, Listed, PAGE, Page, Query, color, http, plain_text, ticket_text};
@@ -39,25 +40,38 @@ pub fn address(raw: Option<&str>) -> Result<String, String> {
     Ok(url.to_owned())
 }
 
+/// The workspace's name as it is in Plane's web addresses, refusing anything else.
+fn workspace_of(raw: Option<&str>) -> Result<String, String> {
+    let workspace = raw.unwrap_or("").trim().to_owned();
+    let slug = workspace
+        .chars()
+        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_'));
+    if workspace.is_empty() || workspace.len() > MAX_SLUG || !slug {
+        return Err(
+            "set the Plane workspace (the name in its web address) in the factory settings".into(),
+        );
+    }
+    Ok(workspace)
+}
+
 impl Place {
     pub fn of(cfg: &Config) -> Result<Place, String> {
-        let address = address(cfg.plane_url.as_deref())?;
-        let workspace = cfg.workspace.as_deref().unwrap_or("").trim().to_owned();
-        let slug = workspace
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_'));
-        if workspace.is_empty() || workspace.len() > MAX_SLUG || !slug {
-            return Err(
-                "set the Plane workspace (the name in its web address) in the factory settings"
-                    .into(),
-            );
-        }
-        let project = cfg
-            .project
-            .as_deref()
-            .unwrap_or("")
-            .trim()
-            .to_ascii_uppercase();
+        Place::new(
+            cfg.plane_url.as_deref(),
+            cfg.workspace.as_deref(),
+            cfg.project.as_deref(),
+        )
+    }
+
+    /// A project in a workspace on a Plane address, each checked as the settings are.
+    pub fn new(
+        address_text: Option<&str>,
+        workspace: Option<&str>,
+        project: Option<&str>,
+    ) -> Result<Place, String> {
+        let address = address(address_text)?;
+        let workspace = workspace_of(workspace)?;
+        let project = project.unwrap_or("").trim().to_ascii_uppercase();
         if project.is_empty()
             || project.len() > MAX_PROJECT
             || !project.chars().all(|c| c.is_ascii_alphanumeric())
@@ -105,6 +119,46 @@ pub async fn me(key: &str, address: &str) -> Result<String, String> {
         .or_else(|| me["first_name"].as_str())
         .map(str::to_owned)
         .ok_or_else(|| "Plane didn't say whose key this is".into())
+}
+
+/// A project the key can see, by the identifier its tickets start with.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Project {
+    pub identifier: String,
+    pub name: String,
+}
+
+fn projects_of(all: &Value) -> Vec<Project> {
+    let mut out: Vec<Project> = results(all)
+        .iter()
+        .filter_map(|p| {
+            let identifier = p["identifier"].as_str()?.trim().to_ascii_uppercase();
+            let plain = !identifier.is_empty()
+                && identifier.len() <= MAX_PROJECT
+                && identifier.chars().all(|c| c.is_ascii_alphanumeric());
+            plain.then(|| Project {
+                name: p["name"].as_str().unwrap_or(&identifier).to_owned(),
+                identifier,
+            })
+        })
+        .collect();
+    out.sort_by_key(|p| p.name.to_lowercase());
+    out
+}
+
+/// Every project in a workspace that the key can see.
+pub async fn projects(
+    key: &str,
+    address_text: &str,
+    workspace: &str,
+) -> Result<Vec<Project>, String> {
+    let url = format!(
+        "{}/api/v1/workspaces/{}/projects/",
+        address(Some(address_text))?,
+        workspace_of(Some(workspace))?
+    );
+    Ok(projects_of(&get(key, &url).await?))
 }
 
 async fn project_id(key: &str, place: &Place) -> Result<String, String> {
@@ -384,6 +438,26 @@ mod tests {
             &place(),
         );
         assert_eq!(found.tickets[0].key, "ENG-6");
+    }
+
+    #[test]
+    fn workspaces_list_their_projects_by_name() {
+        let all = json!({ "results": [
+            { "identifier": "web", "name": "Website" },
+            { "identifier": "ENG", "name": "api" },
+            { "identifier": "../x", "name": "Odd" },
+            { "name": "No identifier" }
+        ]});
+        let projects = projects_of(&all);
+        assert_eq!(
+            projects
+                .iter()
+                .map(|p| (p.identifier.as_str(), p.name.as_str()))
+                .collect::<Vec<_>>(),
+            [("ENG", "api"), ("WEB", "Website")]
+        );
+        assert!(Place::new(Some("https://plane.x"), Some("acme"), Some("ENG")).is_ok());
+        assert!(Place::new(Some("https://plane.x"), Some("Acme Co"), Some("ENG")).is_err());
     }
 
     #[test]

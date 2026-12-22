@@ -388,15 +388,35 @@ pub async fn factory_line_save(repo: String, line: line::Line) -> Result<(), Str
     line::save(factory_repo(&repo)?, &line)
 }
 
-/// The repo's open tickets to pick from, from the tracker its factory settings name.
+/// The open tickets at a place in a tracker, to pick from: the Tickets page browses by tracker,
+/// not by the repo that works them.
 #[tauri::command]
-pub async fn factory_tickets(
-    repo: String,
+pub async fn tracker_tickets(
+    spot: browse::Spot,
     query: browse::Query,
-    source: Option<String>,
 ) -> Result<browse::Page, String> {
-    let root = Path::new(&repo);
-    browse::list(root, &browse_config(root, source)?, query).await
+    browse::list_at(&spot, query).await
+}
+
+/// One ticket's text from where it was listed, to read it, hand it in or put it in a chat.
+#[tauri::command]
+pub async fn tracker_ticket_text(spot: browse::Spot, key: String) -> Result<String, String> {
+    browse::text_at(&spot, &key).await
+}
+
+/// The Linear teams the saved key can see, with their projects, to browse by.
+#[tauri::command]
+pub async fn tracker_linear_teams() -> Result<Vec<browse::linear::Team>, String> {
+    browse::linear_teams().await
+}
+
+/// The projects in a Plane workspace a factory names, to browse by.
+#[tauri::command]
+pub async fn tracker_plane_projects(
+    address: String,
+    workspace: String,
+) -> Result<Vec<browse::plane::Project>, String> {
+    browse::plane_projects(&address, &workspace).await
 }
 
 #[tauri::command]
@@ -406,17 +426,6 @@ pub async fn factory_ticket_labels(
 ) -> Result<Vec<browse::Label>, String> {
     let root = Path::new(&repo);
     browse::labels(root, &browse_config(root, source)?).await
-}
-
-/// One ticket's text, to read before handing it in.
-#[tauri::command]
-pub async fn factory_ticket_text(
-    repo: String,
-    key: String,
-    source: Option<String>,
-) -> Result<String, String> {
-    let root = Path::new(&repo);
-    browse::text(root, &browse_config(root, source)?, &key).await
 }
 
 /// Where the setup would read tickets from, before anything is saved.
@@ -490,8 +499,7 @@ fn browse_config(root: &Path, source: Option<String>) -> Result<Config, String> 
     config::for_source(values)
 }
 
-/// The repo's settings, reading tickets from `source` instead of its own tracker: the Tickets
-/// page lists every source the repo can reach, not only the one it hands in from.
+/// The repo's settings, reading from `source` instead of its own tracker, for a source's labels.
 fn from(mut cfg: Config, source: Option<String>) -> Result<Config, String> {
     if let Some(source) = source {
         if !browse::SOURCES.contains(&source.as_str()) {

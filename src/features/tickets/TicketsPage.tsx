@@ -4,6 +4,7 @@ import {
   openWeb,
   trackerKeySave,
   type TicketSource,
+  type TicketSpot,
 } from "../../shared/api";
 import { folderColor, plural } from "../../shared/format";
 import { reportError } from "../../shared/problems";
@@ -32,7 +33,6 @@ import {
   type Filters,
   type Group,
   type OnLine,
-  type Place,
   type Priority,
   type Row,
   type StatusTone,
@@ -69,7 +69,8 @@ export function openTicket(t: Row) {
     );
 }
 
-/** One repo's tickets from its factory's tracker, to pick and hand to that factory. Read only toward the tracker. */
+/** One spot's tickets in a tracker, to read, work on in a chat, or pick and hand to the factory
+ * they go to. Read only toward the tracker. */
 export function TicketsPage({
   tickets,
   filters,
@@ -89,7 +90,7 @@ export function TicketsPage({
   const [open, setOpen] = useState<string>();
   const [result, setResult] = useState<string>();
   const set = (patch: Partial<Filters>) => onFilters({ ...filters, ...patch });
-  const { line, mine, place, source, load } = tickets;
+  const { line, mine, spot, load } = tickets;
   const shown = sortTickets(
     tickets.rows.filter((t) => keepTicket(t, filters, line, mine)),
     sort,
@@ -111,7 +112,9 @@ export function TicketsPage({
   const batchIndex = (t: Row) =>
     tickets.batch.findIndex((b) => ticketId(b) === ticketId(t));
   const pickable = Boolean(tickets.repo?.config);
-  const repoName = place?.name ?? "";
+  const repoName = tickets.targetPlace?.name ?? "";
+  const target = tickets.target;
+  const work = target ? (t: Row) => act.onWork(target, t) : undefined;
 
   const send = async (list: Row[]) => {
     setResult(undefined);
@@ -124,28 +127,39 @@ export function TicketsPage({
     );
   };
 
-  if (!place) {
+  if (!spot) {
     return (
       <PageShell>
         <PageHead />
         <div className="tk-state">
-          <h2 className="disp it">No repos yet</h2>
+          <h2 className="disp it">Nothing to browse yet</h2>
           <p className="dim">
-            Open a project in a git repo and its GitHub issues show here. Linear
-            shows too once its key is saved.
+            Open a project in a git repo and its GitHub issues show here, or
+            connect Linear to browse every team and project.
           </p>
-          <button
-            type="button"
-            className="btn-cream"
-            onClick={() => act.onFactory()}
-          >
-            <Stroke d={ICON.factory} size={14} />
-            Set up a factory
-          </button>
+          <div className="row gap10">
+            <button
+              type="button"
+              className="btn-cream"
+              onClick={() => tickets.pick({ tracker: "linear" })}
+            >
+              <TrackerLogo source="linear" size={14} />
+              Connect Linear
+            </button>
+            <button
+              type="button"
+              className="pg-btn"
+              onClick={() => act.onFactory()}
+            >
+              <Stroke d={ICON.factory} size={14} />
+              Set up a factory
+            </button>
+          </div>
         </div>
       </PageShell>
     );
   }
+  const source = spot.tracker;
 
   const head = (
     <PageHead
@@ -153,31 +167,32 @@ export function TicketsPage({
       ok={Boolean(load && !load.error && !load.loading)}
     />
   );
-  if (!source) return null;
   if (load?.error) {
     return (
       <PageShell>
         {head}
         <NotConnected
-          place={place}
-          source={source}
+          spot={spot}
+          name={tickets.item?.name ?? SOURCE_NAMES[source]}
           error={load.error}
           onCheck={tickets.refresh}
-          onFactory={pickable ? () => act.onFactory(place.path) : undefined}
+          onFactory={
+            pickable && target && tickets.repo?.config?.tracker === source
+              ? () => act.onFactory(target)
+              : undefined
+          }
         />
       </PageShell>
     );
   }
 
-  const bar = pickable ? (
-    <BatchBar
+  const bar = (
+    <SendBar
       tickets={tickets}
-      repoName={repoName}
       onSend={() => void send(tickets.batch)}
       onPaste={act.onPaste}
+      onSetup={() => act.onFactory(target)}
     />
-  ) : (
-    <FactoryOffer name={repoName} onSetup={() => act.onFactory(place.path)} />
   );
   if (opened) {
     const i = flat.findIndex((t) => ticketId(t) === open);
@@ -192,6 +207,7 @@ export function TicketsPage({
           pickable={pickable}
           handing={tickets.handing}
           result={result}
+          onWork={work && (() => work(opened))}
           onBack={() => setOpen(undefined)}
           onMove={(by) => {
             const next = flat[i + by];
@@ -199,7 +215,6 @@ export function TicketsPage({
           }}
           onSend={() => void send([opened])}
           onBatch={() => tickets.toggle(opened)}
-          repo={place.path}
           act={act}
         />
         {bar}
@@ -216,7 +231,7 @@ export function TicketsPage({
           {empty ? (
             <NoTickets
               source={source}
-              web={place.repo?.web ?? null}
+              web={tickets.web}
               onRefresh={tickets.refresh}
             />
           ) : (
@@ -347,7 +362,7 @@ export function TicketsPage({
                           onOpen={() => setOpen(ticketId(t))}
                           onBatch={() => tickets.toggle(t)}
                           onSend={() => void send([t])}
-                          onWork={() => act.onWork(place.path, t)}
+                          onWork={work && (() => work(t))}
                           onOpenJob={act.onOpenJob}
                         />
                       ))}
@@ -374,90 +389,71 @@ function PageShell({ children }: { children: ReactNode }) {
   );
 }
 
-/** The page's head: which repo, which tracker (a green dot once it reads; a menu when there's a choice), and when it last asked. */
+/** Where in the tracker a spot is, in a few words beside its name. */
+function spotDetail(spot: TicketSpot, tickets: Tickets): string | null {
+  if (spot.tracker === "github")
+    return tickets.web?.replace("https://github.com/", "") ?? null;
+  if (spot.tracker === "linear") return spot.team ?? "every team";
+  if (spot.tracker === "plane") return `${spot.workspace} · ${spot.project}`;
+  return ".factory/tickets/";
+}
+
+/** The page's head: which tracker and where in it (a green dot once it reads), a Linear project
+ * to narrow by, and when it last asked. */
 function PageHead({ tickets, ok }: { tickets?: Tickets; ok?: boolean }) {
-  const {
-    place,
-    source,
-    sources = [],
-    loading,
-    refresh: onRefresh,
-  } = tickets ?? {};
-  const where =
-    source === place?.repo?.config?.tracker ? place?.repo?.config : undefined;
-  const detail =
-    source === "linear"
-      ? where?.project
-        ? `team ${where.project}`
-        : null
-      : source === "plane"
-        ? where?.project
-          ? `project ${where.project}`
-          : null
-        : source === "github"
-          ? (place?.repo?.web?.replace("https://github.com/", "") ?? null)
-          : null;
+  const spot = tickets?.spot;
+  const choices = tickets?.projectChoices ?? [];
   return (
     <header className="pg-head">
       <h1 className="disp it">Tickets</h1>
       <Experimental />
-      {place && (
-        <span className="tk-chip mono">
-          <i
-            className="fx-dot"
-            style={{ background: folderColor(place.name) }}
-          />
-          {place.name}
+      {spot && tickets && (
+        <span className="tk-chip">
+          <SourceTile source={spot.tracker} />
+          <b>{tickets.item?.name ?? trackerName(spot.tracker)}</b>
+          <span className="mono tiny dim">{spotDetail(spot, tickets)}</span>
+          {ok && <i className="tk-ok" title="Connected" />}
         </span>
       )}
-      {source && tickets && sources.length > 1 ? (
+      {spot?.tracker === "linear" && tickets && choices.length > 0 && (
         <Select
-          label="Tracker"
-          value={source}
-          options={sources.map((s) => ({
-            value: s,
-            name: trackerName(s),
-            extra: <SourceTile source={s} />,
-          }))}
-          onChange={tickets.pickSource}
+          label="Project"
+          value={tickets.project ?? ""}
+          options={[
+            { value: "", name: "All projects" },
+            ...choices.map((p) => ({ value: p.id, name: p.name })),
+          ]}
+          onChange={tickets.pickProject}
         />
-      ) : (
-        source && (
-          <span className="tk-chip">
-            <SourceTile source={source} />
-            <b>{trackerName(source)}</b>
-            {detail && <span className="mono tiny dim">{detail}</span>}
-            {ok && <i className="tk-ok" title="Connected" />}
-          </span>
-        )
       )}
       <span className="grow" />
-      {onRefresh && source && (
+      {tickets && spot && (
         <button
           type="button"
           className="pg-refresh"
-          disabled={loading}
-          onClick={onRefresh}
+          disabled={tickets.loading}
+          onClick={tickets.refresh}
           title="Ask the tracker again"
         >
           <Stroke d={ICON.retry} size={13} />
-          {loading ? "Updating…" : "Updated"}
+          {tickets.loading ? "Updating…" : "Updated"}
         </button>
       )}
     </header>
   );
 }
 
-/** The tracker can't be read: which one and why, a key to fix it right here, or another tracker for the factory. */
+/** The tracker can't be read: which one and why, a key to fix it right here, or another tracker
+ * for the factory these tickets go to. */
 function NotConnected({
-  place,
-  source,
+  spot,
+  name,
   error,
   onCheck,
   onFactory,
 }: {
-  place: Place;
-  source: TicketSource;
+  spot: TicketSpot;
+  name: string;
   error: string;
   onCheck: () => void;
   onFactory?: () => void;
@@ -465,7 +461,9 @@ function NotConnected({
   const [key, setKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string>();
-  const keyed = source === "linear" || source === "plane";
+  const source = spot.tracker;
+  const keyed =
+    source === "linear" || source === "plane" ? source : undefined;
   const gh = source === "github" && /auth|login|logged/i.test(error);
   const check = async () => {
     setProblem(undefined);
@@ -473,9 +471,9 @@ function NotConnected({
       setSaving(true);
       try {
         await trackerKeySave(
-          source,
+          keyed,
           key.trim(),
-          place.repo?.config?.planeUrl ?? undefined,
+          spot.tracker === "plane" ? spot.address : undefined,
         );
         setKey("");
       } catch (e) {
@@ -491,8 +489,8 @@ function NotConnected({
     <div className="tk-state">
       <h2 className="disp it">Can't read {SOURCE_NAMES[source]} yet</h2>
       <p className="dim">
-        Sweatshop can't read {place.name}'s tickets from {SOURCE_NAMES[source]}{" "}
-        yet. Fix it here and the list loads.
+        Sweatshop can't read {name} from {SOURCE_NAMES[source]} yet. Fix it
+        here and the list loads.
       </p>
       <div className="tk-fix">
         <div className="row gap10">
@@ -575,28 +573,6 @@ function NoTickets({
         )}
       </div>
     </div>
-  );
-}
-
-/** A repo with no factory: its tickets are all here to read and work on in a chat; a factory is an option, not a gate. */
-function FactoryOffer({
-  name,
-  onSetup,
-}: {
-  name: string;
-  onSetup: () => void;
-}) {
-  return (
-    <footer className="tk-batch tk-offer">
-      <Stroke d={ICON.factory} size={14} />
-      <span className="grow small dim">
-        Want these worked for you? A factory for {name} turns picked tickets
-        into draft pull requests.
-      </span>
-      <button type="button" className="pg-btn" onClick={onSetup}>
-        Set up a factory
-      </button>
-    </footer>
   );
 }
 
@@ -684,7 +660,8 @@ function TicketRow({
   onOpen: () => void;
   onBatch: () => void;
   onSend: () => void;
-  onWork: () => void;
+  /** None until it's known which repo the ticket goes to. */
+  onWork?: () => void;
   onOpenJob: (dir: string) => void;
 }) {
   const stop = (fn: () => void) => (e: React.MouseEvent) => {
@@ -762,9 +739,12 @@ function TicketRow({
         <button
           type="button"
           className="icon-btn"
-          title="Work on it in a chat"
+          title={
+            onWork ? "Work on it in a chat" : "Pick which repo it goes to first"
+          }
           aria-label="Work on it in a chat"
-          onClick={stop(onWork)}
+          disabled={!onWork}
+          onClick={onWork && stop(onWork)}
         >
           <Stroke d={ICON.chat} size={13} />
         </button>
@@ -773,25 +753,86 @@ function TicketRow({
   );
 }
 
-/** The tickets picked so far, in the order the factory will take them. */
-function BatchBar({
+/** Where the tickets go, as a pick: factories first, then repos with none yet. */
+function TargetPick({ tickets }: { tickets: Tickets }) {
+  if (tickets.fixed)
+    return (
+      <span className="tk-into small">
+        <span className="tiny strong dim">INTO</span>
+        <span className="mono">{tickets.targetPlace?.name}</span>
+      </span>
+    );
+  return (
+    <span className="tk-into">
+      <span className="tiny strong dim">INTO</span>
+      <Select
+        label="Which repo these go to"
+        value={tickets.target ?? ""}
+        options={[
+          ...(tickets.target ? [] : [{ value: "", name: "Pick a repo" }]),
+          ...tickets.places.map((p) => ({
+            value: p.path,
+            name: p.repo ? p.name : `${p.name} (no factory)`,
+            extra: (
+              <i className="fx-dot" style={{ background: folderColor(p.name) }} />
+            ),
+          })),
+        ]}
+        onChange={(path) => path && tickets.pickTarget(path)}
+      />
+    </span>
+  );
+}
+
+/**
+ * The foot of the page: the repo the tickets go to, and, when it has a factory, the tickets
+ * picked so far in the order it will take them. A repo with no factory still takes them in a
+ * chat; a factory there is offered, not required.
+ */
+function SendBar({
   tickets,
-  repoName,
   onSend,
   onPaste,
+  onSetup,
 }: {
   tickets: Tickets;
-  repoName: string;
   onSend: () => void;
   onPaste: () => void;
+  onSetup: () => void;
 }) {
   const n = tickets.batch.length;
   const area = useRef<HTMLDivElement>(null);
   useEffect(() => {
     area.current?.scrollTo({ left: area.current.scrollWidth });
   }, [n]);
+  const name = tickets.targetPlace?.name;
+  if (!tickets.target)
+    return (
+      <footer className="tk-batch tk-offer">
+        <TargetPick tickets={tickets} />
+        <span className="grow small dim">
+          No factory reads these yet. Pick which repo they go to, to work on
+          them in a chat or hand them to its factory.
+        </span>
+      </footer>
+    );
+  if (!tickets.repo?.config)
+    return (
+      <footer className="tk-batch tk-offer">
+        <TargetPick tickets={tickets} />
+        <Stroke d={ICON.factory} size={14} />
+        <span className="grow small dim">
+          Want these worked for you? A factory for {name} turns picked tickets
+          into draft pull requests.
+        </span>
+        <button type="button" className="pg-btn" onClick={onSetup}>
+          Set up a factory
+        </button>
+      </footer>
+    );
   return (
     <footer className="tk-batch">
+      <TargetPick tickets={tickets} />
       <div className="tk-batch-list" ref={area}>
         {n === 0 ? (
           <span className="small dim">
@@ -839,7 +880,7 @@ function BatchBar({
         <Stroke d={ICON.send} size={13} width={2.4} />
         <span className="col">
           <span>{tickets.handing ? "Handing in…" : `Hand in ${n}`}</span>
-          <span className="tiny mono">into {repoName}</span>
+          <span className="tiny mono">to its factory</span>
         </span>
       </button>
     </footer>
