@@ -6,8 +6,11 @@ export type ThemeId = "soot" | "graphite" | "midnight" | "pitch" | "ironworks" |
 
 type Hsl = { h: number; s: number; l: number };
 
-/** Turns a shade's lightness over for the light themes: dark pages go light, pale text near black. */
-const lit = (l: number) => (l < 0.4 ? 0.99 - l * 0.9 : Math.max(0.05, 0.57 - (l - 0.4) * 0.95));
+/**
+ * Turns a shade's lightness over for the light themes: dark pages go light, pale text near black.
+ * The surfaces (page, panel, raised, borders) step down about 3% each, so they stay apart without borders.
+ */
+const lit = (l: number) => (l < 0.25 ? 0.985 - (l - 0.035) * 1.2 : l < 0.4 ? 0.727 - (l - 0.25) * 0.65 : Math.max(0.05, 0.57 - (l - 0.4) * 0.95));
 
 /**
  * The themes repaint the shades: backgrounds, borders and text. Rage colours (orange, red, yellow)
