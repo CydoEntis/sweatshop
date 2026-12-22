@@ -52,7 +52,7 @@ describe("card states", () => {
     expect(cardState(checking, true, undefined)).toMatchObject({ kind: "working", doing: "Running checks" });
   });
 
-  it("shows a job sent back by a failed inspection", () => {
+  it("shows a job sent back by a failed review", () => {
     const v = view({ stage: "build", rounds: [{ gate: "pass", code: "fail" }, {}] });
     expect(cardState(v, false, undefined)).toEqual({ kind: "sentBack", round: 2 });
   });
@@ -69,7 +69,7 @@ describe("waiting on you", () => {
     const risky = view({ stage: "needs-human", risk: "high", needs_human: { from: "spec", reason: "spec-approval", note: null } });
     expect(waitReason(risky)).toBe("Risky plan");
     const failed = view({ stage: "needs-human", rounds: [{}, {}, {}, {}], needs_human: { from: "review", reason: "round-cap", note: null } }, { notes: { stalled: null, runs: [], finished: null, roundsSeen: 1 } });
-    expect(waitReason(failed)).toBe("Failed inspection 3 times");
+    expect(waitReason(failed)).toBe("Failed review 3 times");
   });
 
   it("approves a plan into building and sends it back to the plan", () => {
@@ -113,7 +113,7 @@ describe("the floor", () => {
     expect(shippedSince([shipped], 3_000_000)).toHaveLength(0);
   });
 
-  it("pays more for a clean inspection, and more again for ships in a row", () => {
+  it("pays more for a clean review, and more again for ships in a row", () => {
     expect(shipBonuses(view({ rounds: [{ code: "pass" }] })).map((b) => b.points)).toEqual([1200, 400]);
     expect(shipBonuses(view({ rounds: [{}, {}] })).map((b) => b.points)).toEqual([1200]);
     expect(nextMult(1, 0, 10_000)).toBe(1.5);
@@ -131,7 +131,7 @@ describe("the floor", () => {
 describe("job files", () => {
   it("group by station, rounds in order", () => {
     const groups = fileGroups(["issue.md", "intake.md", "spec.md", "spec.superseded.md", "round-2/build.md", "round-1/build.md", "round-1/checks.md", "round-1/review-code.md", "feedback.md", "decision.md"]);
-    expect(groups.map((g) => g.name)).toEqual(["Ticket", "01 Intake", "02 Blueprint", "03 Assembly", "04 Inspection", "Your notes", "05 Sign-off"]);
+    expect(groups.map((g) => g.name)).toEqual(["Ticket", "01 Intake", "02 Plan", "03 Build", "04 Review", "Your notes", "05 Sign-off"]);
     expect(groups[3]?.files).toEqual(["round-1/build.md", "round-1/checks.md", "round-2/build.md"]);
   });
 });

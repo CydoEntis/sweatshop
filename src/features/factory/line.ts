@@ -1,12 +1,16 @@
 import type { FactoryStage, FloorView, JobView, Mark, RepoView } from "../../shared/api";
 
-/** The seven bins of the line, in order. Waiting on you sits between Sign-off and Shipped. */
+/**
+ * The seven bins of the line, in order, by the one set of names the whole app uses. Waiting on you
+ * sits between Sign-off and Shipped. The ids are the engine's stage names in job.json, which Maiker
+ * Factory reads too, so they stay as they are.
+ */
 export const LANES = [
   { id: "intake", n: "01", name: "Intake", does: "Reads the ticket, rates the risk" },
-  { id: "spec", n: "02", name: "Blueprint", does: "Writes the plan" },
-  { id: "build", n: "03", name: "Assembly", does: "Builds, then runs the checks" },
-  { id: "review", n: "04", name: "Inspection", does: "Reviewers judge the change" },
-  { id: "approve", n: "05", name: "Sign-off", does: "Final approval" },
+  { id: "spec", n: "02", name: "Plan", does: "Writes the plan" },
+  { id: "build", n: "03", name: "Build", does: "Builds, runs your checks, opens a draft PR" },
+  { id: "review", n: "04", name: "Review", does: "Reviewers judge the change" },
+  { id: "approve", n: "05", name: "Sign-off", does: "Marks the PR ready" },
   { id: "needs-human", n: "06", name: "Waiting on you", does: "Needs a human" },
   { id: "done", n: "07", name: "Shipped", does: "Pull requests out" },
 ] as const satisfies readonly { id: FactoryStage; n: string; name: string; does: string }[];
@@ -88,7 +92,7 @@ export function waitReason(v: JobView): string {
   const waiting = job?.needs_human;
   if (!job || !waiting) return "Needs you";
   if (waiting.reason === "spec-approval") return job.risk === "high" ? "Risky plan" : "Plan to approve";
-  if (waiting.reason === "round-cap") return `Failed inspection ${job.rounds.length - v.notes.roundsSeen} times`;
+  if (waiting.reason === "round-cap") return `Failed review ${job.rounds.length - v.notes.roundsSeen} times`;
   return "A question";
 }
 
@@ -134,7 +138,7 @@ export function repoLine(repo: RepoView, active: string[]): { running: number; w
   };
 }
 
-/** Points for a ship: a flat payout, more for a clean inspection, times the run of ships. */
+/** Points for a ship: a flat payout, more for a clean review, times the run of ships. */
 export const SHIP_POINTS = 1200;
 export const CLEAN_BONUS = 400;
 const MULT_STEP = 0.5;
@@ -144,7 +148,7 @@ export const MULT_WINDOW_MS = 2 * 60 * 1000;
 export function shipBonuses(v: JobView): { label: string; points: number }[] {
   const key = v.job ? jobLabel(v) : "a job";
   const clean = (v.job?.rounds.length ?? 0) <= 1;
-  return [{ label: `Shipped ${key}`, points: SHIP_POINTS }, ...(clean ? [{ label: "Clean inspection", points: CLEAN_BONUS }] : [])];
+  return [{ label: `Shipped ${key}`, points: SHIP_POINTS }, ...(clean ? [{ label: "Clean review", points: CLEAN_BONUS }] : [])];
 }
 
 /** The multiplier after a ship: ×1.5 for each ship within two minutes of the last, up to ×3. */
@@ -186,9 +190,9 @@ export function fileGroups(files: string[]): { name: string; files: string[] }[]
   const groups = [
     { name: "Ticket", files: files.filter((f) => f === "issue.md") },
     { name: "01 Intake", files: files.filter((f) => f.startsWith("intake")) },
-    { name: "02 Blueprint", files: files.filter((f) => f.startsWith("spec")) },
-    { name: "03 Assembly", files: inRounds((b) => b === "build.md" || b === "checks.md") },
-    { name: "04 Inspection", files: inRounds((b) => b.startsWith("review-")) },
+    { name: "02 Plan", files: files.filter((f) => f.startsWith("spec")) },
+    { name: "03 Build", files: inRounds((b) => b === "build.md" || b === "checks.md") },
+    { name: "04 Review", files: inRounds((b) => b.startsWith("review-")) },
     { name: "Your notes", files: files.filter((f) => f === "feedback.md") },
     { name: "05 Sign-off", files: files.filter((f) => f === "decision.md") },
   ];

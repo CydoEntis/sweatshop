@@ -109,7 +109,7 @@ fn apply(
         (Spec, Build) => {
             need(job_dir, SPEC, &[Verdict::Pass])?;
             if pauses(job, limits) {
-                return Err("this job waits for the user to approve its spec".into());
+                return Err("this job waits for the user to approve its plan".into());
             }
             enter_build(job);
         }

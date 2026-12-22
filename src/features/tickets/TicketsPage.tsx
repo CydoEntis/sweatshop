@@ -8,6 +8,7 @@ import {
 import { folderColor, plural } from "../../shared/format";
 import { reportError } from "../../shared/problems";
 import { CopyButton, ErrorNote } from "../../shared/ui/ErrorNote";
+import { Experimental } from "../../shared/ui/Experimental";
 import { ICON, Stroke } from "../../shared/ui/Icons";
 import { Age, Initials, Labels } from "../../shared/ui/PageBits";
 import { Select } from "../../shared/ui/Select";
@@ -399,6 +400,7 @@ function PageHead({ tickets, ok }: { tickets?: Tickets; ok?: boolean }) {
   return (
     <header className="pg-head">
       <h1 className="disp it">Tickets</h1>
+      <Experimental />
       {place && (
         <span className="tk-chip mono">
           <i

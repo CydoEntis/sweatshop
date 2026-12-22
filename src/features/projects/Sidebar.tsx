@@ -108,8 +108,8 @@ export function Sidebar({
   const sections: SectionInfo[] = [
     { id: "projects", icon: ICON.folder, label: "Projects", desc: "Chats with your crews", count: work.filter((p) => sideBucket(p) === "needs").length, tone: "needs", unread: unreadWhere(false) },
     { id: "bots", icon: ICON.bot, label: "Bots", desc: "Your characters and the Break Room", count: busyBots(projects, bots.roster).size, tone: "quiet", unread: unreadWhere(true) },
-    { id: "factory", icon: ICON.factory, label: "Factory", desc: "Tickets in, draft PRs out", count: pages.factory.waiting || pages.factory.running, tone: pages.factory.waiting ? "copper" : "quiet" },
-    { id: "tickets", icon: ICON.ticket, label: "Tickets", desc: "Pick work for the factory", count: pages.tickets.batch, tone: "amber" },
+    { id: "factory", icon: ICON.factory, label: "Factory", desc: "Tickets in, draft PRs out", count: pages.factory.waiting || pages.factory.running, tone: pages.factory.waiting ? "copper" : "quiet", experimental: true },
+    { id: "tickets", icon: ICON.ticket, label: "Tickets", desc: "Browse your trackers, pick work", count: pages.tickets.batch, tone: "amber", experimental: true },
     { id: "pulls", icon: ICON.pull, label: "Pull requests", desc: "Open pull requests across repos", count: pages.pulls.needs, tone: pages.pulls.failing ? "needs" : "quiet" },
   ];
 

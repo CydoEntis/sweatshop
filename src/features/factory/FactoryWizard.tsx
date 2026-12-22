@@ -4,6 +4,7 @@ import { errorText, factorySetup, factorySuggest, type RepoView } from "../../sh
 import { reportError } from "../../shared/problems";
 import type { Provider } from "../../shared/types";
 import { ErrorNote } from "../../shared/ui/ErrorNote";
+import { Experimental } from "../../shared/ui/Experimental";
 import { ICON, Stroke } from "../../shared/ui/Icons";
 import { blankForm, toSetup, type Form } from "./setupForm";
 import { CommandsStep, RepoStep, ReviewStep, StepHead, TicketsStep } from "./SetupSteps";
@@ -68,6 +69,7 @@ export function FactoryWizard({ repos, folders, start, agent, budget, onStarted,
     <div className="wz">
       <header className="wz-top">
         <h1 className="disp it">Set up a factory</h1>
+        <Experimental />
         <ol className="wz-steps">
           {STEPS.map((name, i) => (
             <li key={name} className={i === step ? "on" : i < step ? "done" : ""} aria-current={i === step ? "step" : undefined}>

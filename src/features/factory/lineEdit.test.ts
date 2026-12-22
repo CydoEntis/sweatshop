@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Line, LineView } from "../../shared/api";
-import { flaggedAreas, freshName, lineProblem, newReviewer, pickFrom, pickValue, shownText, workedBy } from "./lineEdit";
+import { flaggedAreas, freshName, lineProblem, newReviewer, pickFrom, pickValue, reviewersText, shownText, whoWorks, workedBy, workerText } from "./lineEdit";
 
 const line: Line = {
   intake: { kind: "builtIn", name: "intake" },
@@ -47,5 +47,23 @@ describe("editing the line", () => {
   it("names who works a station and the areas intake can flag", () => {
     expect(workedBy({ kind: "repo", name: "careful" })).toBe("Agent file");
     expect(flaggedAreas({ ...line, review: [...line.review, { name: "ui", when: "ui", pick: line.intake }, { name: "ui2", when: "ui", pick: line.intake }] })).toEqual(["ui"]);
+  });
+
+  it("says who works each station on the floor", () => {
+    expect(workerText({ kind: "builtIn", name: "builder" })).toBe("Sweatshop's built-in agent");
+    expect(workerText({ kind: "custom", text: "Be careful." })).toBe("Your own instructions");
+    expect(workerText({ kind: "repo", name: "careful" })).toBe(".claude/agents/careful.md");
+    expect(whoWorks(line, "spec")).toBe("Sweatshop's built-in agent");
+    expect(whoWorks(line, "review")).toBe("code reviewer");
+  });
+
+  it("lists the reviewers that always run, then the ones that join when flagged", () => {
+    const review = [
+      ...line.review,
+      { name: "ui", when: "ui", pick: { kind: "builtIn" as const, name: "reviewer-ui" } },
+      { name: "security", when: "security", pick: { kind: "repo" as const, name: "sec" } },
+    ];
+    expect(reviewersText(review)).toBe("code reviewer + ui, security when flagged, some yours");
+    expect(reviewersText([])).toBe("No reviewer always runs");
   });
 });

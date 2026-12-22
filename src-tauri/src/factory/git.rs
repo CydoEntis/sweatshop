@@ -266,7 +266,7 @@ pub async fn finish(
     let job = job::load(job_dir)?;
     let decided = job::read_verdict(&job_dir.join(job.round_file(job::DECISION)));
     if job.stage != Stage::Approve || decided != Ok(job::Verdict::Pass) {
-        return Err("a job finishes only from sign-off, after the approver passes it".into());
+        return Err("a job finishes only from Sign-off, once it passes the change".into());
     }
     let Some(pr) = job.pr else {
         return Err("this job has no pull request".into());

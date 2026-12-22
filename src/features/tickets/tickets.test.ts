@@ -91,7 +91,7 @@ describe("tickets", () => {
     });
     expect(line.get("linear:eng-1")).toMatchObject({
       kind: "moving",
-      station: "Assembly",
+      station: "Build",
     });
     expect(line.get("linear:eng-2")?.kind).toBe("waiting");
     expect(line.has("linear:eng-3")).toBe(false);

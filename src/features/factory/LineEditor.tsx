@@ -178,7 +178,7 @@ export function LineEditor({ view, line, onChange }: { view: LineView; line: Lin
         {on === "intake" && (
           <>
             <h4 className="fx-ed-label">Areas Intake can flag</h4>
-            <p className="tiny dim">A flagged area brings its reviewer into Inspection. Add a reviewer there to add an area.</p>
+            <p className="tiny dim">A flagged area brings its reviewer into Review. Add a reviewer there to add an area.</p>
             <div className="fx-chips">
               {areas.map((a) => (
                 <span key={a} className="fx-path mono">

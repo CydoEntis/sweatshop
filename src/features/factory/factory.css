@@ -451,7 +451,7 @@ button.fx-title:hover {
   height: 28px;
 }
 
-/* Sent back: a red wash, for a few seconds after the inspection fails. */
+/* Sent back: a red wash, for a few seconds after a review fails. */
 .fx-card.is-sentBack {
   background: color-mix(in srgb, var(--fx-red) 13%, var(--c-1a1612, #1a1612));
   box-shadow: inset 3px 0 0 var(--fx-red);

@@ -7,6 +7,7 @@ import { SandboxBadge } from "../sandbox/SandboxBadge";
 import { compactNumber, folderColor, withCommas } from "../../shared/format";
 import type { Provider, SandboxMode } from "../../shared/types";
 import { ErrorBody, ErrorNote } from "../../shared/ui/ErrorNote";
+import { Experimental } from "../../shared/ui/Experimental";
 import { ICON, Stroke } from "../../shared/ui/Icons";
 import { Select } from "../../shared/ui/Select";
 import { FactorySettings } from "./FactorySettings";
@@ -81,7 +82,7 @@ function ShipBurst({ burst }: { burst: Burst | undefined }) {
       <strong className="disp it">Shipped {shown.key}</strong>
       <span className="fx-burst-pts disp">+{withCommas(shown.points)}</span>
       <span className="tiny dim">
-        {shown.clean ? "+400 clean one-round inspection" : "Shipped"}
+        {shown.clean ? "+400 clean one-round review" : "Shipped"}
         {shown.mult > 1 && ` · ×${shown.mult} for ships in a row`}
       </span>
     </div>
@@ -272,6 +273,7 @@ export function FactoryFloor(p: FloorProps) {
       <header className="fx-head">
         <div className="row gap12 fx-head-top">
           <h1 className="disp it">Factory</h1>
+          <Experimental />
           {repos.length > 0 && (
             <Select
               label="Repo"
