@@ -25,6 +25,7 @@ type Submit =
   | { kind: "send"; words: string; agent?: AgentCall }
   | { kind: "toast"; text: string }
   | { kind: "btw"; question: string }
+  | { kind: "compact"; focus: string }
   | ({ kind: "skill" } & Command);
 
 /**
@@ -44,6 +45,7 @@ export function planSubmit(text: string, picked: Opt | undefined, agentSkills: r
   // `/src/app.ts is broken` is an order about a path, not a skill.
   if (command === "unknown" && first.indexOf("/", 1) > 0) return { kind: "send", words: text };
   if (command === "unknown" || !command) return { kind: "toast", text: `No skill called ${first}.` };
+  if (command.skill.id === "compact") return { kind: "compact", focus: command.rest.trim() };
   if (command.skill.id !== "btw") return { kind: "skill", ...command };
   return command.rest ? { kind: "btw", question: command.rest } : { kind: "toast", text: "Type your question after /btw." };
 }

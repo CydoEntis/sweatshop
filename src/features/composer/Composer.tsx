@@ -251,6 +251,9 @@ export function Composer(props: ComposerProps) {
         return void send(plan.words, mods, plan.agent);
       case "toast":
         return props.onToast(plan.text);
+      case "compact":
+        clearBox();
+        return props.onCompact(plan.focus);
       case "btw":
         clearBox();
         return props.onBtw(plan.question);

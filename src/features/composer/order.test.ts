@@ -22,6 +22,13 @@ describe("order", () => {
     expect(planSubmit("/dep now", { kind: "agent", skill: agentSkills[1]! }, agentSkills)).toEqual({ kind: "send", words: "/dep now", agent: { skill: agentSkills[1], args: "now" } });
   });
 
+  it("compacts when /compact is picked from the menu, the same as typing it", () => {
+    const compact = SKILLS.find((s) => s.id === "compact")!;
+    expect(planSubmit("/compact", undefined, [])).toEqual({ kind: "compact", focus: "" });
+    expect(planSubmit("/com", { kind: "sweat", skill: compact }, [])).toEqual({ kind: "compact", focus: "" });
+    expect(planSubmit("/compact keep the schema", undefined, [])).toEqual({ kind: "compact", focus: "keep the schema" });
+  });
+
   it("runs Sweatshop's skills, the highlighted one for a half-typed name", () => {
     expect(planSubmit("/review", undefined, [])).toMatchObject({ kind: "skill", skill: review });
     expect(planSubmit("/rev", { kind: "sweat", skill: review }, [])).toMatchObject({ kind: "skill", skill: review });
