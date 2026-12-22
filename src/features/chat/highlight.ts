@@ -46,8 +46,22 @@ export const canHighlight = (lang: string | undefined): lang is string => Boolea
  */
 export function highlightHtml(code: string, lang: string | undefined): string {
   if (!canHighlight(lang)) return escapeHtml(code);
-  return hljs.highlight(code, { language: lang, ignoreIllegals: true }).value;
+  const key = `${lang}\0${code}`;
+  const known = CACHE.get(key);
+  if (known !== undefined) {
+    CACHE.delete(key);
+    CACHE.set(key, known);
+    return known;
+  }
+  const html = hljs.highlight(code, { language: lang, ignoreIllegals: true }).value;
+  CACHE.set(key, html);
+  if (CACHE.size > CACHE_MAX) CACHE.delete(CACHE.keys().next().value!);
+  return html;
 }
+
+/** Streaming redraws the same finished code block on every word that follows it; highlighting it again each time was the biggest cost of a long reply. */
+const CACHE = new Map<string, string>();
+const CACHE_MAX = 400;
 
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
