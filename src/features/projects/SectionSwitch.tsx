@@ -48,7 +48,7 @@ export function SectionSwitch({ sections, current, onSection }: { sections: Sect
         </span>
       </button>
       {open && (
-        <div className="pop-menu sec-menu msgin" role="menu" aria-label="Sections">
+        <div className="pop-menu sec-menu" role="menu" aria-label="Sections">
           {sections.map((s) => (
             <button key={s.id} type="button" role="menuitemradio" aria-checked={s.id === current} className={`sec-item${s.id === current ? " on" : ""}`} onClick={() => pick(s.id)}>
               <span className="sec-icon">

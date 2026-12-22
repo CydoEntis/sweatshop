@@ -295,7 +295,7 @@
   flex-direction: column;
   gap: 2px;
   padding: 8px 8px 10px;
-  background: var(--c-0f0c0a, #0f0c0a);
+  background: var(--side-bg);
 }
 .side-machine {
   display: flex;
@@ -330,7 +330,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  border: 2px solid var(--c-0f0c0a, #0f0c0a);
+  border: 2px solid var(--side-bg);
 }
 .sm-text {
   flex: 1;
@@ -603,6 +603,19 @@
   left: 0;
   right: 0;
   min-width: 0;
+  transform-origin: top center;
+  animation: sec-drop 0.14s ease-out;
+}
+@keyframes sec-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scaleY(0.96);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sec-menu {
+    animation: none;
+  }
 }
 .sec-item {
   display: flex;
