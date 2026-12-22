@@ -127,64 +127,14 @@ export function TicketsPage({
     );
   };
 
-  if (!spot) {
-    return (
-      <PageShell>
-        <PageHead />
-        <div className="tk-state">
-          <h2 className="disp it">Nothing to browse yet</h2>
-          <p className="dim">
-            Open a project in a git repo and its GitHub issues show here, or
-            connect Linear to browse every team and project.
-          </p>
-          <div className="row gap10">
-            <button
-              type="button"
-              className="btn-cream"
-              onClick={() => tickets.pick({ tracker: "linear" })}
-            >
-              <TrackerLogo source="linear" size={14} />
-              Connect Linear
-            </button>
-            <button
-              type="button"
-              className="pg-btn"
-              onClick={() => act.onFactory()}
-            >
-              <Stroke d={ICON.factory} size={14} />
-              Set up a factory
-            </button>
-          </div>
-        </div>
-      </PageShell>
-    );
-  }
-  const source = spot.tracker;
-
+  const source = spot?.tracker;
+  const broken = Boolean(spot && load?.error);
   const head = (
     <PageHead
       tickets={tickets}
       ok={Boolean(load && !load.error && !load.loading)}
     />
   );
-  if (load?.error) {
-    return (
-      <PageShell>
-        {head}
-        <NotConnected
-          spot={spot}
-          name={tickets.item?.name ?? SOURCE_NAMES[source]}
-          error={load.error}
-          onCheck={tickets.refresh}
-          onFactory={
-            pickable && target && tickets.repo?.config?.tracker === source
-              ? () => act.onFactory(target)
-              : undefined
-          }
-        />
-      </PageShell>
-    );
-  }
 
   const bar = (
     <SendBar
@@ -194,7 +144,7 @@ export function TicketsPage({
       onSetup={() => act.onFactory(target)}
     />
   );
-  if (opened) {
+  if (opened && !broken) {
     const i = flat.findIndex((t) => ticketId(t) === open);
     return (
       <div className="pg-host">
@@ -222,169 +172,189 @@ export function TicketsPage({
     );
   }
 
-  const empty = !tickets.loading && tickets.rows.length === 0;
+  // What the table says when it has no rows: no tracker yet, one it can't read, or none open.
+  const note = !spot ? (
+    <TableNote title="Connect a ticket tracker">
+      <span className="dim">Pick one on the left, or connect Linear.</span>
+      <button
+        type="button"
+        className="btn-cream"
+        onClick={() => tickets.pick({ tracker: "linear" })}
+      >
+        <TrackerLogo source="linear" size={14} />
+        Connect Linear
+      </button>
+    </TableNote>
+  ) : load?.error ? (
+    <NotConnected
+      spot={spot}
+      error={load.error}
+      onCheck={tickets.refresh}
+      onFactory={
+        pickable && target && tickets.repo?.config?.tracker === spot.tracker
+          ? () => act.onFactory(target)
+          : undefined
+      }
+    />
+  ) : !tickets.loading && tickets.rows.length === 0 ? (
+    <NoTickets
+      source={spot.tracker}
+      web={tickets.web}
+      onRefresh={tickets.refresh}
+    />
+  ) : undefined;
   return (
     <div className="pg-host">
       <div className="pg">
         <div className="pg-main">
           {head}
-          {empty ? (
-            <NoTickets
-              source={source}
-              web={tickets.web}
-              onRefresh={tickets.refresh}
-            />
-          ) : (
-            <>
-              <div className="pg-tabs" role="tablist" aria-label="Views">
-                {VIEWS.map((v) => (
-                  <button
-                    key={v.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={filters.view === v.id}
-                    className={`pg-filter${filters.view === v.id ? " on" : ""}`}
-                    onClick={() => set({ view: v.id })}
-                  >
-                    {v.name}
-                    <span className="pg-count">{counts[v.id]}</span>
-                  </button>
-                ))}
-                <span className="grow" />
-                <Select
-                  label="Group"
-                  value={group}
-                  options={GROUPS.map((g) => ({
-                    value: g.id,
-                    name: g.id === "none" ? "Group" : `Group: ${g.name}`,
-                  }))}
-                  onChange={setGroup}
-                />
-                <Select
-                  label="Sort"
-                  value={sort}
-                  options={TICKET_SORTS.map((s) => ({
-                    value: s.id,
-                    name: `Sort: ${s.name}`,
-                  }))}
-                  onChange={setSort}
-                />
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label={up ? "Oldest first" : "Newest first"}
-                  onClick={() => setUp(!up)}
-                >
-                  <Stroke d={up ? ICON.up : ICON.down} size={13} width={2.4} />
-                </button>
-              </div>
-              <div className="pg-tools">
-                <label className="pg-search">
-                  <Stroke d={ICON.search} size={13} />
-                  <input
-                    className="field"
-                    placeholder="Search id, title or label"
-                    value={filters.search}
-                    onChange={(e) => set({ search: e.target.value })}
-                  />
-                </label>
-                <Select
-                  label="Status"
-                  value={filters.status}
-                  options={STATUS_OPTIONS}
-                  onChange={(status) => set({ status })}
-                />
-                <Select
-                  label="Label"
-                  value={filters.label}
-                  options={[
-                    { value: "", name: "Label: any" },
-                    ...labels.map((l) => ({ value: l, name: l })),
-                  ]}
-                  onChange={(label) => set({ label })}
-                />
-                <Select
-                  label="Priority"
-                  value={filters.priority}
-                  options={[
-                    { value: "" as Priority | "", name: "Priority: any" },
-                    ...PRIORITIES.map((p) => ({ value: p, name: cap(p) })),
-                  ]}
-                  onChange={(priority) => set({ priority })}
-                />
-              </div>
-              {load?.more && (
-                <p className="pg-note small dim">
-                  {SOURCE_NAMES[source]} has more than 50 open. Showing the
-                  newest 50; search to narrow.
-                </p>
-              )}
-              {result && <p className="pg-note small">{result}</p>}
-
-              <div
-                className="pg-table scrolly"
-                role="table"
-                aria-label="Tickets"
+          <div className="pg-tabs" role="tablist" aria-label="Views">
+            {VIEWS.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                role="tab"
+                aria-selected={filters.view === v.id}
+                className={`pg-filter${filters.view === v.id ? " on" : ""}`}
+                onClick={() => set({ view: v.id })}
               >
-                <div className="pg-row pg-th tk-cols" role="row">
-                  <span />
-                  <span>Id</span>
-                  <span>Title</span>
-                  <span className="tk-wide">Labels</span>
-                  <span>Status</span>
-                  <span>Priority</span>
-                  <span />
-                  <span>Age</span>
-                  <span />
-                </div>
-                {tickets.loading && tickets.rows.length === 0 ? (
-                  <Skeleton rows={7} label="Loading tickets" icon />
-                ) : flat.length === 0 ? (
-                  <p className="pg-empty">
-                    Nothing matches. Clear the search or a filter.
-                  </p>
-                ) : (
-                  groups.map((g) => (
-                    <div key={g.id} className="col gap2" role="rowgroup">
-                      {g.name && (
-                        <span className="tk-group">
-                          {g.name} <span className="dim">{g.rows.length}</span>
-                        </span>
-                      )}
-                      {g.rows.map((t) => (
-                        <TicketRow
-                          key={ticketId(t)}
-                          t={t}
-                          now={now}
-                          place={batchIndex(t)}
-                          pickable={pickable}
-                          onLine={line.get(ticketId(t))}
-                          onOpen={() => setOpen(ticketId(t))}
-                          onBatch={() => tickets.toggle(t)}
-                          onSend={() => void send([t])}
-                          onWork={work && (() => work(t))}
-                          onOpenJob={act.onOpenJob}
-                        />
-                      ))}
-                    </div>
-                  ))
-                )}
-              </div>
-            </>
+                {v.name}
+                <span className="pg-count">{counts[v.id]}</span>
+              </button>
+            ))}
+            <span className="grow" />
+            <Select
+              label="Group"
+              value={group}
+              options={GROUPS.map((g) => ({
+                value: g.id,
+                name: g.id === "none" ? "Group" : `Group: ${g.name}`,
+              }))}
+              onChange={setGroup}
+            />
+            <Select
+              label="Sort"
+              value={sort}
+              options={TICKET_SORTS.map((s) => ({
+                value: s.id,
+                name: `Sort: ${s.name}`,
+              }))}
+              onChange={setSort}
+            />
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={up ? "Oldest first" : "Newest first"}
+              onClick={() => setUp(!up)}
+            >
+              <Stroke d={up ? ICON.up : ICON.down} size={13} width={2.4} />
+            </button>
+          </div>
+          <div className="pg-tools">
+            <label className="pg-search">
+              <Stroke d={ICON.search} size={13} />
+              <input
+                className="field"
+                placeholder="Search id, title or label"
+                value={filters.search}
+                onChange={(e) => set({ search: e.target.value })}
+              />
+            </label>
+            <Select
+              label="Status"
+              value={filters.status}
+              options={STATUS_OPTIONS}
+              onChange={(status) => set({ status })}
+            />
+            <Select
+              label="Label"
+              value={filters.label}
+              options={[
+                { value: "", name: "Label: any" },
+                ...labels.map((l) => ({ value: l, name: l })),
+              ]}
+              onChange={(label) => set({ label })}
+            />
+            <Select
+              label="Priority"
+              value={filters.priority}
+              options={[
+                { value: "" as Priority | "", name: "Priority: any" },
+                ...PRIORITIES.map((p) => ({ value: p, name: cap(p) })),
+              ]}
+              onChange={(priority) => set({ priority })}
+            />
+          </div>
+          {load?.more && source && (
+            <p className="pg-note small dim">
+              {SOURCE_NAMES[source]} has more than 50 open. Showing the
+              newest 50; search to narrow.
+            </p>
           )}
+          {result && <p className="pg-note small">{result}</p>}
+
+          <div
+            className="pg-table scrolly"
+            role="table"
+            aria-label="Tickets"
+          >
+            <div className="pg-row pg-th tk-cols" role="row">
+              <span />
+              <span>Id</span>
+              <span>Title</span>
+              <span className="tk-wide">Labels</span>
+              <span>Status</span>
+              <span>Priority</span>
+              <span />
+              <span>Age</span>
+              <span />
+            </div>
+            {note ?? (tickets.loading && tickets.rows.length === 0 ? (
+              <Skeleton rows={7} label="Loading tickets" icon />
+            ) : flat.length === 0 ? (
+              <p className="pg-empty">
+                Nothing matches. Clear the search or a filter.
+              </p>
+            ) : (
+              groups.map((g) => (
+                <div key={g.id} className="col gap2" role="rowgroup">
+                  {g.name && (
+                    <span className="tk-group">
+                      {g.name} <span className="dim">{g.rows.length}</span>
+                    </span>
+                  )}
+                  {g.rows.map((t) => (
+                    <TicketRow
+                      key={ticketId(t)}
+                      t={t}
+                      now={now}
+                      place={batchIndex(t)}
+                      pickable={pickable}
+                      onLine={line.get(ticketId(t))}
+                      onOpen={() => setOpen(ticketId(t))}
+                      onBatch={() => tickets.toggle(t)}
+                      onSend={() => void send([t])}
+                      onWork={work && (() => work(t))}
+                      onOpenJob={act.onOpenJob}
+                    />
+                  ))}
+                </div>
+              ))
+            ))}
+          </div>
         </div>
       </div>
-      {bar}
+      {spot && !broken && bar}
     </div>
   );
 }
 
-function PageShell({ children }: { children: ReactNode }) {
+/** A message in the table's body, where the rows would be. */
+function TableNote({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="pg-host">
-      <div className="pg">
-        <div className="pg-main">{children}</div>
-      </div>
+    <div className="tk-state" role="row">
+      <h2 className="disp it">{title}</h2>
+      {children}
     </div>
   );
 }
@@ -447,13 +417,11 @@ function PageHead({ tickets, ok }: { tickets?: Tickets; ok?: boolean }) {
  * for the factory these tickets go to. */
 function NotConnected({
   spot,
-  name,
   error,
   onCheck,
   onFactory,
 }: {
   spot: TicketSpot;
-  name: string;
   error: string;
   onCheck: () => void;
   onFactory?: () => void;
@@ -486,12 +454,7 @@ function NotConnected({
     onCheck();
   };
   return (
-    <div className="tk-state">
-      <h2 className="disp it">Can't read {SOURCE_NAMES[source]} yet</h2>
-      <p className="dim">
-        Sweatshop can't read {name} from {SOURCE_NAMES[source]} yet. Fix it
-        here and the list loads.
-      </p>
+    <TableNote title={`Connect ${SOURCE_NAMES[source]}`}>
       <div className="tk-fix">
         <div className="row gap10">
           <SourceTile source={source} />
@@ -527,10 +490,6 @@ function NotConnected({
             <Stroke d={ICON.retry} size={13} width={2.2} />
             {saving ? "Saving…" : "Check again"}
           </button>
-          <span className="small dim">
-            Sweatshop only reads tickets. It never edits, comments or moves
-            them.
-          </span>
         </div>
       </div>
       {onFactory && (
@@ -538,7 +497,7 @@ function NotConnected({
           Use a different tracker for this factory
         </button>
       )}
-    </div>
+    </TableNote>
   );
 }
 
@@ -554,12 +513,7 @@ function NoTickets({
 }) {
   const link = source === "github" && web ? `${web}/issues` : null;
   return (
-    <div className="tk-state">
-      <h2 className="disp it">No open tickets in {SOURCE_NAMES[source]}</h2>
-      <p className="dim">
-        Everything's closed, or nothing's been filed yet. New tickets show here
-        once they're open.
-      </p>
+    <TableNote title={`No open tickets in ${SOURCE_NAMES[source]}`}>
       <div className="row gap10">
         <button type="button" className="pg-btn" onClick={onRefresh}>
           <Stroke d={ICON.retry} size={13} />
@@ -572,7 +526,7 @@ function NoTickets({
           </a>
         )}
       </div>
-    </div>
+    </TableNote>
   );
 }
 

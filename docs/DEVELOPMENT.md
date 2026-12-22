@@ -179,15 +179,15 @@ in their page heads: they work, but their screens and settings may still change.
 
 The factory turns tickets into draft pull requests with nobody typing. The engine runs in the
 background service, so it keeps working with the window closed; Factory in the sidebar shows the
-floor. The floor always shows **the line**, whether or not anything is on it: the five stations in
-order, each with who works it and an **Edit** button that opens Factory settings on that station,
-then Waiting on you and Shipped. Below it, one lane per station with a card per job, or "Line clear"
-when there are none. **Add tickets** is the one way in: pick them from the tracker (the Tickets page,
-opened on where that factory reads), paste ids or links, or write a ticket's text. The header's
-buttons say what they do: Pause, the sandbox, Settings, Pull requests. Open a card for its plan,
-reports and each station's run, and approve or send back from there. A daily token budget (the last
-24 hours, for the whole floor) holds every job once it's spent. Until it's closed once, a short
-"What happens next" under the line tells the line in plain words; "How it works" brings it back.
+floor: one lane per station, then Waiting on you and Shipped, with a card per job. The lanes are
+always there: on a clear floor every lane stays open and Intake offers **Add tickets** (or **Set up
+a factory** before there is one); once there's work, empty lanes shrink to strips. Each station's
+lane has a gear that opens Factory settings on that station. **Add tickets** in the header is the
+one way in: pick them from the tracker (the Tickets page, opened on where that factory reads),
+paste ids or links, or write a ticket's text. The header's buttons say what they do: Pause, the
+sandbox, Settings, Pull requests. Open a card for its plan, reports and each station's run, and
+approve or send back from there. A daily token budget (the last 24 hours, for the whole floor)
+holds every job once it's spent.
 
 **The line.** Each ticket becomes a job that moves down fixed stations, called the same everywhere in
 the app: **Intake** (accept, reject or ask; rate the risk; flag UI or security), **Plan**, **Build**
@@ -210,7 +210,8 @@ sidebar lists GitHub's issues per repo (factory repos first, then project folder
 key is saved (the whole workspace, then every team the key can see; the page's head narrows a team,
 or the whole workspace, to one project), Plane's projects in each workspace a factory names, and the
 repos whose factory reads ticket files. Quick views cover all open, mine, not on the line, and urgent
-and high. Every ticket goes to a repo, shown at the foot of the page: by default the one whose factory
+and high. The table is always there: with no tracker picked, one it can't read, or nothing open, it
+says so where the rows would be. Every ticket goes to a repo, shown at the foot of the page: by default the one whose factory
 is linked to that spot (a GitHub repo's own; for Linear the factory set to that team, else one that
 reads every team; for Plane the factory on that project), otherwise whichever repo the boss picks.
 Ticket files only go to their own repo. A repo with no factory takes tickets into a chat and offers a

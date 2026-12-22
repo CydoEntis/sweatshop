@@ -16,10 +16,8 @@ import { HandIn } from "./HandIn";
 import { JobCard, ShippedRow, type CardActs } from "./JobCard";
 import { JobDrawer } from "./JobDrawer";
 import { allJobs, holdReason, isShipped, LANES, laneOf, shipBonuses, tally, todayStart, type FloorJob, type LaneId } from "./line";
-import { LINE, type TileKey } from "./lineEdit";
-import { LineStrip } from "./LineStrip";
+import type { TileKey } from "./lineEdit";
 import type { Burst } from "./useFactory";
-import { useExplained, WhatNext } from "./WhatNext";
 
 const ALL = "";
 /** A lane with nothing in it shrinks to a strip this wide. */
@@ -91,53 +89,30 @@ function ShipBurst({ burst }: { burst: Burst | undefined }) {
   );
 }
 
-/** Before any factory: what one does, the way in, and the five stations it runs a ticket through. */
-function NoFactory({ onSetup }: { onSetup: () => void }) {
-  return (
-    <div className="fx-hello">
-      <div className="fx-hello-pitch">
-        <h2 className="disp it">
-          Tickets in.
-          <br />
-          Draft pull requests out.
-        </h2>
-        <p className="dim">A factory watches one repo's tickets. Hand it a batch and each ticket goes down the line on its own until it's a draft pull request. You approve risky plans, yell when it's wrong, and merge.</p>
-        <div className="row gap10">
-          <button type="button" className="btn-hot" onClick={onSetup}>
-            <Stroke d={ICON.factory} size={15} width={2} />
-            Set up a factory
-          </button>
-        </div>
-        <span className="small faint">Two short steps: the repo, then where its tickets come from. Everything else gets a sensible default you can change later.</span>
-      </div>
-      <ol className="fx-hello-line" aria-label="The line">
-        <li className="tiny strong dim fx-hello-label">THE LINE</li>
-        {LINE.map((t) => (
-          <li key={t.key} className="fx-hello-st">
-            <span className="fx-tile-n mono">{t.n}</span>
-            <span className="col gap2">
-              <b>{t.name}</b>
-              <span className="small dim">{t.does}</span>
-            </span>
-          </li>
-        ))}
-        <li className="fx-hello-out small strong">→ Draft pull request. You merge.</li>
-      </ol>
-    </div>
-  );
-}
+/** The lanes with a station behind them, which a gear on the lane opens in the settings. */
+const STATION_LANES: readonly LaneId[] = ["intake", "spec", "build", "review", "approve"];
 
-function Lane({ id, jobs, children }: { id: LaneId; jobs: FloorJob[]; children: ReactNode }) {
+/**
+ * One lane of the floor. With nothing in it, it shrinks to a strip while other lanes have work,
+ * and stays open when the whole floor is clear, so the floor always looks like itself.
+ */
+function Lane({ id, jobs, shrink, edit, children }: { id: LaneId; jobs: FloorJob[]; shrink: boolean; edit?: { title: string; onEdit: () => void }; children?: ReactNode }) {
   const lane = LANES.find((l) => l.id === id)!;
-  const empty = jobs.length === 0;
+  const busy = jobs.length > 0;
+  const strip = !busy && shrink;
   return (
-    <section className={`fx-lane ${id}${empty ? " empty" : ""}`} aria-label={lane.name}>
+    <section className={`fx-lane ${id}${busy ? " busy" : ""}${strip ? " empty" : ""}`} aria-label={lane.name}>
       <header title={lane.does}>
         <span className="mono faint">{lane.n}</span>
         <span className="fx-lane-name">{lane.name}</span>
-        {!empty && <span className="fx-lane-count">{jobs.length}</span>}
+        {busy && <span className="fx-lane-count">{jobs.length}</span>}
+        {edit && (
+          <button type="button" className="icon-btn fx-lane-gear" title={edit.title} aria-label={edit.title} onClick={edit.onEdit}>
+            <Stroke d={ICON.gear} size={12} width={2} />
+          </button>
+        )}
       </header>
-      {!empty && <div className="fx-lane-body scrolly">{children}</div>}
+      {!strip && <div className="fx-lane-body scrolly">{children}</div>}
     </section>
   );
 }
@@ -242,18 +217,17 @@ export function FactoryFloor(p: FloorProps) {
   const since = todayStart(new Date(now));
   const points = jobs.filter(({ view: v }) => isShipped(v) && (v.notes.finished ?? 0) * 1000 >= since).reduce((s, j) => s + shipBonuses(j.view).reduce((a, b) => a + b.points, 0), 0);
   const byLane = (id: LaneId) => jobs.filter(({ view: v }) => laneOf(v) === id).sort((a, b) => (id === "done" ? (b.view.notes.finished ?? 0) - (a.view.notes.finished ?? 0) : 0));
-  const columns = LANES.map((l) => (byLane(l.id).length ? (l.id === "done" ? "minmax(150px, 0.8fr)" : l.id === "needs-human" ? "minmax(220px, 1.4fr)" : "minmax(170px, 1fr)") : EMPTY_LANE)).join(" ");
+  // A clear floor keeps every lane open; once there's work, the empty ones shrink to strips.
+  const clear = jobs.length === 0;
+  const columns = LANES.map((l) => (clear ? "minmax(0, 1fr)" : byLane(l.id).length ? (l.id === "done" ? "minmax(150px, 0.8fr)" : l.id === "needs-human" ? "minmax(220px, 1.4fr)" : "minmax(170px, 1fr)") : EMPTY_LANE)).join(" ");
   const acts: CardActs = { open: p.onOpenJob, act: (a) => void act(a) };
   const opened = p.openJob ? allJobs(view).find((j) => j.view.dir === p.openJob) : undefined;
   // One repo answers for the floor's controls when it shows them all: the first.
   const handInRepo = p.repo || repos[0]?.settings.path || "";
   const lineName = repos.length > 1 ? repos.find((r) => r.settings.path === handInRepo)?.name : undefined;
-  // The strip is one repo's line, so its counts are that repo's jobs.
-  const lineJobs = p.repo ? jobs : allJobs(view, handInRepo);
   const [handIn, setHandIn] = useState<"ids" | "text">();
   const [handTo, setHandTo] = useState(handInRepo);
   const [station, setStation] = useState<TileKey>();
-  const explained = useExplained();
   const add = (way: AddWay) => {
     if (way === "pick") return p.onTickets(handInRepo);
     setHandTo(handInRepo);
@@ -261,7 +235,13 @@ export function FactoryFloor(p: FloorProps) {
   };
   const settings = (at?: TileKey) => {
     setStation(at);
-    p.onSetup({ repo: handInRepo });
+    p.onSetup(repos.length ? { repo: handInRepo } : {});
+  };
+  const editLane = (id: LaneId) => {
+    if (!STATION_LANES.includes(id)) return undefined;
+    const name = LANES.find((l) => l.id === id)?.name ?? id;
+    const title = repos.length ? `Edit ${name}${lineName ? ` for ${lineName}` : ""}` : `Set up a factory to edit ${name}`;
+    return { title, onEdit: () => settings(id as TileKey) };
   };
   const paused = view?.floor.paused ?? false;
 
@@ -331,6 +311,12 @@ export function FactoryFloor(p: FloorProps) {
               <AddTickets onAdd={add} />
             </>
           )}
+          {repos.length === 0 && (
+            <button type="button" className="btn-hot" onClick={() => p.onSetup({})}>
+              <Stroke d={ICON.factory} size={14} width={2} />
+              Set up a factory
+            </button>
+          )}
         </div>
         {repos.length > 0 && (
           <div className="row gap14 fx-tally">
@@ -380,34 +366,28 @@ export function FactoryFloor(p: FloorProps) {
           </span>
         </div>
       )}
-      {repos.length > 0 && <LineStrip repo={handInRepo} repoName={lineName} counts={(lane) => lineJobs.filter(({ view: v }) => laneOf(v) === lane).length} onEdit={settings} onExplain={explained.open} />}
-      {repos.length > 0 && explained.shown && <WhatNext onClose={explained.close} />}
-      {repos.length === 0 && view ? (
-        <NoFactory onSetup={() => p.onSetup({})} />
-      ) : jobs.length === 0 ? (
-        <div className="fx-empty">
-          <h2 className="disp it">Line clear.</h2>
-          <p className="dim small">Nothing on the line yet. Add tickets and the crew starts on them.</p>
-          <AddTickets hot onAdd={add} />
-        </div>
-      ) : (
-        <div className="fx-lanes" style={{ gridTemplateColumns: columns }}>
-          {LANES.map((l) => {
-            const inLane = byLane(l.id);
-            return (
-              <Lane key={l.id} id={l.id} jobs={inLane}>
-                {inLane.map((j) =>
-                  l.id === "done" ? (
-                    <ShippedRow key={j.view.dir} job={j} now={now} acts={acts} />
-                  ) : (
-                    <JobCard key={j.view.dir} job={j} active={view?.active.includes(j.view.dir) ?? false} held={held} many={many} dense={inLane.length > 4} now={now} sentBackAt={p.sentBack[j.view.dir]} acts={acts} />
-                  ),
-                )}
-              </Lane>
-            );
-          })}
-        </div>
-      )}
+      <div className="fx-lanes" style={{ gridTemplateColumns: columns }}>
+        {LANES.map((l) => {
+          const inLane = byLane(l.id);
+          return (
+            <Lane key={l.id} id={l.id} jobs={inLane} shrink={!clear} edit={editLane(l.id)}>
+              {clear && l.id === "intake" && (
+                <button type="button" className="fx-lane-add" onClick={() => (repos.length ? add("pick") : p.onSetup({}))}>
+                  <Stroke d={ICON.plus} size={13} width={2.4} />
+                  {repos.length ? "Add tickets" : "Set up a factory"}
+                </button>
+              )}
+              {inLane.map((j) =>
+                l.id === "done" ? (
+                  <ShippedRow key={j.view.dir} job={j} now={now} acts={acts} />
+                ) : (
+                  <JobCard key={j.view.dir} job={j} active={view?.active.includes(j.view.dir) ?? false} held={held} many={many} dense={inLane.length > 4} now={now} sentBackAt={p.sentBack[j.view.dir]} acts={acts} />
+                ),
+              )}
+            </Lane>
+          );
+        })}
+      </div>
       <ShipBurst burst={p.burst} />
       {opened && <JobDrawer job={opened} act={(a) => void act(a)} onClose={() => p.onOpenJob(undefined)} shake={p.shake} />}
       {handIn && repos.length > 0 && (

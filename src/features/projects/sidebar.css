@@ -620,8 +620,8 @@
   flex: none;
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   border-radius: 8px;
   background: var(--c-221d18, #221d18);
   color: var(--dim);
@@ -629,24 +629,15 @@
 .sec-item.on .sec-icon {
   color: var(--orange);
 }
-.sec-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
-}
 .sec-label {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 6px;
   font-size: 13.5px;
   font-weight: 700;
   color: var(--ink);
-}
-.sec-desc {
-  font-size: 11.5px;
-  color: var(--dim2);
-  line-height: 1.3;
 }
 .sec-badge {
   flex: none;
@@ -672,24 +663,6 @@
 .sec-badge.quiet {
   background: var(--c-2a231d, #2a231d);
   color: var(--dim);
-}
-.sec-foot {
-  display: flex;
-  justify-content: space-between;
-}
-.sec-foot .menu-item {
-  color: var(--dim);
-  font-weight: 600;
-  font-size: 13px;
-  text-decoration: none;
-}
-.sec-foot .menu-item:hover {
-  color: var(--ink);
-}
-.sec-q {
-  width: 14px;
-  text-align: center;
-  font-weight: 800;
 }
 .side-item-off {
   color: var(--orange);

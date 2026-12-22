@@ -181,14 +181,51 @@
   text-align: center;
   line-height: 18px;
 }
-.fx-lane.needs-human:not(.empty) {
+.fx-lane.needs-human.busy {
   background: color-mix(in srgb, var(--copper) 7%, var(--c-110f0d, #110f0d));
 }
-.fx-lane.needs-human:not(.empty) > header {
+.fx-lane.needs-human.busy > header {
   color: var(--copper);
 }
-.fx-lane.done:not(.empty) > header {
+.fx-lane.done.busy > header {
   color: var(--fx-green);
+}
+/* The gear on a station's lane opens that station in the settings. */
+.fx-lane-gear {
+  margin-left: auto;
+  width: 22px;
+  height: 22px;
+  color: var(--dim2);
+}
+.fx-lane-count ~ .fx-lane-gear {
+  margin-left: 0;
+}
+.fx-lane:hover .fx-lane-gear {
+  color: var(--dim);
+}
+.fx-lane .fx-lane-gear:hover {
+  color: var(--orange);
+}
+.fx-lane.empty .fx-lane-gear {
+  margin-left: 0;
+  margin-top: 4px;
+}
+/* A clear floor's Intake lane: the way to put the first tickets on the line. */
+.fx-lane-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 64px;
+  border: 1.5px dashed var(--c-332c25, #332c25);
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--dim);
+}
+.fx-lane-add:hover {
+  border-color: var(--orange);
+  color: var(--ink);
 }
 /* An empty lane is a strip with its name turned on its side. */
 .fx-lane.empty > header {
@@ -542,23 +579,6 @@ button.fx-title:hover {
   text-decoration: underline;
 }
 
-/* ——— Empty floor: a short note under the line, with the one way to add tickets ——— */
-.fx-empty {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  text-align: center;
-  max-width: 480px;
-  margin: 0 auto;
-}
-.fx-empty h2 {
-  margin: 0;
-  font-size: 24px;
-}
-
 /* ——— The floor's header buttons: each says what it does ——— */
 .fx-head-btn {
   height: 30px;
@@ -590,127 +610,6 @@ button.fx-title:hover {
   flex: none;
   margin-top: 2px;
   color: var(--orange);
-}
-
-/* ——— The line strip: the stations in order, always on the floor ——— */
-.fx-strip {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.fx-strip-head {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.fx-strip-head .strong {
-  letter-spacing: 0.06em;
-}
-.fx-strip-head .fx-link {
-  align-self: baseline;
-}
-.fx-strip-row {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.fx-st {
-  position: relative;
-  flex: 1 1 0;
-  min-width: 118px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  border-radius: 10px;
-  background: var(--c-110f0d, #110f0d);
-}
-.fx-st.bin {
-  padding: 8px 10px;
-  background: transparent;
-  border: 1px dashed var(--c-2a231d, #2a231d);
-}
-.fx-st.needs-human.full {
-  border-color: color-mix(in srgb, var(--copper) 45%, transparent);
-}
-.fx-st.needs-human.full b {
-  color: var(--copper);
-}
-.fx-st.done.full b {
-  color: var(--fx-green);
-}
-.fx-st-btn {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  padding: 8px 10px;
-  border-radius: 10px;
-  text-align: left;
-  color: var(--ink);
-}
-.fx-st-btn:hover {
-  background: var(--c-1e1a16, #1e1a16);
-}
-.fx-st-top {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-size: 12.5px;
-}
-.fx-st-top .mono {
-  font-size: 10.5px;
-}
-.fx-st-top .fx-lane-count {
-  font-size: 11px;
-  font-weight: 700;
-}
-.fx-st-who {
-  color: var(--dim);
-}
-.fx-st-edit {
-  align-self: flex-start;
-  font-weight: 700;
-  color: var(--dim2);
-  text-decoration: underline;
-  text-decoration-color: var(--c-463d33, #463d33);
-}
-.fx-st-btn:hover .fx-st-edit {
-  color: var(--orange);
-}
-
-/* ——— What happens next: the line in plain words, until the boss closes it ——— */
-.fx-next {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--c-171411, #171411);
-}
-.fx-next header svg {
-  color: var(--orange);
-}
-.fx-next-steps li {
-  break-inside: avoid;
-  margin-bottom: 4px;
-}
-.fx-next-steps {
-  margin: 0;
-  padding-left: 22px;
-  /* Columns fill top to bottom, so the steps still read in order. */
-  columns: 2 320px;
-  column-gap: 32px;
-  font-size: 12.5px;
-  line-height: 1.5;
-}
-.fx-empty p {
-  margin: 0;
-  line-height: 1.55;
 }
 
 /* ——— The ship burst ——— */
@@ -1106,60 +1005,6 @@ button.fx-title:hover {
   color: var(--bad);
 }
 
-
-/* ——— Before any factory: the pitch on the left, the line on the right ——— */
-.fx-hello {
-  flex: 1;
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(300px, 0.9fr);
-  align-items: center;
-  gap: 48px;
-  max-width: 1000px;
-  margin: 0 auto;
-  padding: 24px 32px;
-}
-.fx-hello-pitch {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-.fx-hello-pitch h2 {
-  margin: 0;
-  font-size: 40px;
-  line-height: 1.05;
-}
-.fx-hello-pitch p {
-  margin: 0;
-  font-size: 15px;
-  line-height: 1.6;
-}
-.fx-hello-line {
-  list-style: none;
-  margin: 0;
-  padding: 18px 20px;
-  border-radius: 14px;
-  background: var(--c-171411, #171411);
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.fx-hello-label {
-  letter-spacing: 0.08em;
-}
-.fx-hello-st {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-}
-.fx-hello-out {
-  color: var(--good);
-}
-@media (max-width: 1100px) {
-  .fx-hello {
-    grid-template-columns: 1fr;
-    gap: 24px;
-  }
-}
 
 /* ——— Setting up a factory: steps across the top, one question a page, Back and Next below ——— */
 .wz,

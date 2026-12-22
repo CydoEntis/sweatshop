@@ -10,9 +10,7 @@ export type Section = "projects" | "bots" | "factory" | "tickets" | "pulls";
 export type Tone = "needs" | "copper" | "amber" | "quiet";
 
 /** `experimental` marks a section that works but isn't finished yet. */
-export type SectionInfo = { id: Section; icon: string; label: string; desc: string; count: number; tone: Tone; unread?: boolean; experimental?: boolean };
-
-const HOW_IT_WORKS = "https://github.com/CydoEntis/sweatshop#readme";
+export type SectionInfo = { id: Section; icon: string; label: string; count: number; tone: Tone; unread?: boolean; experimental?: boolean };
 
 /** A section that wants a look: one with a badge, or with unread news. */
 const calling = (s: SectionInfo) => (s.count > 0 && s.tone !== "quiet") || Boolean(s.unread);
@@ -21,7 +19,7 @@ const calling = (s: SectionInfo) => (s.count > 0 && s.tone !== "quiet") || Boole
  * The switch at the top of the sidebar: the open section by name, and a menu of all of them with
  * their badges. While it's shut, a dot per other section that wants a look keeps those visible.
  */
-export function SectionSwitch({ sections, current, onSection, onSettings }: { sections: SectionInfo[]; current: Section; onSection: (s: Section) => void; onSettings: () => void }) {
+export function SectionSwitch({ sections, current, onSection }: { sections: SectionInfo[]; current: Section; onSection: (s: Section) => void }) {
   const [open, setOpen] = useState(false);
   const ref = useDismiss<HTMLDivElement>(open, () => setOpen(false));
   const here = sections.find((s) => s.id === current) ?? sections[0]!;
@@ -56,35 +54,13 @@ export function SectionSwitch({ sections, current, onSection, onSettings }: { se
               <span className="sec-icon">
                 <Stroke d={s.icon} size={15} width={2} />
               </span>
-              <span className="sec-text">
-                <span className="sec-label">
-                  {s.label}
-                  {s.experimental && <Experimental compact />}
-                </span>
-                <span className="sec-desc">{s.desc}</span>
+              <span className="sec-label">
+                {s.label}
+                {s.experimental && <Experimental compact />}
               </span>
               {s.count > 0 ? <span className={`sec-badge ${s.tone}`}>{s.count}</span> : s.unread ? <span className="sec-dot needs" /> : null}
             </button>
           ))}
-          <span className="menu-gap" role="separator" />
-          <div className="sec-foot">
-            <button
-              type="button"
-              role="menuitem"
-              className="menu-item"
-              onClick={() => {
-                setOpen(false);
-                onSettings();
-              }}
-            >
-              <Stroke d={ICON.gear} size={14} />
-              Settings
-            </button>
-            <a role="menuitem" className="menu-item" href={HOW_IT_WORKS} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>
-              <span className="sec-q">?</span>
-              How it works
-            </a>
-          </div>
         </div>
       )}
     </div>

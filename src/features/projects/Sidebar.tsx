@@ -99,17 +99,17 @@ export function Sidebar({
   const unreadWhere = (bot: boolean) => Object.keys(unread).some((id) => projects.find((p) => p.id === id && Boolean(p.bot) === bot));
   const hovered = hover.hover && !renaming && projects.find((p) => p.id === hover.hover?.id);
   const sections: SectionInfo[] = [
-    { id: "projects", icon: ICON.folder, label: "Sessions", desc: "Chats with your crews", count: work.filter((p) => sideBucket(p) === "needs").length, tone: "needs", unread: unreadWhere(false) },
-    { id: "bots", icon: ICON.bot, label: "Bots", desc: "Your characters and the Break Room", count: busyBots(projects, bots.roster).size, tone: "quiet", unread: unreadWhere(true) },
-    { id: "factory", icon: ICON.factory, label: "Factory", desc: "Tickets in, draft PRs out", count: pages.factory.waiting || pages.factory.running, tone: pages.factory.waiting ? "copper" : "quiet", experimental: true },
-    { id: "tickets", icon: ICON.ticket, label: "Tickets", desc: "Browse your trackers, pick work", count: pages.tickets.batch, tone: "amber", experimental: true },
-    { id: "pulls", icon: ICON.pull, label: "Pull requests", desc: "Open pull requests across repos", count: pages.pulls.needs, tone: pages.pulls.failing ? "needs" : "quiet" },
+    { id: "projects", icon: ICON.folder, label: "Sessions", count: work.filter((p) => sideBucket(p) === "needs").length, tone: "needs", unread: unreadWhere(false) },
+    { id: "bots", icon: ICON.bot, label: "Bots", count: busyBots(projects, bots.roster).size, tone: "quiet", unread: unreadWhere(true) },
+    { id: "factory", icon: ICON.factory, label: "Factory", count: pages.factory.waiting || pages.factory.running, tone: pages.factory.waiting ? "copper" : "quiet", experimental: true },
+    { id: "tickets", icon: ICON.ticket, label: "Tickets", count: pages.tickets.batch, tone: "amber", experimental: true },
+    { id: "pulls", icon: ICON.pull, label: "Pull requests", count: pages.pulls.needs, tone: pages.pulls.failing ? "needs" : "quiet" },
   ];
 
   return (
     <aside className="side" aria-label="Sidebar">
       <div className="side-switch-slot">
-        <SectionSwitch sections={sections} current={tab} onSection={onSection} onSettings={onSettings} />
+        <SectionSwitch sections={sections} current={tab} onSection={onSection} />
         <Hint id="bots" ready={tab === "bots"} place="below">
           Bots are characters who remember you. Chat with one, put a few on a team, or build your own in the Break Room.
         </Hint>
