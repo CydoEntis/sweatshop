@@ -79,6 +79,11 @@ pub enum WorkEvent {
         before: Option<u64>,
         after: Option<u64>,
     },
+    /// The boss said something to the foreman while it worked, and it was handed over.
+    Said {
+        text: String,
+        images: Vec<String>,
+    },
     Error {
         message: String,
     },

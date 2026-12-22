@@ -21,11 +21,20 @@ use crate::validate;
 
 const STDERR_TAIL_CHARS: usize = 600;
 
-/// What the boss can tell a running job: stop it, or fire one helper of it.
+/// A message the boss sends the foreman while it works.
+#[derive(Debug)]
+pub struct Say {
+    pub text: String,
+    pub images: Vec<String>,
+}
+
+/// What the boss can tell a running job: stop it, fire one helper of it, or say something.
 pub struct Control {
     pub cancel: tokio::sync::oneshot::Receiver<()>,
     /// Ids of helpers to fire, as the events named them.
     pub fire: tokio::sync::mpsc::UnboundedReceiver<String>,
+    /// Messages for the foreman, sent as they come.
+    pub say: tokio::sync::mpsc::UnboundedReceiver<Say>,
 }
 
 impl Control {
@@ -34,7 +43,8 @@ impl Control {
     pub fn detached() -> (Self, tokio::sync::oneshot::Sender<()>) {
         let (tx, cancel) = tokio::sync::oneshot::channel();
         let (_, fire) = tokio::sync::mpsc::unbounded_channel();
-        (Control { cancel, fire }, tx)
+        let (_, say) = tokio::sync::mpsc::unbounded_channel();
+        (Control { cancel, fire, say }, tx)
     }
 }
 

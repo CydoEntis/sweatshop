@@ -283,3 +283,52 @@ describe("a chat's context", () => {
     expect(gone.projects[0]?.context).toBeUndefined();
   });
 });
+
+describe("a message said to the foreman mid-order", () => {
+  const events = (list: WorkEvent[]) => {
+    const p = { ...freshProject(), fresh: false, foreman: { badge: "4120", shouts: 0 } };
+    let s = floorReducer({ projects: [] }, { type: "add", project: p });
+    s = floorReducer(s, { type: "order", projectId: p.id, order: order(), reply: { ...reply(), who: "4120" } });
+    for (const event of list) s = floorReducer(s, { type: "event", projectId: p.id, replyId: "r1", event, now: 1, logged: true });
+    return s.projects[0]!;
+  };
+  const said: WorkEvent = { type: "said", text: "what is the helper doing?", images: [] };
+  const replies = (p: Project) => p.messages.filter((m): m is Reply => m.kind === "reply");
+
+  it("shows as an order bubble with the foreman's answer in a reply of its own", () => {
+    const p = events([{ type: "text", text: "On it. " }, said, { type: "text", text: "Sleeping." }, { type: "usage", tokens: 5, costUsd: 0.01 }, { type: "text", text: "Helper done." }]);
+    expect(p.messages.map((m) => m.kind)).toEqual(["order", "reply", "order", "reply"]);
+    expect(p.messages[2]).toMatchObject({ kind: "order", live: true, words: "what is the helper doing?", level: 0 });
+    const [work, answer] = replies(p);
+    expect(answer).toMatchObject({ asideOf: "r1", text: "Sleeping.", done: true });
+    expect(work).toMatchObject({ text: "On it. Helper done.", done: false });
+    expect(p.tokens).toBe(5);
+  });
+
+  it("keeps the helpers and the end of the order on the work reply", () => {
+    const p = events([said, { type: "hire", id: "a", task: "x" }, { type: "text", text: "Hm." }, { type: "done" }]);
+    const [work, answer] = replies(p);
+    expect(work?.crew).toHaveLength(1);
+    expect(work?.done).toBe(true);
+    expect(answer).toMatchObject({ text: "Hm.", done: true });
+  });
+
+  it("counts every event on the work reply, so a reopened window asks only for the rest", () => {
+    const p = events([said, { type: "text", text: "a" }, { type: "usage", tokens: 1, costUsd: null }]);
+    expect(replies(p)[0]?.seen).toBe(3);
+  });
+
+  it("ends an unanswered message when the next one comes, and when the order is cut", () => {
+    const p = events([said, { type: "said", text: "and?", images: [] }, { type: "text", text: "Yes." }, { type: "cancelled" }]);
+    const [, first, second] = replies(p);
+    expect(first).toMatchObject({ text: "", done: true });
+    expect(second).toMatchObject({ text: "Yes.", done: true, cut: true });
+    expect(p.messages.filter((m) => m.kind === "order" && m.live).map((m) => m.id)).toEqual(["r1~o1", "r1~o2"]);
+  });
+
+  it("is not another shift: the chat is still busy with the work reply, and /scrap skips it", () => {
+    const p = events([said]);
+    expect(isBusy(p)).toBe(true);
+    expect(lastOrder(p)?.id).toBe("o1");
+  });
+});

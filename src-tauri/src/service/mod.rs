@@ -38,7 +38,7 @@ use tokio::sync::watch;
 use crate::agents::claude::{self, ClaudeRun};
 use crate::agents::codex::{self, CodexRun};
 use crate::agents::events::{Finish, Sink, WorkEvent, finish};
-use crate::agents::run::Control;
+use crate::agents::run::{Control, Say};
 use crate::agents::sandbox::Mode;
 use crate::factory::forge::Gh;
 use crate::factory::job::Stage;
@@ -134,6 +134,13 @@ pub enum Request {
     Stop { job_id: String },
     /// Fires one helper of a running job; `helper_id` is the id its events carry.
     Fire { job_id: String, helper_id: String },
+    /// Says something to a running job's foreman without waiting for its turn to end.
+    Say {
+        job_id: String,
+        text: String,
+        #[serde(default)]
+        images: Vec<String>,
+    },
     Attach,
     Factory { act: FactoryAct },
     Quit,
@@ -635,6 +642,15 @@ async fn handle(
         Request::Fire { job_id, helper_id } => {
             validate::job_id(&job_id)?;
             let sent = helper_id.len() <= 200 && shared.cancels.fire(&job_id, &helper_id);
+            write_line(&mut write, &json!({ "ok": sent })).await
+        }
+        Request::Say {
+            job_id,
+            text,
+            images,
+        } => {
+            validate::job_id(&job_id)?;
+            let sent = shared.cancels.say(&job_id, Say { text, images });
             write_line(&mut write, &json!({ "ok": sent })).await
         }
         Request::Attach => {

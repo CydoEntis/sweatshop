@@ -1,4 +1,5 @@
 import type { AgentSkill, Keys, Project } from "../../shared/types";
+import { BUSY_PLACEHOLDER, LIVE_PLACEHOLDER, type Live } from "./live";
 import { parseAgentCommand, parseCommand, suggest, suggestAgent, type Command, type Skill } from "./skills";
 
 /** The agent's skills shown at once; typing narrows the rest down. */
@@ -79,9 +80,10 @@ export function sendPress(e: KeyPress, sendKey: Keys["send"]): "now" | "send" | 
 /** Typing a skill's name isn't anger; the order after it is. */
 export const typingSkillName = (draft: string, key: string) => (draft.startsWith("/") && !/\s/.test(draft)) || (key === "/" && !draft);
 
-export function placeholderFor(project: Project, fresh: boolean): string {
+export function placeholderFor(project: Project, fresh: boolean, whileBusy?: Live): string {
   const foreman = project.foreman;
   if (!foreman) return "Waiting for the new foreman…";
+  if (whileBusy) return whileBusy.live ? LIVE_PLACEHOLDER : BUSY_PLACEHOLDER;
   if (fresh) return "What needs doing? Type an order, or / for skills…";
   if (project.bot) return `Talk to ${foreman.badge}, or type / for skills…`;
   if (project.team) return `Give ${foreman.badge} (PM) an order, or type / for skills…`;

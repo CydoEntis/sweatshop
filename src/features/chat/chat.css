@@ -126,6 +126,9 @@
   flex-wrap: wrap;
   justify-content: flex-end;
 }
+.order-live {
+  color: var(--dim);
+}
 .added {
   display: flex;
   flex-direction: column;

@@ -41,6 +41,7 @@ pub fn run() {
             service::client::agent_watch,
             service::client::stop_job,
             service::client::stop_helper,
+            service::client::say_to_foreman,
             service::client::factory_act,
             factory::window::factory_floor,
             factory::window::factory_file,

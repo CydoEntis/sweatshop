@@ -36,6 +36,8 @@ export type WorkEvent =
   | { type: "context"; tokens: number | null; window: number | null }
   /** The agent shortened the conversation; the sizes are what it said, if it said. */
   | { type: "compacted"; before: number | null; after: number | null }
+  /** The boss said something to the foreman while it worked, and it was handed over. */
+  | { type: "said"; text: string; images: string[] }
   | { type: "error"; message: string }
   /** `lost`: the service stopped under it (a restart or a crash), not the boss. */
   | { type: "cancelled"; lost?: boolean }
@@ -119,6 +121,8 @@ export type Order = {
   /** The files as they were before this order, when the project is a git repository. */
   checkpoint?: string;
   scrapped?: boolean;
+  /** Said to the foreman while it worked, with no shift of its own: nothing was scored or sent along with it. */
+  live?: boolean;
 };
 
 /** One file a shift changed; the counts are null for a binary file and missing in older saves. */
@@ -144,6 +148,8 @@ export type Reply = {
   asked?: number;
   /** The shift's number on this floor. */
   shift: number;
+  /** The id of the working reply this one answers on the side: the foreman's answer to a message sent mid-shift. */
+  asideOf?: string;
   title: string;
   scrapped?: boolean;
   /** The order behind this reply was Sweatshop asking a fired foreman for a handover note. */

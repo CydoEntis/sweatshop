@@ -1,7 +1,7 @@
 import { pendingAsk } from "../chat/ask";
 import { currentShift } from "../crew/crew";
 import { foremanName, helperName } from "../crew/names";
-import type { Foreman, Helper, Message, Order, Project, Provider, Reply, SandboxMode, SessionEntry, WorkEvent } from "../../shared/types";
+import { NO_MODS, type Foreman, type Helper, type Message, type Order, type Project, type Provider, type Reply, type SandboxMode, type SessionEntry, type WorkEvent } from "../../shared/types";
 
 const MAX_MESSAGES_KEPT = 400;
 /** A helper's session keeps only its latest entries. */
@@ -187,6 +187,7 @@ export function applyEvent(reply: Reply, event: WorkEvent, now: number): Reply {
     case "session":
     case "usage":
     case "context":
+    case "said":
       return reply;
   }
 }
@@ -208,16 +209,41 @@ function contextAfter(now: Project["context"], event: WorkEvent): Project["conte
   return now;
 }
 
+/** The foreman's answer to a message sent mid-shift, while it is still being given. */
+const openAside = (p: Project, replyId: string) => p.messages.findLast((m): m is Reply => m.kind === "reply" && m.asideOf === replyId && !m.done);
+
+/** What the foreman says while answering a message goes in the aside; the work reply carries on with the rest. */
+const ASIDE_EVENTS: WorkEvent["type"][] = ["text", "paragraph", "tool"];
+/** A turn's result ends the answer; so does the end of the order. */
+const ASIDE_ENDS: WorkEvent["type"][] = ["usage", "done", "cancelled"];
+
+/** The boss's message goes in as an order bubble, with an empty reply under it for the foreman's answer. */
+function addAside(p: Project, replyId: string, event: Extract<WorkEvent, { type: "said" }>, now: number): Project {
+  const main = p.messages.find((m): m is Reply => m.kind === "reply" && m.id === replyId);
+  if (!main) return p;
+  const n = p.messages.filter((m) => m.kind === "reply" && m.asideOf === replyId).length + 1;
+  const order: Order = { kind: "order", id: `${replyId}~o${n}`, words: event.text, sent: event.text, added: [], level: 0, points: 0, mult: 1, mods: NO_MODS, model: p.model, images: event.images, live: true };
+  const answer: Reply = { kind: "reply", id: `${replyId}~r${n}`, who: main.who, text: "", tools: [], crew: [], done: false, shift: main.shift, title: main.title, provider: main.provider, startedAt: now, asideOf: replyId };
+  // Two messages in a row are answered together, so the first one's answer is over.
+  const settled = p.messages.map((m) => (m.kind === "reply" && m.asideOf === replyId && !m.done ? { ...m, done: true, endedAt: now } : m));
+  return { ...p, messages: keepRecent([...settled, order, answer]) };
+}
+
 /** A work event lands on its reply, and on the project's session and spend. */
 function applyWork(p: Project, action: Extract<FloorAction, { type: "event" }>): Project {
   const { event } = action;
   const reply = p.messages.find((m): m is Reply => m.kind === "reply" && m.id === action.replyId);
   // A session belongs to the foreman who gave this reply, not to a replacement hired since.
   const ownsSession = event.type === "session" && p.foreman && reply?.who === p.foreman.badge;
-  const next = mapReplies(p, (r) => {
-    if (r.id !== action.replyId) return r;
-    const after = applyEvent(r, event, action.now);
-    return action.logged ? { ...after, seen: (r.seen ?? 0) + 1 } : after;
+  const aside = openAside(p, action.replyId);
+  const into = aside && ASIDE_EVENTS.includes(event.type) ? aside.id : action.replyId;
+  const ends = aside && ASIDE_ENDS.includes(event.type) ? aside.id : undefined;
+  const base = event.type === "said" ? addAside(p, action.replyId, event, action.now) : p;
+  const next = mapReplies(base, (r) => {
+    if (r.id === ends) return applyEvent(r, event.type === "cancelled" ? event : { type: "done" }, action.now);
+    if (r.id !== into && r.id !== action.replyId) return r;
+    const after = r.id === into ? applyEvent(r, event, action.now) : r;
+    return action.logged && r.id === action.replyId ? { ...after, seen: (r.seen ?? 0) + 1 } : after;
   });
   return {
     ...next,
@@ -297,15 +323,15 @@ export const projectLabel = (p: Project) => (p.fresh && !p.bot && !p.root && !p.
 
 /** The order the foreman is working on, if any. */
 export const runningReply = (project: Project): Reply | undefined =>
-  project.messages.find((m): m is Reply => m.kind === "reply" && !m.done);
+  project.messages.find((m): m is Reply => m.kind === "reply" && !m.done && !m.asideOf);
 
 export const isBusy = (project: Project) => runningReply(project) !== undefined;
 
 /** The latest order that hasn't been scrapped, for /scrap. */
-export const lastOrder = (project: Project): Order | undefined => project.messages.findLast((m): m is Order => m.kind === "order" && !m.scrapped && Boolean(m.words));
+export const lastOrder = (project: Project): Order | undefined => project.messages.findLast((m): m is Order => m.kind === "order" && !m.scrapped && !m.live && Boolean(m.words));
 
 /** The latest shift's reply; a handover note asked of a fired foreman isn't a shift. */
-export const lastReply = (p: Project): Reply | undefined => p.messages.findLast((m): m is Reply => m.kind === "reply" && !m.handover);
+export const lastReply = (p: Project): Reply | undefined => p.messages.findLast((m): m is Reply => m.kind === "reply" && !m.handover && !m.asideOf);
 
 /**
  * Who runs a project, as the boss reads it: a bot or a team's PM by name, otherwise just "the

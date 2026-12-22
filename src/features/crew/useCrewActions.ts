@@ -36,7 +36,7 @@ export type FireOptions = { auto?: boolean; clean?: boolean };
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Orders a foreman finished, not counting a handover note. */
-const ordersDoneBy = (p: Project, badge: string) => p.messages.filter((m) => m.kind === "reply" && m.who === badge && !m.handover && m.done).length;
+const ordersDoneBy = (p: Project, badge: string) => p.messages.filter((m) => m.kind === "reply" && m.who === badge && !m.handover && !m.asideOf && m.done).length;
 
 type Deps = {
   floor: FloorApi;

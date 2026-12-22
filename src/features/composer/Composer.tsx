@@ -19,6 +19,8 @@ import { useClickAway } from "../../shared/ui/useClickAway";
 import { useCapsLock, useShortcut } from "./hooks";
 import { modOff, modTokens, toggleMod, withModOn } from "./mods";
 import { needsLook } from "../crew/crew";
+import { runningReply } from "../projects/floor";
+import { liveStatus } from "./live";
 import { insertWords, optCmd, placeholderFor, planSubmit, sendPress, skillOptions, withLine, type AgentCall, type Opt } from "./order";
 import { Pickers } from "./Pickers";
 import { QueueStack, type QueueActions } from "./QueueStack";
@@ -142,6 +144,7 @@ const inMenu = (target: Element) => target.closest("[data-menu]") !== null;
 
 export function Composer(props: ComposerProps) {
   const { project, level, busy, shift } = props;
+  const live = liveStatus(project, runningReply(project));
   const area = useRef<HTMLTextAreaElement>(null);
   const micRef = useRef<HTMLSpanElement>(null);
   const { draft, setDraft, keep: keepDraft, forget: forgetDraft } = useDraft(project, props.onPatch);
@@ -376,7 +379,7 @@ export function Composer(props: ComposerProps) {
             ref={area}
             value={draft}
             rows={2}
-            placeholder={hearing ? "Listening… your words show up here as you talk." : placeholderFor(project, fresh)}
+            placeholder={hearing ? "Listening… your words show up here as you talk." : placeholderFor(project, fresh, busy ? live : undefined)}
             disabled={!project.foreman}
             // While the mic writes into the box, typing would fight it for the same words.
             readOnly={hearing}
@@ -415,6 +418,7 @@ export function Composer(props: ComposerProps) {
               stopping={props.stopping}
               hasWords={hasWords}
               canSend={hasWords && Boolean(project.foreman)}
+              live={live}
               sendKey={sendLabel}
               shutUpKey={props.shutUpKey}
               onSubmit={() => submit()}

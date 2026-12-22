@@ -351,6 +351,25 @@ pub async fn stop_helper(
     Ok(answer["ok"] == true)
 }
 
+/// Says something to a running order's foreman right away. False when the order isn't running,
+/// or its foreman can't take it (the caller then queues the message).
+#[tauri::command]
+pub async fn say_to_foreman(
+    service: State<'_, Service>,
+    job_id: String,
+    text: String,
+    images: Vec<String>,
+) -> Result<bool, String> {
+    validate::job_id(&job_id)?;
+    let Ok(mut conn) = reach(&service.dir).await else {
+        return Ok(false);
+    };
+    let answer = conn
+        .request(&json!({ "op": "say", "jobId": job_id, "text": text, "images": images }))
+        .await?;
+    Ok(answer["ok"] == true)
+}
+
 /// A change to the factory floor. The floor runs in the service, so this starts it if needed.
 #[tauri::command]
 pub async fn factory_act(service: State<'_, Service>, act: Value) -> Result<Value, String> {
