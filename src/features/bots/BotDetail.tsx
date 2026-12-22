@@ -45,7 +45,8 @@ export function BotDetail({
   useSavedAsYouType(bot, text, onSave);
   const edit = () => onEdit({ ...bot, instructions: text });
   return (
-    <div className={`room-detail scrolly${fired ? " fired" : ""}`}>
+    <div className={`room-detail${fired ? " fired" : ""}`}>
+      <div className="room-scroll scrolly">
       <Hero
         bot={bot}
         projects={projects}
@@ -62,6 +63,7 @@ export function BotDetail({
       <RecordStats bot={bot} recent={recent} />
       <span className="room-label">Recent work</span>
       <RecentWork recent={recent} now={now} />
+      </div>
       <div className="room-actions">{fired ? <FiredActions onRehire={() => onStatus("hire")} onForget={onForget} /> : <StaffActions bot={bot} onChat={onChat} onStatus={onStatus} onEdit={edit} />}</div>
     </div>
   );

@@ -74,12 +74,19 @@
   filter: grayscale(1) brightness(0.7);
 }
 .room-detail {
-  padding: 22px 24px 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.room-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 22px 24px 18px;
   display: flex;
   flex-direction: column;
   gap: 14px;
   overflow: auto;
-  min-height: 0;
 }
 .room-detail.centre {
   display: grid;
@@ -200,14 +207,13 @@
   color: #ff5a4a;
 }
 .room-actions {
-  position: sticky;
-  bottom: 0;
+  flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: auto -24px 0;
-  padding: 14px 24px 18px;
-  background: linear-gradient(transparent, var(--c-15110e, #15110e) 30%);
+  padding: 12px 24px;
+  background: var(--c-110e0b, #110e0b);
+  box-shadow: 0 -1px 0 var(--line2, #ffffff14);
 }
 .room-actions .btn-quiet,
 .room-actions .btn-cream,
@@ -228,6 +234,17 @@
 }
 .btn-danger-soft:hover {
   background: #ff1f3d38;
+}
+:root[data-mode="light"] .btn-danger-soft {
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 10%, transparent);
+}
+:root[data-mode="light"] .btn-danger-soft:hover {
+  background: color-mix(in srgb, var(--bad) 18%, transparent);
+}
+:root[data-mode="light"] .room-row.on {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 .room-ins .ins {
   flex: none;

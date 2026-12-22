@@ -217,7 +217,7 @@ function PartStepper({
       >
         <Stroke d={ICON.left} size={13} width={2.4} />
       </button>
-      <span className="bb-part-value">{value}</span>
+      <span className="bb-part-value" title={value}>{value}</span>
       <span className="bb-part-count mono">
         {at} / {options.length}
       </span>
