@@ -12,6 +12,7 @@ import {
   type RepoView,
   type TicketSpot,
 } from "../../shared/api";
+import { readable, readScope } from "../accounts/connections";
 import { reportError } from "../../shared/problems";
 import { folderName } from "../../shared/format";
 import { allJobs } from "../factory/line";
@@ -192,7 +193,7 @@ export function useTickets({
   const loadTeams = useCallback(() => {
     trackerLinearTeams().then(
       (t) => {
-        setTeams(t);
+        setTeams(readable(t, readScope("linear").off, (x) => x.key));
         setTeamsError(undefined);
       },
       (e: unknown) => setTeamsError(errorText(e)),
@@ -242,7 +243,7 @@ export function useTickets({
     for (const w of workspaces) {
       if (plane[workspaceId(w)]) continue;
       trackerPlaneProjects(w.address, w.workspace).then(
-        (list) => setPlane((had) => ({ ...had, [workspaceId(w)]: list })),
+        (list) => setPlane((had) => ({ ...had, [workspaceId(w)]: readable(list, readScope("plane").off, (p) => p.identifier) })),
         () => undefined,
       );
     }

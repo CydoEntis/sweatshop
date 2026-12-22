@@ -16,6 +16,7 @@
 @import "./shared/styles/motion.css";
 @import "./features/composer/pickers.css";
 @import "./features/settings/settings.css";
+@import "./features/accounts/connect.css";
 @import "./features/projects/machines.css";
 @import "./features/models/model-picker.css";
 @import "./shared/ui/avatars.css";

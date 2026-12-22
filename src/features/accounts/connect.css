@@ -1,0 +1,91 @@
+/* Connecting accounts: no borders, depth by colour. */
+.cn {
+  max-width: 560px;
+}
+.cn-title {
+  font-size: 20px;
+}
+.cn-tile {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 9px;
+  background: var(--c-120f0d, #120f0d);
+}
+.cn-pill {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.cn-ok,
+.cn-step,
+.cn-team,
+.cn-steps li,
+.cn-confirm {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--c-1c1814, #1c1814);
+}
+.cn-notice {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #ff9f1c22;
+  color: var(--orange);
+}
+.cn-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: cn;
+}
+.cn-steps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  counter-increment: cn;
+}
+.cn-steps li::before,
+.cn-n {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--c-120f0d, #120f0d);
+  font-size: 11px;
+  font-weight: 800;
+}
+.cn-steps li::before {
+  content: counter(cn);
+}
+.cn-error,
+.cn-danger {
+  color: var(--bad);
+}
+.cn-bad {
+  background: #ff6b5722;
+}
+.cn-confirm {
+  background: #2a1214;
+}
+.cn-danger-fill {
+  background: var(--bad);
+  color: #1a0d0c;
+}
+.cn-back {
+  align-self: flex-start;
+  padding: 0;
+  background: none;
+  color: var(--orange);
+  font-size: 13px;
+}

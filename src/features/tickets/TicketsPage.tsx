@@ -1,20 +1,21 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  errorText,
   openWeb,
-  trackerKeySave,
   type TicketSource,
   type TicketSpot,
 } from "../../shared/api";
 import { folderColor, plural } from "../../shared/format";
 import { reportError } from "../../shared/problems";
-import { CopyButton, ErrorNote } from "../../shared/ui/ErrorNote";
+import { ErrorNote } from "../../shared/ui/ErrorNote";
+import { Modal } from "../../shared/ui/Dialogs";
 import { Experimental } from "../../shared/ui/Experimental";
 import { ICON, Stroke } from "../../shared/ui/Icons";
 import { Age, Initials, Labels } from "../../shared/ui/PageBits";
 import { Select } from "../../shared/ui/Select";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import { TrackerLogo } from "../../shared/ui/TrackerLogo";
+import { ConnectAccount } from "../accounts/ConnectAccount";
+import type { ConnectTracker } from "../accounts/connections";
 import { TicketPage } from "./TicketPage";
 import {
   GROUPS,
@@ -426,33 +427,9 @@ function NotConnected({
   onCheck: () => void;
   onFactory?: () => void;
 }) {
-  const [key, setKey] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const [connecting, setConnecting] = useState(false);
   const source = spot.tracker;
-  const keyed =
-    source === "linear" || source === "plane" ? source : undefined;
-  const gh = source === "github" && /auth|login|logged/i.test(error);
-  const check = async () => {
-    setProblem(undefined);
-    if (keyed && key.trim()) {
-      setSaving(true);
-      try {
-        await trackerKeySave(
-          keyed,
-          key.trim(),
-          spot.tracker === "plane" ? spot.address : undefined,
-        );
-        setKey("");
-      } catch (e) {
-        setProblem(errorText(e));
-        return;
-      } finally {
-        setSaving(false);
-      }
-    }
-    onCheck();
-  };
+  const connectable = source === "linear" || source === "plane" || (source === "github" && /auth|login|logged/i.test(error));
   return (
     <TableNote title={`Connect ${SOURCE_NAMES[source]}`}>
       <div className="tk-fix">
@@ -462,33 +439,17 @@ function NotConnected({
           <span className="grow" />
           <span className="tk-off">Not connected yet</span>
         </div>
-        <ErrorNote className="small" text={problem ?? error} />
-        {keyed && (
-          <input
-            className="field mono"
-            type="password"
-            aria-label={`${SOURCE_NAMES[source]} API key`}
-            placeholder={`${SOURCE_NAMES[source]} API key, kept in the OS keychain`}
-            value={key}
-            onChange={(e) => setKey(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && void check()}
-          />
-        )}
-        {gh && (
-          <span className="wz-copy mono">
-            gh auth login
-            <CopyButton text="gh auth login" label="Copy gh auth login" />
-          </span>
-        )}
+        <ErrorNote className="small" text={error} />
         <div className="row gap10">
-          <button
-            type="button"
-            className="btn-cream"
-            disabled={saving}
-            onClick={() => void check()}
-          >
+          {connectable && (
+            <button type="button" className="btn-cream" onClick={() => setConnecting(true)}>
+              <TrackerLogo source={source} size={14} />
+              Connect {SOURCE_NAMES[source]}
+            </button>
+          )}
+          <button type="button" className="pg-btn" onClick={onCheck}>
             <Stroke d={ICON.retry} size={13} width={2.2} />
-            {saving ? "Saving…" : "Check again"}
+            Check again
           </button>
         </div>
       </div>
@@ -496,6 +457,18 @@ function NotConnected({
         <button type="button" className="wz-edit" onClick={onFactory}>
           Use a different tracker for this factory
         </button>
+      )}
+      {connecting && (
+        <Modal label={`Connect ${SOURCE_NAMES[source]}`} width={560} onClose={() => setConnecting(false)}>
+          <ConnectAccount
+            tracker={source as ConnectTracker}
+            connected={false}
+            onDone={() => {
+              setConnecting(false);
+              onCheck();
+            }}
+          />
+        </Modal>
       )}
     </TableNote>
   );
