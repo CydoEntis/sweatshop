@@ -159,7 +159,7 @@ function Assignment({ text }: { text: string }) {
   );
 }
 
-function CodeBlock({ lang, text }: { lang: string; text: string }) {
+const CodeBlock = memo(function CodeBlock({ lang, text }: { lang: string; text: string }) {
   const [copied, setCopied] = useState<"yes" | "no">();
   const timer = useRef<number>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -192,4 +192,4 @@ function CodeBlock({ lang, text }: { lang: string; text: string }) {
       </div>
     </div>
   );
-}
+});
