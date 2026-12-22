@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { errorText, factoryTicketText } from "../../shared/api";
+import { errorText, trackerTicketText } from "../../shared/api";
 import { reportError } from "../../shared/problems";
 import { ErrorNote } from "../../shared/ui/ErrorNote";
 import { ICON, Stroke } from "../../shared/ui/Icons";
@@ -15,7 +15,7 @@ import {
   ticketLabel,
   type TicketActions,
 } from "./TicketsPage";
-import { SOURCE_NAMES, type OnLine, type Row } from "./tickets";
+import { loadId, SOURCE_NAMES, type OnLine, type Row } from "./tickets";
 
 /** The factory's copy starts with "# title"; the page shows the title itself. */
 const withoutTitle = (text: string, title: string) =>
@@ -31,7 +31,7 @@ const withoutTitle = (text: string, title: string) =>
 /** One ticket, read in full, like the tracker's own page. Keys: F send, X batch, J/K next and previous, Esc back. */
 export function TicketPage(p: {
   t: Row;
-  repo: string;
+  /** The repo it goes to, when that's known. */
   repoName: string;
   place?: { n: number; of: number };
   onLine?: OnLine;
@@ -44,23 +44,27 @@ export function TicketPage(p: {
   onMove: (by: 1 | -1) => void;
   onSend: () => void;
   onBatch: () => void;
+  /** None until it's known which repo the ticket goes to. */
+  onWork?: () => void;
   act: TicketActions;
 }) {
   const { t, onLine } = p;
   const [text, setText] = useState<string>();
   const [error, setError] = useState<string>();
+  // Each fresh list brings new rows; only another ticket, or another place, reads it again.
+  const where = loadId(t.spot);
   useEffect(() => {
     let live = true;
     setText(undefined);
     setError(undefined);
-    factoryTicketText(p.repo, t.key, t.source).then(
+    trackerTicketText(t.spot, t.key).then(
       (got) => live && setText(got),
       (e: unknown) => live && setError(errorText(e)),
     );
     return () => {
       live = false;
     };
-  }, [p.repo, t.key, t.source]);
+  }, [where, t.key]); // the spot changes only when its id does
 
   const keys = {
     onBack: p.onBack,
@@ -186,7 +190,7 @@ export function TicketPage(p: {
                 >
                   <Stroke d={ICON.factory} size={14} />
                   <span className="col">
-                    <span>{p.handing ? "Handing in…" : "Send to Factory"}</span>
+                    <span>{p.handing ? "Handing in…" : "Send to factory"}</span>
                     <span className="tiny mono">into {p.repoName}</span>
                   </span>
                 </button>
@@ -205,10 +209,12 @@ export function TicketPage(p: {
             <button
               type="button"
               className="pg-btn"
-              onClick={() => p.act.onWork(p.repo, t)}
+              disabled={!p.onWork}
+              title={p.onWork ? undefined : "Pick which repo it goes to, below"}
+              onClick={p.onWork}
             >
               <Stroke d={ICON.chat} size={13} />
-              Work on it in {p.repoName}
+              {p.onWork ? `Work on it in ${p.repoName}` : "Work on it in a chat"}
             </button>
           </div>
           {p.result && <p className="pg-note small">{p.result}</p>}
@@ -270,8 +276,10 @@ export function TicketPage(p: {
             <SourceTile source={t.source} />
             {SOURCE_NAMES[t.source]}
           </dd>
-          <dt>Repo</dt>
-          <dd className="mono">{p.repoName}</dd>
+          <dt>Goes to</dt>
+          <dd className="mono">
+            {p.repoName || <span className="dim">Not picked yet</span>}
+          </dd>
           <dt>Updated</dt>
           <dd>
             <Age at={t.updated} now={Date.now()} /> ago

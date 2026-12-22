@@ -28,22 +28,28 @@ pub enum Role {
 }
 
 impl Role {
+    /// The run by its station's name, as the floor shows it: Intake, Plan, Build, Review, Sign-off.
     pub fn words(&self) -> String {
         match self {
-            Role::Reader(_) => "ticket reader".into(),
-            Role::Intake => "intake".into(),
-            Role::Spec => "planner".into(),
-            Role::Builder => "builder".into(),
-            Role::Reviewer(name) => format!("{name} reviewer"),
-            Role::Approver => "approver".into(),
+            Role::Reader(_) => "Intake, reading the ticket".into(),
+            Role::Intake => "Intake".into(),
+            Role::Spec => "Plan".into(),
+            Role::Builder => "Build".into(),
+            Role::Reviewer(name) => format!("Review, {name} reviewer"),
+            Role::Approver => "Sign-off".into(),
         }
     }
 
-    /// A short id for the run's record.
+    /// A short id for the run's record. These are older than the station names and live in run
+    /// ids the service already keeps, so they stay as they were.
     pub fn id(&self) -> String {
         match self {
+            Role::Reader(_) => "ticket-reader".into(),
+            Role::Intake => "intake".into(),
+            Role::Spec => "planner".into(),
+            Role::Builder => "builder".into(),
             Role::Reviewer(name) => format!("review-{name}"),
-            other => other.words().replace(' ', "-"),
+            Role::Approver => "approver".into(),
         }
     }
 }
@@ -84,7 +90,7 @@ pub fn options(waiting: &NeedsHuman) -> Vec<(Stage, &'static str)> {
         let label = match waiting.from {
             Stage::Intake => "Run intake again",
             Stage::Spec => "Write the plan again",
-            _ => "Send it back to the builder",
+            _ => "Send it back to Build",
         };
         vec![(state::resume_targets(waiting)[0], label)]
     };
@@ -238,7 +244,7 @@ impl Line<'_> {
                     self.park(
                         job_dir,
                         summary(job::SPEC)
-                            .unwrap_or_else(|| "The planner couldn't finish the plan.".into()),
+                            .unwrap_or_else(|| "Plan couldn't finish the plan.".into()),
                     )?;
                 } else if job.risk == Some(Risk::High) || self.cfg.pause_all {
                     self.park(job_dir, "Approve the plan before the build starts.".into())?;
@@ -268,7 +274,7 @@ impl Line<'_> {
                 }
                 self.park(
                     job_dir,
-                    summary(&out).unwrap_or_else(|| "The approver has a decision for you.".into()),
+                    summary(&out).unwrap_or_else(|| "Sign-off has a decision for you.".into()),
                 )?;
                 Ok(None)
             }
@@ -303,7 +309,7 @@ impl Line<'_> {
             self.park(
                 job_dir,
                 job::summary(&job_dir.join(&out))
-                    .unwrap_or_else(|| "The builder couldn't finish.".into()),
+                    .unwrap_or_else(|| "Build couldn't finish.".into()),
             )?;
             return Ok(None);
         }
@@ -482,9 +488,6 @@ mod tests {
             reason: Reason::RoundCap,
             note: None,
         };
-        assert_eq!(
-            options(&capped)[0],
-            (Stage::Build, "Send it back to the builder")
-        );
+        assert_eq!(options(&capped)[0], (Stage::Build, "Send it back to Build"));
     }
 }

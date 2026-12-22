@@ -264,12 +264,26 @@ export type PickedTicket = { source: string; key: string; url: string | null; ti
 /** The trackers Sweatshop can keep a key for, in the system's secure store. */
 export type KeyedTracker = "linear" | "plane";
 export type TicketQuery = { search?: string; mine?: boolean; label?: string };
-/** Where tickets are listed from; a repo's own tracker when not given. */
+/** The trackers tickets are listed from. */
 export type TicketSource = "github" | "linear" | "plane" | "files";
-export const factoryTickets = (repo: string, query: TicketQuery, source?: TicketSource) =>
-  invoke<{ tickets: ListedTicket[]; more: boolean }>("factory_tickets", { repo, query, source });
+/**
+ * A place in a tracker to list tickets from, whether or not a factory reads it: a repo's GitHub
+ * issues or ticket files, a Linear team or project (neither is the whole workspace), a Plane
+ * project.
+ */
+export type TicketSpot =
+  | { tracker: "github"; repo: string }
+  | { tracker: "files"; repo: string }
+  | { tracker: "linear"; team?: string; project?: string }
+  | { tracker: "plane"; address: string; workspace: string; project: string };
+export const trackerTickets = (spot: TicketSpot, query: TicketQuery) => invoke<{ tickets: ListedTicket[]; more: boolean }>("tracker_tickets", { spot, query });
+export const trackerTicketText = (spot: TicketSpot, key: string) => invoke<string>("tracker_ticket_text", { spot, key });
+export type LinearTeam = { key: string; name: string; projects: { id: string; name: string }[] };
+/** The Linear teams the saved key can see, each with its projects still going. */
+export const trackerLinearTeams = () => invoke<LinearTeam[]>("tracker_linear_teams");
+export type PlaneProject = { identifier: string; name: string };
+export const trackerPlaneProjects = (address: string, workspace: string) => invoke<PlaneProject[]>("tracker_plane_projects", { address, workspace });
 export const factoryTicketLabels = (repo: string, source?: TicketSource) => invoke<{ name: string; color: string | null }[]>("factory_ticket_labels", { repo, source });
-export const factoryTicketText = (repo: string, key: string, source?: TicketSource) => invoke<string>("factory_ticket_text", { repo, key, source });
 /** One open pull request, as `gh` reads it. Sweatshop only lists them; it never merges. */
 export type Pull = {
   number: number;

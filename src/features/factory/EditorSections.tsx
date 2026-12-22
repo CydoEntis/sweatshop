@@ -96,7 +96,7 @@ export function LimitsSection({ form, set, daily, onDaily }: FormEdit & { daily:
       <Row title="Daily token budget" desc={`For every factory together. The floor pauses itself when it hits this.${daily ? ` Now ${compactNumber(daily)}.` : ""}`}>
         <Budget daily={daily} onDaily={onDaily} />
       </Row>
-      <Row title="Approve every plan" desc={form.pauseAll ? "Every plan waits for your OK before it's built." : "Only plans Intake rates high risk wait for you. The rest go straight to Assembly."}>
+      <Row title="Approve every plan" desc={form.pauseAll ? "Every plan waits for your OK before it's built." : "Only plans Intake rates high risk wait for you. The rest go straight to Build."}>
         <Switch on={form.pauseAll} label="Approve every plan" onChange={() => set({ pauseAll: !form.pauseAll })} />
       </Row>
       <Row title="Send back before asking you" desc={`How many times a failed check or review goes back to the crew before it lands in Waiting on you. 0 to ${MAX_SEND_BACKS}.`}>

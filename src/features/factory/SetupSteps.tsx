@@ -113,7 +113,7 @@ function Field({ label, wide, children }: { label: string; wide?: boolean; child
   );
 }
 
-/** Step 2: where tickets come from, the fields that source needs, and the live check. */
+/** Step 2: where tickets come from, the fields that source needs, and the live check. Factory settings reuses it. */
 export function TicketsStep({ form, set, reach, keyText, onKey, onCheck }: FormEdit & { reach: Reach; keyText: string; onKey: (key: string) => void; onCheck: () => void }) {
   const [keyed, setKeyed] = useState<KeyedTracker[]>();
   useEffect(() => {
@@ -206,7 +206,7 @@ export function CommandList({ label, on, off, placeholder, onChange }: { label: 
   );
 }
 
-/** Step 3: the setup and check commands found in the repo, to keep, switch off or add to. */
+/** The setup and check commands, to keep, switch off or add to: in Factory settings. */
 export function CommandsStep({ form, set }: FormEdit) {
   return (
     <>
@@ -222,61 +222,39 @@ export function CommandsStep({ form, set }: FormEdit) {
   );
 }
 
-const trackerLine = (form: Form) => {
-  if (form.tracker === "linear") return form.project.trim() ? `team ${form.project.trim()}` : "every team";
-  if (form.tracker === "plane") return `${form.workspace.trim()} · project ${form.project.trim()}`;
-  if (form.tracker === "files") return ".factory/tickets/";
-  return folderName(form.repo);
-};
-
-/** Step 4: what's set, with a way back to each step, and the defaults it starts with. */
-export function ReviewStep({ form, daily, model, onEdit }: { form: Form; daily: number | null; model: string; onEdit: (step: number) => void }) {
-  const row = (label: string, value: ReactNode, sub: string | null, step: number) => (
-    <div className="wz-sum">
-      <span className="small dim">{label}</span>
-      <span className="col minw0 grow">
-        <span className="mono strong ellipsis">{value}</span>
-        {sub && <span className="mono tiny dim ellipsis">{sub}</span>}
-      </span>
-      <button type="button" className="wz-edit" onClick={() => onEdit(step)}>
-        Edit
-      </button>
-    </div>
-  );
+/** Under the tickets step: what the factory starts with. The commands found in the repo go in as
+ * they are; this and every default is changed later in Factory settings. */
+export function StartSummary({ form, daily, found }: { form: Form; daily: number | null; found: boolean }) {
   const budget = BUDGETS.find((b) => b.value === (daily ?? 0))?.name ?? compactNumber(daily ?? 0);
+  const reading = "Looking in the repo…";
   return (
     <>
-      <StepHead title="Ready to start" sub={`Here's the factory for ${folderName(form.repo)}.`} />
       <div className="wz-safe">
         <Stroke d={ICON.shield} size={16} width={2} />
         <span>
           <b>It only opens draft pull requests.</b> You review them and you merge. Sweatshop never merges, and never touches your main branch.
         </span>
       </div>
-      <div className="wz-sums">
-        {row("Repo", folderName(form.repo), form.repo, 0)}
-        {row("Tickets", TRACKERS.find((t) => t.value === form.tracker)?.name ?? form.tracker, trackerLine(form), 1)}
-        {row("Setup, once per job", form.prepare.join(" · ") || "Nothing", null, 2)}
-        {row("Checks, after every build", form.checks.join(" · ") || "None: only the reviewers judge it", null, 2)}
-      </div>
       <h3 className="wz-sub">
-        Defaults <span className="small dim">You can change these later in Factory settings.</span>
+        It starts with <span className="small dim">Change any of it later in Factory settings.</span>
       </h3>
       <dl className="wz-defaults">
+        <dt>Setup, once per job</dt>
+        <dd className="mono">{found ? form.prepare.join(" · ") || "Nothing found" : reading}</dd>
+        <dt>Checks, after every build</dt>
+        <dd className="mono">{found ? form.checks.join(" · ") || "None found: only the reviewers judge it" : reading}</dd>
         <dt>Agent</dt>
         <dd className="mono">
-          {form.provider === "codex" ? "Codex" : "Claude Code"} · {model}
+          {form.provider === "codex" ? "Codex" : "Claude Code"} · {form.model || "default model"}
         </dd>
         <dt>Jobs at once</dt>
         <dd className="mono">{form.concurrency}</dd>
         <dt>Daily token budget</dt>
         <dd className="mono">{budget}</dd>
         <dt>Plans</dt>
-        <dd className="mono">{form.pauseAll ? "You approve every one" : "You approve the risky ones"}</dd>
+        <dd className="mono">{form.pauseAll ? "You approve every one" : "You approve the high-risk ones"}</dd>
         <dt>Send back before asking you</dt>
         <dd className="mono">{form.roundCap === 1 ? "once" : `${form.roundCap} times`}</dd>
-        <dt>Protected folders</dt>
-        <dd className="mono">{form.protectedPaths.join(", ") || "none"}</dd>
         <dt>Check time limit</dt>
         <dd className="mono">{CHECK_LIMITS.find((c) => c.value === form.checkTimeoutS)?.name ?? `${form.checkTimeoutS}s`}</dd>
         <dt>Branch names</dt>

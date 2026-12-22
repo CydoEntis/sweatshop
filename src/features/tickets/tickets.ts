@@ -1,8 +1,15 @@
-import type { ListedTicket, RepoView, TicketSource } from "../../shared/api";
+import type {
+  LinearTeam,
+  ListedTicket,
+  PlaneProject,
+  RepoView,
+  TicketSource,
+  TicketSpot,
+} from "../../shared/api";
 import { LANES, type FloorJob } from "../factory/line";
 
-/** A ticket listed from one tracker, and which tracker. */
-export type Row = ListedTicket & { source: TicketSource };
+/** A ticket listed from one place in a tracker, and which place: it's read again from there. */
+export type Row = ListedTicket & { source: TicketSource; spot: TicketSpot };
 
 export const SOURCE_NAMES: Record<TicketSource, string> = {
   github: "GitHub",
@@ -11,14 +18,17 @@ export const SOURCE_NAMES: Record<TicketSource, string> = {
   files: "Files",
 };
 
-const SOURCES = Object.keys(SOURCE_NAMES) as TicketSource[];
-
-/** A repo the Tickets page lists: one with a factory, or a project folder that could get one. */
+/** A repo a ticket can go to: one with a factory, or a project folder that could get one. */
 export type Place = { path: string; name: string; repo?: RepoView };
 
 /** One folder however it was typed: Windows paths come back with either slash and any case. */
 const pathKey = (path: string) =>
   path.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+export const samePath = (a: string, b: string) => pathKey(a) === pathKey(b);
+const same = (a: string | null | undefined, b: string | null | undefined) =>
+  (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
+const address = (url: string | null | undefined) =>
+  (url ?? "").trim().replace(/\/+$/, "").toLowerCase();
 
 /** Factory repos first, then the project folders that have none yet. */
 export function placesFor(
@@ -38,26 +48,195 @@ export function placesFor(
   ];
 }
 
-/** The tracker a repo's factory reads, when it has a factory and the tracker is one Sweatshop lists. */
-export const factoryTracker = (place: Place): TicketSource | undefined =>
-  SOURCES.find((s) => s === place.repo?.config?.tracker);
+/**
+ * A spot as one string, for the sidebar's pick and the target chosen for it. A Linear project is
+ * a narrowing within its team, so it's left out: the team's entry stays picked.
+ */
+export function spotId(spot: TicketSpot): string {
+  if (spot.tracker === "github" || spot.tracker === "files")
+    return `${spot.tracker}:${pathKey(spot.repo)}`;
+  if (spot.tracker === "linear")
+    return `linear:${(spot.team ?? "").toUpperCase()}`;
+  const project = spot.project.toUpperCase();
+  return `plane:${address(spot.address)}|${spot.workspace}|${project}`;
+}
+
+/** The whole spot as one string, project and all: a list loaded for it is for this and only this. */
+export const loadId = (spot: TicketSpot) =>
+  spot.tracker === "linear" ? `${spotId(spot)}/${spot.project ?? ""}` : spotId(spot);
+
+/** One entry in the Tickets sidebar. */
+export type SpotItem = { id: string; spot: TicketSpot; name: string; sub?: string };
+/** The sidebar's entries for one tracker. `connect` is a tracker that needs its key first. */
+export type SpotGroup = {
+  tracker: TicketSource;
+  title: string;
+  items: SpotItem[];
+  connect?: SpotItem;
+};
+
+/** A Plane workspace a factory names, where its projects can be listed. */
+export type PlaneWorkspace = { address: string; workspace: string };
+
+/** Whether a repo's factory reads that Plane workspace. */
+const onPlane = (r: RepoView, w: PlaneWorkspace) =>
+  r.config?.tracker === "plane" &&
+  same(address(r.config.planeUrl), address(w.address)) &&
+  r.config.workspace?.trim() === w.workspace;
+
+/** Every Plane workspace the factories name, once each. */
+export function planeWorkspaces(repos: readonly RepoView[]): PlaneWorkspace[] {
+  const out: PlaneWorkspace[] = [];
+  for (const r of repos) {
+    const c = r.config;
+    if (c?.tracker !== "plane" || !c.planeUrl || !c.workspace) continue;
+    const w = {
+      address: c.planeUrl.trim().replace(/\/+$/, ""),
+      workspace: c.workspace.trim(),
+    };
+    const known = out.some(
+      (o) => same(o.address, w.address) && o.workspace === w.workspace,
+    );
+    if (!known) out.push(w);
+  }
+  return out;
+}
+
+/** What the sidebar knows about the trackers beyond the repos: Linear's teams, Plane's projects. */
+export type Known = {
+  keys: readonly string[];
+  teams?: readonly LinearTeam[];
+  /** Each Plane workspace's projects, by `address|workspace`, once read. */
+  plane: Readonly<Record<string, readonly PlaneProject[]>>;
+};
+
+export const workspaceId = (w: PlaneWorkspace) => `${address(w.address)}|${w.workspace}`;
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /**
- * Where a repo's tickets can be read from, no factory needed: its factory's tracker first when it
- * has one, then GitHub issues, then Linear once a key is saved. Plane needs a factory's address and
- * project, so it's only there as a factory's own tracker.
+ * The Tickets sidebar, tracker first: GitHub's issues by repo; Linear's whole workspace, then
+ * each team (projects narrow a team on the page); Plane's projects in the workspaces factories
+ * name; and the repos whose factory reads ticket files.
  */
-export function sourcesFor(
-  place: Place | undefined,
-  keys: readonly string[],
-): TicketSource[] {
-  if (!place) return [];
-  const own = factoryTracker(place);
-  const all: TicketSource[] = own ? [own] : [];
-  if (own !== "github") all.push("github");
-  if (own !== "linear" && keys.includes("linear")) all.push("linear");
-  return all;
+export function spotGroups(
+  places: readonly Place[],
+  repos: readonly RepoView[],
+  known: Known,
+): SpotGroup[] {
+  const github: SpotItem[] = places.map((p) => {
+    const spot: TicketSpot = { tracker: "github", repo: p.path };
+    return { id: spotId(spot), spot, name: p.name };
+  });
+  const groups: SpotGroup[] = [
+    { tracker: "github", title: "GitHub", items: github },
+  ];
+
+  const all: TicketSpot = { tracker: "linear" };
+  const linear: SpotGroup = { tracker: "linear", title: "Linear", items: [] };
+  if (known.keys.includes("linear")) {
+    linear.items.push({
+      id: spotId(all),
+      spot: all,
+      name: "All teams",
+      sub: "Every open issue",
+    });
+    for (const t of known.teams ?? []) {
+      const spot: TicketSpot = { tracker: "linear", team: t.key };
+      const sub = `${t.key} · ${plural(t.projects.length, "project")}`;
+      linear.items.push({ id: spotId(spot), spot, name: t.name, sub });
+    }
+  } else {
+    linear.connect = {
+      id: spotId(all),
+      spot: all,
+      name: "Connect Linear",
+      sub: "Add your API key",
+    };
+  }
+  groups.push(linear);
+
+  const plane: SpotItem[] = [];
+  for (const w of planeWorkspaces(repos)) {
+    const configured = repos
+      .filter((r) => onPlane(r, w) && r.config?.project)
+      .map((r) => (r.config?.project ?? "").trim().toUpperCase())
+      .map((identifier) => ({ identifier, name: identifier }));
+    // Until the workspace's own list is read, or if it can't be, the projects factories name.
+    const projects = known.plane[workspaceId(w)] ?? configured;
+    for (const p of projects) {
+      const spot: TicketSpot = {
+        tracker: "plane",
+        address: w.address,
+        workspace: w.workspace,
+        project: p.identifier,
+      };
+      const sub = `${p.identifier} · ${w.workspace}`;
+      if (!plane.some((i) => i.id === spotId(spot)))
+        plane.push({ id: spotId(spot), spot, name: p.name, sub });
+    }
+  }
+  if (plane.length)
+    groups.push({ tracker: "plane", title: "Plane", items: plane });
+
+  const files: SpotItem[] = repos
+    .filter((r) => r.config?.tracker === "files")
+    .map((r) => {
+      const spot: TicketSpot = { tracker: "files", repo: r.settings.path };
+      return { id: spotId(spot), spot, name: r.name, sub: ".factory/tickets/" };
+    });
+  if (files.length)
+    groups.push({ tracker: "files", title: "Ticket files", items: files });
+  return groups;
 }
+
+/**
+ * The factory a spot's tickets go to unless the boss picks another: for a repo's own issues or
+ * files, that repo; for Linear, the factory set to that team, else one reading every team; for
+ * Plane, the factory on that project. None when no factory is linked: the boss picks.
+ */
+export function linkedRepo(
+  spot: TicketSpot,
+  repos: readonly RepoView[],
+): string | undefined {
+  const factories = repos.filter((r) => r.config);
+  if (spot.tracker === "github" || spot.tracker === "files") return spot.repo;
+  if (spot.tracker === "linear") {
+    const linear = factories.filter((r) => r.config?.tracker === "linear");
+    const team = spot.team && linear.find((r) => same(r.config?.project, spot.team));
+    const everyTeam = linear.find((r) => !r.config?.project?.trim());
+    return (team || everyTeam)?.settings.path;
+  }
+  return factories.find(
+    (r) => onPlane(r, spot) && same(r.config?.project, spot.project),
+  )?.settings.path;
+}
+
+/** Where a repo's factory reads its tickets, for opening the page on them from the floor. */
+export function spotFor(repo: RepoView): TicketSpot {
+  const c = repo.config;
+  const path = repo.settings.path;
+  // The settings' `project` is Linear's team key, or Plane's project identifier.
+  const named = c?.project?.trim().toUpperCase();
+  if (c?.tracker === "linear")
+    return named ? { tracker: "linear", team: named } : { tracker: "linear" };
+  if (c?.tracker === "plane" && c.planeUrl && c.workspace && named)
+    return {
+      tracker: "plane",
+      address: c.planeUrl.trim().replace(/\/+$/, ""),
+      workspace: c.workspace.trim(),
+      project: named,
+    };
+  if (c?.tracker === "files") return { tracker: "files", repo: path };
+  return { tracker: "github", repo: path };
+}
+
+/** The jobs a spot's tickets could already be: a repo's own for its issues and files, whose
+ * numbers mean nothing elsewhere; every repo's for Linear and Plane, whose ids are the workspace's. */
+export const jobsFor = (spot: TicketSpot, jobs: FloorJob[]) =>
+  spot.tracker === "github" || spot.tracker === "files"
+    ? jobs.filter((j) => samePath(j.repo.settings.path, spot.repo))
+    : jobs;
 
 /** Where a ticket already is on the line: still moving, waiting on you, or done with a PR. */
 export type OnLine =

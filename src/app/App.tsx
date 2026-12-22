@@ -74,7 +74,7 @@ import { clearSaves } from "../shared/saves";
 import { guardOf } from "../features/sandbox/sandbox";
 import { useSandboxSupport } from "../features/sandbox/useSandboxSupport";
 import { useContainerStatus } from "../features/sandbox/useContainerStatus";
-import { errorText, factoryTicketText, type HandedIn } from "../shared/api";
+import { errorText, trackerTicketText, type HandedIn } from "../shared/api";
 
 const TOAST_MS = 2600;
 
@@ -256,7 +256,7 @@ export default function App() {
     async (repo: string, t: Row) => {
       let text = "";
       try {
-        text = await factoryTicketText(repo, t.key, t.source);
+        text = await trackerTicketText(t.spot, t.key);
       } catch (e) {
         showToast(`Couldn't read the ticket, so only its title went in: ${errorText(e)}`);
       }
@@ -571,7 +571,10 @@ export default function App() {
                 agent={settings.agent}
                 shake={fx.quakeAll}
                 pulls={{ open: factoryPulls.length, failing: factoryPulls.some((r) => checkState(r.pull.checks) === "fail"), onOpen: () => openPulls({ kind: "factory" }, { label: "Floor", go: () => openFactory() }) }}
-                onTickets={() => openPage("tickets")}
+                onTickets={(repo) => {
+                  tickets.showFor(repo);
+                  openPage("tickets");
+                }}
               />
             </CrashGuard>
           ) : selected ? (
@@ -622,12 +625,12 @@ export default function App() {
           )}
         </main>
       </div>
-      {pasting && tickets.repo && (
+      {pasting && tickets.pasteRepo && (
         <HandIn
           repos={tickets.repos}
-          repo={tickets.repo.settings.path}
-          onRepo={tickets.pick}
-          onHandIn={(text, pasted) => factory.act<HandedIn>({ do: "handIn", repo: tickets.repo?.settings.path ?? "", text, pasted })}
+          repo={tickets.pasteRepo}
+          onRepo={tickets.pickPasteRepo}
+          onHandIn={(text, pasted) => factory.act<HandedIn>({ do: "handIn", repo: tickets.pasteRepo ?? "", text, pasted })}
           onClose={() => setPasting(false)}
         />
       )}

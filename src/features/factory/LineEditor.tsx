@@ -130,9 +130,9 @@ function AddReviewer({ line, onAdd }: { line: Line; onAdd: (r: LineReviewer) => 
   );
 }
 
-/** The five stations as tiles in line order; clicking one opens who works it underneath. */
-export function LineEditor({ view, line, onChange }: { view: LineView; line: Line; onChange: (line: Line) => void }) {
-  const [on, setOn] = useState<TileKey>("intake");
+/** The five stations as tiles in line order; clicking one opens who works it underneath. `start` is the one open first. */
+export function LineEditor({ view, line, start = "intake", onChange }: { view: LineView; line: Line; start?: TileKey; onChange: (line: Line) => void }) {
+  const [on, setOn] = useState<TileKey>(start);
   const [openRev, setOpenRev] = useState<number>();
   const station = STATIONS.find((s) => s.key === on);
   const tile = LINE.find((t) => t.key === on) ?? LINE[0];
@@ -178,7 +178,7 @@ export function LineEditor({ view, line, onChange }: { view: LineView; line: Lin
         {on === "intake" && (
           <>
             <h4 className="fx-ed-label">Areas Intake can flag</h4>
-            <p className="tiny dim">A flagged area brings its reviewer into Inspection. Add a reviewer there to add an area.</p>
+            <p className="tiny dim">A flagged area brings its reviewer into Review. Add a reviewer there to add an area.</p>
             <div className="fx-chips">
               {areas.map((a) => (
                 <span key={a} className="fx-path mono">

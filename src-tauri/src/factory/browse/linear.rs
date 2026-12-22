@@ -1,12 +1,17 @@
 //! Linear issues, through Linear's GraphQL API with the person's own key.
 
 use reqwest::header::AUTHORIZATION;
+use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use super::{Label, Listed, PAGE, Page, Query, color, http, ticket_text};
 
 const API: &str = "https://api.linear.app/graphql";
 const MAX_LABELS: usize = 250;
+/// Teams, and projects in each, listed for the Tickets page. Linear refuses a query costing over
+/// 10,000 points (an object is 1, a field 0.1, times each list's `first`): 50 × 50 is about 3,600.
+const MAX_TEAMS: usize = 50;
+const MAX_PROJECTS: usize = 50;
 /// A team key or issue id as Linear writes them: letters, digits and dashes.
 const MAX_ID: usize = 40;
 
@@ -51,8 +56,17 @@ fn team_filter(team: Option<&str>) -> Result<Option<Value>, String> {
     }
 }
 
-/// Open issues that match: not done or cancelled, in the repo's team when it names one.
-fn filter(team: Option<&str>, q: &Query) -> Result<Value, String> {
+/// A project by its id, which Linear writes as a UUID.
+fn project_filter(project: Option<&str>) -> Result<Option<Value>, String> {
+    match project.map(str::trim).filter(|p| !p.is_empty()) {
+        Some(p) if !id_ok(p) => Err(format!("{p:?} isn't a Linear project id")),
+        Some(p) => Ok(Some(json!({ "id": { "eq": p } }))),
+        None => Ok(None),
+    }
+}
+
+/// Open issues that match: not done or cancelled, in the team and project when given.
+fn filter(team: Option<&str>, project: Option<&str>, q: &Query) -> Result<Value, String> {
     let mut f = Map::new();
     f.insert(
         "state".into(),
@@ -60,6 +74,9 @@ fn filter(team: Option<&str>, q: &Query) -> Result<Value, String> {
     );
     if let Some(team) = team_filter(team)? {
         f.insert("team".into(), team);
+    }
+    if let Some(project) = project_filter(project)? {
+        f.insert("project".into(), project);
     }
     if q.mine {
         f.insert("assignee".into(), json!({ "isMe": { "eq": true } }));
@@ -136,14 +153,78 @@ fn page_of(data: &Value) -> Page {
     )
 }
 
-pub async fn list(key: &str, team: Option<&str>, q: &Query) -> Result<Page, String> {
+pub async fn list(
+    key: &str,
+    team: Option<&str>,
+    project: Option<&str>,
+    q: &Query,
+) -> Result<Page, String> {
     let data = ask(
         key,
         LIST,
-        json!({ "filter": filter(team, q)?, "first": PAGE }),
+        json!({ "filter": filter(team, project, q)?, "first": PAGE }),
     )
     .await?;
     Ok(page_of(&data))
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Project {
+    pub id: String,
+    pub name: String,
+}
+
+/// A team the key can see, by the key its issue ids start with, and its projects still going.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Team {
+    pub key: String,
+    pub name: String,
+    pub projects: Vec<Project>,
+}
+
+const TEAMS: &str = "query($first: Int, $projects: Int) {
+  teams(first: $first) {
+    nodes {
+      key name
+      projects(first: $projects) { nodes { id name completedAt canceledAt } }
+    }
+  }
+}";
+
+fn teams_of(data: &Value) -> Vec<Team> {
+    let nodes = |v: &Value| v["nodes"].as_array().cloned().unwrap_or_default();
+    let mut teams: Vec<Team> = nodes(&data["teams"])
+        .iter()
+        .filter_map(|t| {
+            let mut projects: Vec<Project> = nodes(&t["projects"])
+                .iter()
+                // A finished or dropped project has nothing left to pick.
+                .filter(|p| p["completedAt"].is_null() && p["canceledAt"].is_null())
+                .filter_map(|p| {
+                    Some(Project {
+                        id: p["id"].as_str()?.to_owned(),
+                        name: p["name"].as_str()?.to_owned(),
+                    })
+                })
+                .collect();
+            projects.sort_by_key(|p| p.name.to_lowercase());
+            Some(Team {
+                key: t["key"].as_str().filter(|k| id_ok(k))?.to_owned(),
+                name: t["name"].as_str()?.to_owned(),
+                projects,
+            })
+        })
+        .collect();
+    teams.sort_by_key(|t| t.name.to_lowercase());
+    teams
+}
+
+/// Every team the key can see, with its projects, for browsing tickets by team or project.
+pub async fn teams(key: &str) -> Result<Vec<Team>, String> {
+    let vars = json!({ "first": MAX_TEAMS, "projects": MAX_PROJECTS });
+    Ok(teams_of(&ask(key, TEAMS, vars).await?))
 }
 
 pub async fn labels(key: &str, team: Option<&str>) -> Result<Vec<Label>, String> {
@@ -208,14 +289,53 @@ mod tests {
             mine: true,
             label: Some("bug".into()),
         };
-        let f = filter(Some("ENG"), &q).unwrap();
+        let f = filter(Some("ENG"), None, &q).unwrap();
         assert_eq!(f["team"]["key"]["eqIgnoreCase"], "ENG");
         assert_eq!(f["assignee"]["isMe"]["eq"], true);
         assert_eq!(f["labels"]["some"]["name"]["eqIgnoreCase"], "bug");
         assert_eq!(f["title"]["containsIgnoreCase"], "export");
-        let plain = filter(None, &Query::default()).unwrap();
+        let plain = filter(None, None, &Query::default()).unwrap();
         assert!(plain.get("team").is_none() && plain.get("assignee").is_none());
-        assert!(filter(Some("ENG\"}"), &Query::default()).is_err());
+        assert!(plain.get("project").is_none());
+        assert!(filter(Some("ENG\"}"), None, &Query::default()).is_err());
+    }
+
+    #[test]
+    fn a_project_narrows_the_list_with_or_without_its_team() {
+        let id = "5f1c8a52-1d2e-4b7a-9a0e-3c4d5e6f7a8b";
+        let f = filter(None, Some(id), &Query::default()).unwrap();
+        assert_eq!(f["project"]["id"]["eq"], id);
+        assert!(f.get("team").is_none());
+        let both = filter(Some("ENG"), Some(id), &Query::default()).unwrap();
+        assert_eq!(both["team"]["key"]["eqIgnoreCase"], "ENG");
+        assert!(filter(None, Some("x\" } }"), &Query::default()).is_err());
+    }
+
+    #[test]
+    fn teams_list_their_open_projects_by_name() {
+        let data = json!({ "teams": { "nodes": [
+            { "key": "OPS", "name": "Ops", "projects": { "nodes": [] } },
+            { "key": "ENG", "name": "engineering", "projects": { "nodes": [
+                { "id": "p2", "name": "Website", "completedAt": null, "canceledAt": null },
+                { "id": "p1", "name": "api", "completedAt": null, "canceledAt": null },
+                { "id": "p3", "name": "Done thing", "completedAt": "2026-01-01T00:00:00Z", "canceledAt": null },
+                { "id": "p4", "name": "Dropped", "completedAt": null, "canceledAt": "2026-01-01T00:00:00Z" }
+            ] } },
+            { "key": "bad key!", "name": "Odd" }
+        ] } });
+        let teams = teams_of(&data);
+        assert_eq!(
+            teams.iter().map(|t| t.key.as_str()).collect::<Vec<_>>(),
+            ["ENG", "OPS"]
+        );
+        assert_eq!(
+            teams[0]
+                .projects
+                .iter()
+                .map(|p| p.name.as_str())
+                .collect::<Vec<_>>(),
+            ["api", "Website"]
+        );
     }
 
     #[test]

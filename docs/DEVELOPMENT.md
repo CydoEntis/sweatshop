@@ -174,41 +174,58 @@ between orders gives the new one a recap of the chat.
 
 ## Factory
 
+The factory and the Tickets page carry an **Experimental** badge, in the sidebar's section switch and
+in their page heads: they work, but their screens and settings may still change.
+
 The factory turns tickets into draft pull requests with nobody typing. The engine runs in the
 background service, so it keeps working with the window closed; Factory in the sidebar shows the
-floor: one lane per station, a card per job, and what's waiting on you. Pick tickets on the
-**Tickets** page or paste ids with **Paste ids**, open a card for its plan, reports and each station's run, and approve or send back
-from there. A daily token budget (the last 24 hours, for the whole floor) holds every job once it's
-spent.
+floor. The floor always shows **the line**, whether or not anything is on it: the five stations in
+order, each with who works it and an **Edit** button that opens Factory settings on that station,
+then Waiting on you and Shipped. Below it, one lane per station with a card per job, or "Line clear"
+when there are none. **Add tickets** is the one way in: pick them from the tracker (the Tickets page,
+opened on where that factory reads), paste ids or links, or write a ticket's text. The header's
+buttons say what they do: Pause, the sandbox, Settings, Pull requests. Open a card for its plan,
+reports and each station's run, and approve or send back from there. A daily token budget (the last
+24 hours, for the whole floor) holds every job once it's spent. Until it's closed once, a short
+"What happens next" under the line tells the line in plain words; "How it works" brings it back.
 
-**The line.** Each ticket becomes a job that moves down fixed stations: intake (accept, reject or
-ask; rate the risk; flag UI or security), plan, build, checks (the repo's own commands), review
-(always a code reviewer, plus UI or security reviewers when flagged) and sign-off. A failed check or
-review sends the job back to the builder, at most twice; then it waits for you. A high-risk job (or
-every job, if you choose) waits for you to approve its plan before anything is built. When the checks
-first pass, the branch is pushed and a draft pull request opened with your own `gh` login; sign-off
-marks it ready. Sweatshop never merges.
+**The line.** Each ticket becomes a job that moves down fixed stations, called the same everywhere in
+the app: **Intake** (accept, reject or ask; rate the risk; flag UI or security), **Plan**, **Build**
+(in its own worktree, then the repo's own checks), **Review** (always a code reviewer, plus UI or
+security reviewers when flagged) and **Sign-off**, then **Waiting on you** or **Shipped**. A failed
+check or review sends the job back to Build, at most twice; then it waits for you. A high-risk job
+(or every job, if you choose) waits for you to approve its plan before anything is built. When the
+checks first pass, the branch is pushed and a draft pull request opened with your own `gh` login;
+Sign-off marks it ready. Sweatshop never merges. The names are only the app's: the files keep the
+engine's ids (`spec` for Plan, `approve` for Sign-off), which Maiker Factory reads too, and the
+service's run ids keep their old role words (`planner`, `builder`, `approver`).
 
 **Tickets** come in as ids or links: GitHub issues through `gh`, local files in `.factory/tickets/`,
 pasted text, and Linear or Plane tickets read by the agent through your own connection to that
 tracker in Claude Code (its MCP server). A ticket the agent can't read waits for you to paste its
 text.
 
-**Picking tickets.** The Tickets column lists your repos: those with a factory, then project folders
-with none. No factory is needed to see tickets: a repo shows its GitHub issues, and Linear once its
-key is saved; a factory's own tracker comes first and the head switches between them. Quick views
-cover all open, mine, not on the line, and urgent and high. Any ticket can be read in full or put in
-a chat as an order; a repo with no factory offers one at the foot of the page. A tracker that can't
-be read says why and takes its key or `gh auth login` right there. With a factory, press + (or X) to add tickets to a batch, worked in the order
-picked, then hand the batch in; open one to read it in full, send it straight in (F), or put it in a
-chat on its repo as an order to edit and send ("Work on it"). Tickets already on the line show where
-they are. A key is tried
-before it's saved, and is kept only in this computer's secure store (Credential Manager on Windows,
-the Keychain on a Mac, the desktop keyring on Linux); with no secure store it isn't kept at all. The
-key is sent only to the tracker it belongs to, never shown again, and never written to a file or log.
-Sweatshop only reads: it never changes, comments on or closes a ticket. A picked Linear or Plane
-ticket starts its job with the text already read. Plane needs its address, workspace and project id
-in the factory's settings; Linear can be narrowed to one team.
+**Picking tickets.** The Tickets page browses by tracker, not by repo, and needs no factory. Its
+sidebar lists GitHub's issues per repo (factory repos first, then project folders), Linear once its
+key is saved (the whole workspace, then every team the key can see; the page's head narrows a team,
+or the whole workspace, to one project), Plane's projects in each workspace a factory names, and the
+repos whose factory reads ticket files. Quick views cover all open, mine, not on the line, and urgent
+and high. Every ticket goes to a repo, shown at the foot of the page: by default the one whose factory
+is linked to that spot (a GitHub repo's own; for Linear the factory set to that team, else one that
+reads every team; for Plane the factory on that project), otherwise whichever repo the boss picks.
+Ticket files only go to their own repo. A repo with no factory takes tickets into a chat and offers a
+factory. With a factory, press + (or X) to add tickets to a batch, worked in the order picked, then
+hand the batch in; open one to read it in full, send it straight in (F), or put it in a chat on that
+repo as an order to edit and send ("Work on it"). Tickets already on the line show where they are. A
+ticket's text is read from where it was listed, and a picked Linear or Plane ticket (or a GitHub issue
+from another repo) starts its job with that text already read, so any team's ticket can go to any
+factory. A tracker that can't be read says why and takes its key or `gh auth login` right there. A
+key is tried before it's saved, and is kept only in this computer's secure store (Credential Manager
+on Windows, the Keychain on a Mac, the desktop keyring on Linux); with no secure store it isn't kept
+at all. The key is sent only to the tracker it belongs to, never shown again, and never written to a
+file or log. Sweatshop only reads: it never changes, comments on or closes a ticket. Plane needs its
+address, workspace and project id in a factory's settings before its projects show; a factory can be
+narrowed to one Linear team.
 
 **Pull requests.** The Pull requests page lists every GitHub project's pull requests through your
 own `gh`, with their checks, review state and size; the factory's own are linked to the job that
@@ -218,20 +235,22 @@ same way, by its `origin`. Sweatshop only lists them: it
 never merges, approves, comments or closes.
 
 **What each station may do.** Nobody is watching to approve anything, so each station gets only the
-tools its job needs: planners, reviewers and the approver read and run read-only git; the builder
-edits its own worktree and runs only the repo's checks, its setup commands and the commands you
-allowed; the ticket reader gets only the read tools of your tracker connection. Claude Code refuses
-everything else. Codex stations run read-only, except the builder, which writes only its worktree.
-Each station is told what it needs in its message, so reviewers never see the builder's report.
-Sweatshop commits the builder's work itself.
+tools its job needs: Intake, Plan, Review and Sign-off read and run read-only git; Build edits its own
+worktree and runs only the repo's checks, its setup commands and the commands you allowed; Intake's
+ticket reader gets only the read tools of your tracker connection. Claude Code refuses everything
+else. Codex stations run read-only, except Build, which writes only its worktree. Each station is
+told what it needs in its message, so reviewers never see Build's report. Sweatshop commits Build's
+work itself.
 
-**Setting up and changing the line.** A new factory is four steps: the repo, where its tickets
-come from (checked live before you can go on), its setup and check commands, then a review. After
-that, **Factory settings** has sections for the line, the agent, limits, commands and checks,
-tickets and pull requests, and saves as you go. The line shows each station as a tile; pick one to
-choose who works it (Sweatshop's built-in agent, instructions you write, or one of the repo's agent
-files in `.claude/agents/`), the areas intake can flag, and the inspection reviewers, where you can
-add your own that join when intake flags their area. Nobody edits the files by hand.
+**Setting up and changing the line.** A new factory is two steps: the repo, then where its tickets
+come from (checked live) and Start. The setup and check commands Sweatshop finds in the repo go in as
+they are, and Start waits until it has looked; the step lists them with the other defaults it starts
+with. After that, **Factory settings** (Settings on the floor, or Edit on a station) has sections for
+the line, the agent, limits, commands and checks, tickets and pull requests, and saves as you go. The
+line shows each station as a tile; pick one to choose who works it (Sweatshop's built-in agent,
+instructions you write, or one of the repo's agent files in `.claude/agents/`), the areas Intake can
+flag, and Review's reviewers, where you can add your own that join when Intake flags their area.
+Nobody edits the files by hand.
 
 **Files.** Settings are in `.factory/local.json` (never committed: setup adds the factory's paths to
 git's own exclude list) or a team's `.factory/config.json`; the line in `.factory/pipeline.json` and
@@ -300,7 +319,7 @@ begins, and the shield in its header says whether its commands are fenced in, an
   Mac Claude Code keeps its login in the Keychain, which a container can't read: set
   `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) or use Codex there.
 
-The factory picks one for every station with the shield on its floor. Sessions on another machine
+The factory picks one for every station with the Sandbox button on its floor. Sessions on another machine
 can't use the agent's sandbox or a Docker box yet.
 
 ## Run it
@@ -363,7 +382,8 @@ components, tests and styles) sits in one folder.
 
 - `src/features/<feature>/`: chat, composer, projects (sidebar, floor state), crew, bots, rage
   (heat, score, fire), achievements, models, settings, onboarding, palette, voice, alerts,
-  updates, problems (error cards and the crash screens), factory (the ticket floor).
+  updates, problems (error cards and the crash screens), factory (the ticket floor), tickets (the
+  Tickets page, browsing trackers).
 - `src/shared/`: what several features use: types, the calls into the Rust side (`api.ts`),
   saving, formatting, keys, errors (`problems.ts`, `explain.ts`), and small UI pieces in
   `shared/ui/`.

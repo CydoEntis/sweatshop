@@ -293,7 +293,7 @@ impl<S: Stations, F: Forge> Factory<S, F> {
                 return self.try_again(
                     job_dir,
                     task,
-                    format!("the {} stopped: {why}", task.role.words()),
+                    format!("{} stopped: {why}", task.role.words()),
                 );
             }
         };
@@ -307,7 +307,7 @@ impl<S: Stations, F: Forge> Factory<S, F> {
             return self.try_again(
                 job_dir,
                 task,
-                format!("the {}'s report had no verdict", task.role.words()),
+                format!("{}'s report had no verdict", task.role.words()),
             );
         };
         let path = job_dir.join(writes);
