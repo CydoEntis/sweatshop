@@ -51,6 +51,7 @@ const DEFAULT_SETTINGS: Settings = {
   keys: DEFAULT_KEYS,
   machines: [],
   copyOnSelect: true,
+  compactRemind: 85,
   notify: { inApp: true, spot: "tr", kinds: { needs: true, done: true, bot: true, achievement: true }, staySecs: 9, desktop: true, sound: true },
   voice: { on: true, shoutCaps: true },
   updateChannel: "stable",

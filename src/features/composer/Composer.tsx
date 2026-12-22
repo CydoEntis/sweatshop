@@ -6,6 +6,8 @@ import { SkeletonBlock } from "../../shared/ui/Skeleton";
 import { ZoomImage } from "../../shared/ui/ZoomImage";
 import { AskCard } from "../chat/AskCard";
 import type { Ask } from "../chat/ask";
+import { ContextMeter, ContextPopover } from "../context/ContextMeter";
+import { meterFor, parseCompact } from "../context/context";
 import { Dock } from "../crew/Dock";
 import { ModelPicker } from "../models/ModelPicker";
 import { MicButton, useVoice, VoiceStatus } from "../voice/Voice";
@@ -42,7 +44,7 @@ export type Outgoing = {
   voice?: { shouted: boolean };
 };
 
-type MenuId = "folder" | "branch" | "sandbox" | "model" | "crew";
+type MenuId = "folder" | "branch" | "sandbox" | "model" | "crew" | "context";
 type Spot = { x: number; y: number };
 
 /** The box while Caps Lock is on: red hot, whatever the gauge says. */
@@ -83,6 +85,9 @@ type ComposerProps = {
   onSkill: (id: SkillId) => void;
   onMod: (id: SkillId, on: boolean) => void;
   onStop: () => void;
+  /** Shortens the chat: the agent compacts its session, or a fresh one starts with a recap. */
+  onCompact: (focus: string) => void;
+  onFresh: () => void;
   onAngryKey: (points: number, at: Spot) => void;
   onTyped: () => void;
   onOpenHelper: (id: string) => void;
@@ -194,6 +199,7 @@ export function Composer(props: ComposerProps) {
   // them; once every helper has finished cleanly they stay under that reply as "N helpers" and the bar goes.
   const showDock = !fresh && Boolean(ownShift && (!ownShift.done || ownShift.crew.some((h) => h.status === "working" || needsLook(h))) && ownShift.crew.some((h) => h.status !== "slipped"));
   const hasWords = Boolean(draft.trim());
+  const meter = fresh ? undefined : meterFor(project);
   const toggleMenu = (id: MenuId) => setMenu(menu === id ? undefined : id);
 
   async function send(words: string, withMods: Mods, agent?: AgentCall) {
@@ -230,6 +236,11 @@ export function Composer(props: ComposerProps) {
   function submit(chosen?: Opt) {
     const text = draft.trim();
     if (!text) return;
+    const compact = parseCompact(text);
+    if (compact) {
+      clearBox();
+      return props.onCompact(compact.focus);
+    }
     const plan = planSubmit(text, chosen ?? options[highlight], props.agentSkills.skills);
     switch (plan.kind) {
       case "send":
@@ -307,6 +318,9 @@ export function Composer(props: ComposerProps) {
               }}
             />
           )}
+          {meter && menu === "context" && (
+            <ContextPopover meter={meter} inPlace={project.provider === "claude" && Boolean(project.foreman?.sessionId) && !project.team} busy={busy} onCompact={props.onCompact} onFresh={props.onFresh} onClose={() => setMenu(undefined)} />
+          )}
           {showDock && ownShift && project.foreman && (
             <Dock
               shift={ownShift}
@@ -329,7 +343,7 @@ export function Composer(props: ComposerProps) {
             <Pickers
               project={project}
               recent={props.recent}
-              open={menu === "model" ? undefined : menu}
+              open={menu === "model" || menu === "context" ? undefined : menu}
               onOpen={setMenu}
               onFolder={props.onFolder}
               onBrowse={props.onBrowse}
@@ -378,6 +392,7 @@ export function Composer(props: ComposerProps) {
             <ModePicker mode={project.permissionMode ?? props.defaultMode} onPick={(permissionMode) => props.onPatch({ permissionMode })} />
             <ModTokens tokens={modTokens(mods)} onRemove={(id) => setMods({ ...mods, ...modOff(id) })} />
             <span className="grow" />
+            {meter && <ContextMeter meter={meter} open={menu === "context"} onToggle={() => toggleMenu("context")} />}
             <VoiceStatus state={voice.state} now={props.now} levels={voice.levels} />
             {raging && voice.state.step === "idle" && <RageOn />}
             {props.voice && (

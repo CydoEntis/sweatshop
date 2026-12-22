@@ -66,6 +66,7 @@ export type PaletteContext = {
   settings: Settings;
   act: {
     shutUp: (projectId: string) => void;
+    compact: (projectId: string) => void;
     select: (projectId: string) => void;
     chatWithBot: (botId: string) => void;
     newProject: () => void;
@@ -83,6 +84,7 @@ export function paletteItems({ selected, chatMenu, projects, bots, settings, act
   const set = act.patchSettings;
   if (selected && !selected.fresh) {
     if (isBusy(selected)) items.push({ id: "chat-shutup", group: "This chat", label: "Shut up", hint: "stop the foreman and crew", keys: settings.keys.shutUp, run: () => act.shutUp(selected.id) });
+    if (!isBusy(selected)) items.push({ id: "chat-compact", group: "This chat", label: "Compact this chat", hint: "shorten its memory to free up context", run: () => act.compact(selected.id) });
     for (const m of chatMenu) if (m !== "gap") items.push({ id: `chat-${m.label}`, group: "This chat", label: m.label, run: m.onPick });
   }
   for (const p of projects) {

@@ -67,6 +67,7 @@ import { FxLayer } from "./FxLayer";
 import { botMenu, paletteItems, projectMenu, type ProjectMenuActions } from "./menus";
 import { ProjectPane, type Insert, type PaneActions } from "./ProjectPane";
 import { useClock } from "./useClock";
+import { useCompact } from "./useCompact";
 import { useSendOrder } from "./useSendOrder";
 import { useShortcuts } from "./useShortcuts";
 import { reportError } from "../shared/problems";
@@ -300,6 +301,7 @@ export default function App() {
   fireRef.current = crew.fire;
   const skills = useSkillPicks({ floor: floorApi, crew, fx, sfx, addHeat: rage.addHeat, showToast, confirm: setModal });
   const dismissAsk = useCallback((projectId: string, replyId: string) => setAskAway((a) => ({ ...a, [projectId]: replyId })), []);
+  const compacting = useCompact({ floor: floorApi, runOrder: orders.runOrder, showToast });
   const { send, sendQueuedNow } = useSendOrder({
     floor: floorApi,
     botsRef,
@@ -440,6 +442,8 @@ export default function App() {
     requeue: queue.rewrite,
     sendQueuedNow,
     putAskAway: dismissAsk,
+    compact: compacting.compact,
+    freshStart: compacting.freshStart,
   };
 
   return (
@@ -691,6 +695,7 @@ export default function App() {
             settings,
             act: {
               shutUp: (projectId) => void crew.shutUp(projectId),
+              compact: (projectId) => compacting.compact(projectId),
               select,
               chatWithBot,
               newProject,

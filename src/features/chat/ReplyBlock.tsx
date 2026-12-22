@@ -10,6 +10,7 @@ import { ChangedFiles, LineCounts, totals } from "./Diff";
 import { Markdown } from "./Markdown";
 import { HelperFace, TaskTags } from "../crew/HelperBits";
 import { LiveStatus } from "./LiveLine";
+import { CompactNote, CompactReminder } from "../context/ContextMeter";
 
 /** The last thing the foreman did, to show it is still moving: the tool and what it was pointed at. */
 const lastStep = (m: Reply) => {
@@ -53,6 +54,8 @@ export function ReplyBlock({
   onCarryOn,
   face,
   heat,
+  onCompact,
+  onDismissRemind,
 }: {
   m: Reply;
   project: Project;
@@ -67,6 +70,9 @@ export function ReplyBlock({
   face?: BotLook;
   /** How hot the floor is, 0 to 3: the factory face reddens with it. */
   heat: number;
+  /** Given when the chat is nearly full: the note under the reply offers to compact it. */
+  onCompact?: () => void;
+  onDismissRemind?: () => void;
 }) {
   const [picked, setPicked] = useState<Section | null>();
   const textBox = useRef<HTMLDivElement>(null);
@@ -76,6 +82,19 @@ export function ReplyBlock({
     face,
     heat,
   };
+  if (m.compact) {
+    if (live) return <Working {...speaker} accent={accent} text="Compacting…" startedAt={m.startedAt} />;
+    if (!m.compacted && !m.error) return null;
+    return (
+      <div className="reply">
+        <Face {...speaker} />
+        <div className="reply-body">
+          {m.compacted && <CompactNote {...m.compacted} />}
+          {m.error && <ErrorNote className="reply-error" text={m.error} />}
+        </div>
+      </div>
+    );
+  }
   if (m.handover)
     return live ? (
       <Working
@@ -161,6 +180,7 @@ export function ReplyBlock({
           </div>
         )}
         {m.error && <ErrorNote className="reply-error" text={m.error} />}
+        {m.compacted && <CompactNote {...m.compacted} />}
         {m.done && <CrewTrouble crew={m.crew} onQuote={onQuote} />}
         {m.done && m.crew.length > 0 && <CrewBrief crew={m.crew} endedAt={m.endedAt} />}
         {m.done && !m.error && m.crew.length === 0 && m.asked && (
@@ -208,6 +228,7 @@ export function ReplyBlock({
             onDownload={onDownload}
           />
         )}
+        {onCompact && onDismissRemind && <CompactReminder onCompact={onCompact} onDismiss={onDismissRemind} />}
       </div>
     </div>
   );

@@ -32,6 +32,10 @@ export type WorkEvent =
   | { type: "crewThought"; id: string; text: string }
   | { type: "crewTokens"; id: string; tokens: number }
   | { type: "usage"; tokens: number; costUsd: number | null }
+  /** How full the conversation is: what the last request carried, and the model's window. */
+  | { type: "context"; tokens: number | null; window: number | null }
+  /** The agent shortened the conversation; the sizes are what it said, if it said. */
+  | { type: "compacted"; before: number | null; after: number | null }
   | { type: "error"; message: string }
   /** `lost`: the service stopped under it (a restart or a crash), not the boss. */
   | { type: "cancelled"; lost?: boolean }
@@ -140,6 +144,10 @@ export type Reply = {
   scrapped?: boolean;
   /** The order behind this reply was Sweatshop asking a fired foreman for a handover note. */
   handover?: boolean;
+  /** The order behind this reply was a compaction of the chat's session. */
+  compact?: boolean;
+  /** The chat's session was shortened during this reply, with its size before and after when known. */
+  compacted?: { before?: number; after?: number };
   /** The agent the foreman ran on for this reply; older saves don't say. */
   provider?: Provider;
   /** When the order went in and when the foreman finished, for the sidebar's clock. Older saves have neither. */
@@ -224,6 +232,10 @@ export type Project = {
   /** The foremen's own tokens; helpers' tokens live on each helper. */
   tokens: number;
   costUsd: number;
+  /** How full the session's context is, from the agent's last request; gone when the session is. */
+  context?: { tokens: number; window?: number };
+  /** The reply whose "this chat is nearly full" note the boss put away. */
+  remindedAt?: string;
   messages: Message[];
   warned: boolean;
   depts: boolean;
@@ -278,6 +290,8 @@ export type Settings = {
   machines: Machine[];
   /** Selecting text outside the message box copies it, like a terminal. */
   copyOnSelect: boolean;
+  /** A full chat suggests compacting at this percent; 0 never does. */
+  compactRemind: number;
   /** How the boss hears that a project or bot they aren't looking at needs them. */
   notify: Notify;
   /** Talking orders into the message box. */

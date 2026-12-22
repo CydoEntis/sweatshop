@@ -1,6 +1,15 @@
 import { useState } from "react";
 import { hints, useHintsOn } from "../onboarding/hints";
-import { Label, Row, Switch, type Edit } from "./controls";
+import { Label, Row, Seg, Switch, type Edit } from "./controls";
+
+const REMIND_AT = [
+  { id: 0, name: "Off" },
+  { id: 70, name: "70%" },
+  { id: 80, name: "80%" },
+  { id: 85, name: "85%" },
+  { id: 90, name: "90%" },
+  { id: 95, name: "95%" },
+];
 
 export function General({ settings, onChange, onReset, onClose }: Edit & { onReset: () => void; onClose: () => void }) {
   const [armed, setArmed] = useState(false);
@@ -15,6 +24,10 @@ export function General({ settings, onChange, onReset, onClose }: Edit & { onRes
       </Row>
       <Row title="Copy when you select" desc="Selecting chat text copies it, like a terminal. Never in the message box.">
         <Switch on={settings.copyOnSelect} label="Copy when you select" onChange={() => flip("copyOnSelect")} />
+      </Row>
+      <Label>Long chats</Label>
+      <Row title="Remind me to compact at" desc="When a reply leaves the chat this full, a note under it offers to compact. It never compacts by itself.">
+        <Seg label="Remind me to compact at" value={settings.compactRemind} options={REMIND_AT} onPick={(compactRemind) => onChange({ ...settings, compactRemind })} />
       </Row>
       <Label>Voice orders</Label>
       <Row title="Mic button in the message box" desc="Speech is written down on this computer. The voice model (about 80 MB) downloads from Hugging Face the first time.">

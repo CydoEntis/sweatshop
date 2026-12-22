@@ -229,7 +229,7 @@ export function useOrders({ floor, settingsRef, botsRef, recordJob, sfx, bannerW
       await whole;
       runs.current.delete(reply.id);
       settle(projectId, reply.id);
-      if (reply.handover) return text;
+      if (reply.handover || reply.compact) return text;
       replied();
       judgeWarning(projectId, reply.id);
       return text;
