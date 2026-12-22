@@ -59,8 +59,10 @@ start a post on X, Bluesky or Reddit.
 ### Voice orders
 
 The mic button in the message box (or Ctrl+Shift+M, Cmd+Shift+M on a Mac) listens until you
-press it again; hold it instead and letting go stops it. Your words land in the box for you to
-check before sending. Speech is written down on your own computer by Whisper (the `base` model,
+press it again; hold it instead and letting go stops it. While it listens, a meter beside the
+button moves with your voice, and your words are written into the box as you talk; when you stop,
+the last few are finished off and it's yours to check before sending. Long orders are read in
+pieces cut at your pauses, so the words keep up however long you talk. Speech is written down on your own computer by Whisper (the `base` model,
 run in WebAssembly): nothing you say is sent anywhere. The model, about 80 MB, is downloaded from
 Hugging Face the first time and kept after that. Yelling heats the floor like Caps Lock does,
 and an order you mostly yelled comes out in capitals. Settings → General turns the mic button

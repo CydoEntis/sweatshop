@@ -14,7 +14,7 @@ export function rms(samples: Float32Array): number {
 /** Louder than this is yelling, with the microphone's own gain control off. */
 export const SHOUT_RMS = 0.2;
 /** Quieter than this is silence between words, left out of the share below. */
-const SPEECH_RMS = 0.02;
+export const SPEECH_RMS = 0.02;
 /** A shouted order has at least this share of its speech above SHOUT_RMS. */
 const SHOUTED_SHARE = 0.3;
 

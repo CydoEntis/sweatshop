@@ -66,8 +66,10 @@ function load(): Promise<AutomaticSpeechRecognitionPipeline> {
   return model;
 }
 
-self.onmessage = async (event: MessageEvent<ToWorker>) => {
-  const message = event.data;
+/** One recording at a time: the live preview asks often, and the model can't run two at once. */
+let queue: Promise<void> = Promise.resolve();
+
+async function handle(message: ToWorker) {
   try {
     if (message.type === "load") {
       await load();
@@ -80,4 +82,11 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
   } catch (error) {
     post({ type: "error", id: message.type === "transcribe" ? message.id : undefined, message: error instanceof Error ? error.message : String(error) });
   }
+}
+
+self.onmessage = (event: MessageEvent<ToWorker>) => {
+  const message = event.data;
+  // Loading is shared and safe to start at once; writing down waits its turn.
+  if (message.type === "load") void handle(message);
+  else queue = queue.then(() => handle(message));
 };

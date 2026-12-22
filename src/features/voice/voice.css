@@ -68,3 +68,21 @@
 .still .voice-dot {
   animation: none;
 }
+/* The sound the mic hears, as moving bars, so the boss sees it's working. */
+.voice-meter {
+  display: block;
+  flex: none;
+  color: var(--dim);
+  --loud: #ff5a4a;
+}
+.voice-on.loud .voice-meter {
+  color: #ff8a7a;
+}
+.voice-time {
+  white-space: nowrap;
+}
+/* The box while the mic writes into it: the words arrive on their own, so no caret to type at. */
+.box textarea.hearing {
+  caret-color: transparent;
+  cursor: default;
+}

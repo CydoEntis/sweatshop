@@ -150,17 +150,31 @@ export function Composer(props: ComposerProps) {
   /** The next send jumps the queue: set by Ctrl+Shift+Enter, read once by send. */
   const sendNow = useRef(false);
   const spoke = useRef<{ shouted: boolean } | undefined>(undefined);
+  /** The box as it was when the mic started, and where the spoken words go in it. */
+  const heard = useRef<{ draft: string; at: number } | undefined>(undefined);
+  const draftNow = useRef(draft);
+  draftNow.current = draft;
   const voice = useVoice({
     shoutCaps: props.voice?.shoutCaps ?? false,
     onToast: props.onToast,
     onShout: (points) => props.onShout(points, topMiddle(micRef.current)),
-    onText: (text, shouted) => {
-      spoke.current = { shouted: shouted || Boolean(spoke.current?.shouted) };
+    // The words show up in the box as they're heard; each new reading replaces the last one's.
+    onWords: (text, final, shouted) => {
       const el = area.current;
-      setDraft((d) => insertWords(d, el && document.activeElement === el ? el.selectionStart : d.length, text));
+      const d = draftNow.current;
+      heard.current ??= { draft: d, at: el && document.activeElement === el ? el.selectionStart : d.length };
+      const base = heard.current;
+      const next = text ? insertWords(base.draft, base.at, text) : base.draft;
+      setDraft(next);
+      if (!final) return;
+      heard.current = undefined;
+      if (text) spoke.current = { shouted: shouted || Boolean(spoke.current?.shouted) };
       el?.focus();
+      const caret = text ? next.length - (base.draft.length - base.at) : base.at;
+      requestAnimationFrame(() => el?.setSelectionRange(caret, caret));
     },
   });
+  const hearing = voice.state.step === "listening" || voice.state.step === "writing";
   useShortcut(props.voice?.key, voice.toggle);
   useInsert(props.insert, setDraft, area);
   useClickAway(menu !== undefined, inMenu, () => setMenu(undefined));
@@ -333,8 +347,11 @@ export function Composer(props: ComposerProps) {
             ref={area}
             value={draft}
             rows={2}
-            placeholder={placeholderFor(project, fresh)}
+            placeholder={hearing ? "Listening… your words show up here as you talk." : placeholderFor(project, fresh)}
             disabled={!project.foreman}
+            // While the mic writes into the box, typing would fight it for the same words.
+            readOnly={hearing}
+            className={hearing ? "hearing" : undefined}
             onChange={(e) => {
               setDraft(e.target.value);
               setHighlight(0);
@@ -354,7 +371,7 @@ export function Composer(props: ComposerProps) {
             <ModePicker mode={project.permissionMode ?? props.defaultMode} onPick={(permissionMode) => props.onPatch({ permissionMode })} />
             <ModTokens tokens={modTokens(mods)} onRemove={(id) => setMods({ ...mods, ...modOff(id) })} />
             <span className="grow" />
-            <VoiceStatus state={voice.state} now={props.now} />
+            <VoiceStatus state={voice.state} now={props.now} levels={voice.levels} />
             {raging && voice.state.step === "idle" && <RageOn />}
             {props.voice && (
               <span ref={micRef} className="mic-wrap">

@@ -9,13 +9,19 @@ import type { FromWorker, ToWorker } from "./whisper.worker";
 /** Whisper listens at 16 kHz, in mono. */
 const WHISPER_RATE = 16_000;
 /** Samples per slice the level meter and shout detector see (about 20 ms). */
-const SLICE = 1024;
+export const SLICE = 1024;
 /** A recording stops itself after this long. */
 export const MAX_RECORDING_MS = 120_000;
 
 export type Recording = {
-  /** Stops listening; resolves to the speech at 16 kHz and the level of every slice. */
-  stop: () => Promise<{ audio: Float32Array; levels: number[]; seconds: number }>;
+  /** The microphone's sample rate: `rate / SLICE` slices a second. */
+  rate: number;
+  /** The level of every slice heard so far, growing while it listens. */
+  levels: number[];
+  /** The speech from slice `from` up to slice `to`, at 16 kHz for Whisper. Works after `stop` too. */
+  take: (from: number, to: number) => Promise<Float32Array>;
+  /** Stops listening; what was heard stays readable with `take`. */
+  stop: () => { levels: number[]; seconds: number };
   cancel: () => void;
 };
 
@@ -39,7 +45,11 @@ export async function record(onLevel: (level: number) => void): Promise<Recordin
   };
   source.connect(node);
   node.connect(ctx.destination);
+  const rate = ctx.sampleRate;
+  let open = true;
   const close = () => {
+    if (!open) return;
+    open = false;
     node.onaudioprocess = null;
     node.disconnect();
     source.disconnect();
@@ -47,12 +57,13 @@ export async function record(onLevel: (level: number) => void): Promise<Recordin
     void ctx.close();
   };
   return {
+    rate,
+    levels,
+    take: (from, to) => resample(concat(chunks.slice(from, to)), rate),
     cancel: close,
-    async stop() {
-      const rate = ctx.sampleRate;
+    stop() {
       close();
-      const all = concat(chunks);
-      return { audio: await resample(all, rate), levels, seconds: all.length / rate };
+      return { levels, seconds: (levels.length * SLICE) / rate };
     },
   };
 }
