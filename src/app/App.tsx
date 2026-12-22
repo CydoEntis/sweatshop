@@ -33,7 +33,7 @@ import { useTickets } from "../features/tickets/useTickets";
 import { tally, allJobs } from "../features/factory/line";
 import { useFactory } from "../features/factory/useFactory";
 import { hints } from "../features/onboarding/hints";
-import { Welcome, type Setup } from "../features/onboarding/Welcome";
+import { FirstRun, type SetupResult } from "../features/onboarding/FirstRun";
 import { CommandPalette } from "../features/palette/CommandPalette";
 import { freshProject, isBusy, newId, projectLabel } from "../features/projects/floor";
 import { Sidebar, type Section } from "../features/projects/Sidebar";
@@ -154,7 +154,7 @@ export default function App() {
     setModal(undefined);
     setFloorOpen(false);
   }, []);
-  const { bots, botsRef, findBot, addBot, recordJob, chatWithBot, saveBot, setBotStatus, forgetBot } = useBots({ floor: floorApi, feat, shoutWord: fx.shoutWord, sfx, showToast, onChatOpened });
+  const { bots, botsRef, findBot, recordJob, chatWithBot, saveBot, setBotStatus, forgetBot } = useBots({ floor: floorApi, feat, shoutWord: fx.shoutWord, sfx, showToast, onChatOpened });
   /** The sidebar's section. Factory, Tickets and Pull requests fill the main pane instead of a chat; picking a chat puts them away. */
   const [section, setSection] = useState<Section>("projects");
   const page = section === "factory" || section === "tickets" || section === "pulls" ? section : "chat";
@@ -348,17 +348,17 @@ export default function App() {
   );
   /** A sample card of one kind, from Settings → Notifications. */
   const previewToast = useCallback((kind: ToastKind) => (kind === "achievement" ? previewUnlock() : previewAlert(kind)), [previewAlert, previewUnlock]);
-  /** The setup is done: it ends on the empty floor, with nothing opened. */
-  const finishWelcome = useCallback(
-    ({ agent, bot }: Setup) => {
-      patchSettings({ agent, onboarded: true });
-      if (bot) {
-        feat({ type: "bot", what: "built" });
-        addBot(bot);
-      }
+  /** The setup is done: it opens the folder it was given as the first project, or ends on the empty floor; "Hire your first bot" opens the builder. */
+  const finishSetup = useCallback(
+    async ({ folder, hire }: SetupResult) => {
       select(undefined);
+      if (hire) buildBot();
+      if (!folder) return;
+      const p = freshProject(settingsRef.current.agent, settingsRef.current.sandbox);
+      floorApi.dispatch({ type: "add", project: p });
+      await folders.pickFolder(p.id, folder);
     },
-    [addBot, feat, patchSettings, select],
+    [buildBot, floorApi, folders, select, settingsRef],
   );
 
   /** Esc closes the top thing first: a dialog, then a helper's session. With nothing open, and Esc as the Shut up key, it's Shut up. */
@@ -661,7 +661,7 @@ export default function App() {
           onClose={() => setPasting(false)}
         />
       )}
-      {!settings.onboarded && <Welcome agent={settings.agent} look={settings} reducedBySystem={systemReduced} onLook={patchSettings} onDone={finishWelcome} />}
+      {!settings.onboarded && <FirstRun settings={settings} reducedBySystem={systemReduced} onSettings={patchSettings} onFinish={(result) => void finishSetup(result)} />}
       <FxLayer canvasRef={stage.canvas} flash={fx.flash} shout={fx.shout} banner={fx.banner} accent={accent} words={effects.stamps && settings.words} />
       <ShiftConfirms ask={modal} project={selected} onClose={closeModal} onFire={(id) => void crew.fire(id)} onClean={(id) => void crew.cleanHouse(id)} onScrap={(id) => void crew.scrap(id)} />
       {menu && menuProject && <ContextMenu at={menu.at} label={`${projectLabel(menuProject)} actions`} onClose={closeMenu} items={projectMenu(menuProject, menu.where, floorOpen, menuActions, menu.copy)} />}

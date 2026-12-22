@@ -328,65 +328,6 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-.welcome-steps {
-  display: flex;
-  justify-content: center;
-  gap: 6px;
-  margin: 0 0 6px;
-  padding: 0;
-  list-style: none;
-  counter-reset: step;
-}
-.welcome-steps li {
-  counter-increment: step;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 12px 4px 6px;
-  border-radius: 999px;
-  background: var(--c-15110e, #15110e);
-  color: var(--dim2);
-  font-size: 12px;
-  font-weight: 600;
-}
-.welcome-steps li::before {
-  content: counter(step);
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--c-2a231d, #2a231d);
-  font-size: 11px;
-}
-.welcome-steps li.on {
-  color: var(--ink);
-}
-.welcome-steps li.on::before {
-  background: var(--orange);
-  color: #1a0f05;
-}
-.welcome-steps li.done::before {
-  content: "✓";
-  background: var(--good);
-  color: #0b1a12;
-}
-.welcome-bot {
-  display: flex;
-  gap: 20px;
-  padding: 18px;
-  border-radius: 14px;
-  background: var(--c-1c1814, #1c1814);
-}
-.welcome-bot-face {
-  align-items: center;
-}
-@media (max-width: 620px) {
-  .welcome-bot {
-    flex-direction: column;
-  }
-}
-
 /* ——— What the chat will look like ——— */
 .look-preview {
   position: relative;

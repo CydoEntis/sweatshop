@@ -118,13 +118,6 @@
 :root[data-mode="light"] .stat.bad > .small {
   color: #b3261e;
 }
-:root[data-mode="light"] .welcome {
-  background: radial-gradient(ellipse at 50% 0%, #ffe3d2 0%, var(--bg) 60%);
-}
-:root[data-mode="light"] .welcome-warn {
-  background: #fff0d9;
-}
-
 /* The words stamped over the floor stay on dark, where their colours were made to sit. */
 :root[data-mode="light"] .slam.boxed {
   background: #161310;

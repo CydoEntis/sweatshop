@@ -32,7 +32,7 @@
 @import "./features/achievements/achievements.css";
 @import "./features/bots/break-room.css";
 @import "./shared/styles/flat.css";
-@import "./features/onboarding/welcome.css";
+@import "./features/onboarding/setup.css";
 @import "./features/onboarding/hints.css";
 @import "./shared/ui/skeleton.css";
 @import "./shared/ui/window-controls.css";

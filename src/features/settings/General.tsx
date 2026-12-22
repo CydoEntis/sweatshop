@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { hints, useHintsOn } from "../onboarding/hints";
+import { RERUN } from "../onboarding/setup";
 import { Label, Row, Seg, Switch, type Edit } from "./controls";
 
 const REMIND_AT = [
@@ -43,8 +44,8 @@ export function General({ settings, onChange, onReset, onClose }: Edit & { onRes
         </button>
         <Switch on={hintsOn} label="Hints" onChange={() => hints.setOn(!hintsOn)} />
       </Row>
-      <Row title="First-run setup" desc="The welcome screen that checks Claude Code and Codex.">
-        <button type="button" className="btn-quiet small-btn" onClick={() => (onChange({ ...settings, onboarded: false }), onClose())}>
+      <Row title="First-run setup" desc="The six steps you get on a first launch: agents, machines, effects and a first project.">
+        <button type="button" className="btn-quiet small-btn" onClick={() => (onChange({ ...settings, ...RERUN }), onClose())}>
           Run it again
         </button>
       </Row>
