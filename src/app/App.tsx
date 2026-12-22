@@ -444,6 +444,7 @@ export default function App() {
     putAskAway: dismissAsk,
     compact: compacting.compact,
     freshStart: compacting.freshStart,
+    clear: compacting.clear,
   };
 
   return (
@@ -699,6 +700,7 @@ export default function App() {
             act: {
               shutUp: (projectId) => void crew.shutUp(projectId),
               compact: (projectId) => compacting.compact(projectId),
+              clear: compacting.clear,
               select,
               chatWithBot,
               newProject,

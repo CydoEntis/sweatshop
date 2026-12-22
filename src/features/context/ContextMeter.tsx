@@ -26,11 +26,12 @@ type Props = {
   busy: boolean;
   onCompact: (focus: string) => void;
   onFresh: () => void;
+  onClear: () => void;
   onClose: () => void;
 };
 
 /** What the meter opens: compact, compact with a note, or start over from a recap, each in a line. */
-export function ContextPopover({ meter, inPlace, busy, onCompact, onFresh, onClose }: Props) {
+export function ContextPopover({ meter, inPlace, busy, onCompact, onFresh, onClear, onClose }: Props) {
   const [focusing, setFocusing] = useState(false);
   const [focus, setFocus] = useState("");
   const run = (go: () => void) => {
@@ -81,6 +82,13 @@ export function ContextPopover({ meter, inPlace, busy, onCompact, onFresh, onClo
           Start fresh with a recap
         </span>
         <span className="dim small">A new session that gets Sweatshop's short recap of this chat.</span>
+      </button>
+      <button type="button" className="menu-item stack ctx-opt" disabled={busy} onClick={() => run(onClear)}>
+        <span className="ctx-opt-name">
+          <Stroke d={ICON.close} size={15} />
+          Clear (fresh start, no recap)
+        </span>
+        <span className="dim small">Unlike Compact, nothing is carried over: the agent forgets this chat. The chat stays visible above a divider.</span>
       </button>
     </div>
   );

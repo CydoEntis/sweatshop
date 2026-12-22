@@ -1,6 +1,6 @@
 import { useCallback } from "react";
-import { compactPrompt } from "../features/context/context";
-import { recapNote, restartWithRecap } from "../features/crew/handover";
+import { CLEARED_NOTE, clearRefusal, compactPrompt } from "../features/context/context";
+import { recapNote, restartWithRecap, startOver } from "../features/crew/handover";
 import { bossName, findReply, isBusy, recapOf, sys } from "../features/projects/floor";
 import type { FloorApi } from "../features/projects/useFloor";
 import type { Project, Reply } from "../shared/types";
@@ -52,5 +52,17 @@ export function useCompact({ floor, runOrder, showToast }: Deps) {
     [freshStart, latest, runOrder, say, showToast],
   );
 
-  return { compact, freshStart };
+  /** Ends the session with no recap; the chat above stays, and the next order starts clean. */
+  const clear = useCallback(
+    (projectId: string) => {
+      const p = latest(projectId);
+      const refusal = clearRefusal({ fresh: !p || p.fresh, busy: Boolean(p && isBusy(p)), hasSession: Boolean(p?.foreman?.sessionId) });
+      if (refusal || !p?.foreman) return showToast(refusal ?? "Nothing to clear yet.");
+      setForeman(projectId, startOver(p.foreman));
+      say(projectId, sys(CLEARED_NOTE));
+    },
+    [latest, say, setForeman, showToast],
+  );
+
+  return { compact, freshStart, clear };
 }

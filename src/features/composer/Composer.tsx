@@ -88,6 +88,8 @@ type ComposerProps = {
   /** Shortens the chat: the agent compacts its session, or a fresh one starts with a recap. */
   onCompact: (focus: string) => void;
   onFresh: () => void;
+  /** Ends the session with no recap. */
+  onClear: () => void;
   onAngryKey: (points: number, at: Spot) => void;
   onTyped: () => void;
   onOpenHelper: (id: string) => void;
@@ -228,6 +230,7 @@ export function Composer(props: ComposerProps) {
 
   function runSkill({ skill, count, rest }: Command) {
     clearBox();
+    if (skill.id === "clear") return props.onClear();
     if (!skill.mod) return props.onSkill(skill.id);
     switchMod(skill.id, count);
     if (rest) void send(rest, withModOn(mods, skill.id, count));
@@ -319,7 +322,7 @@ export function Composer(props: ComposerProps) {
             />
           )}
           {meter && menu === "context" && (
-            <ContextPopover meter={meter} inPlace={project.provider === "claude" && Boolean(project.foreman?.sessionId) && !project.team} busy={busy} onCompact={props.onCompact} onFresh={props.onFresh} onClose={() => setMenu(undefined)} />
+            <ContextPopover meter={meter} inPlace={project.provider === "claude" && Boolean(project.foreman?.sessionId) && !project.team} busy={busy} onCompact={props.onCompact} onFresh={props.onFresh} onClear={props.onClear} onClose={() => setMenu(undefined)} />
           )}
           {showDock && ownShift && project.foreman && (
             <Dock

@@ -15,3 +15,6 @@ export const restartWithRecap = (foreman: Foreman, recap: string): Foreman => ({
 
 /** Tells the boss the recap is coming, when there is one. */
 export const recapNote = (recap: string) => (recap ? " They get a recap of this chat with your next order." : "");
+
+/** The foreman's session ended with nothing carried over, like Claude Code's /clear. */
+export const startOver = (foreman: Foreman): Foreman => restartWithRecap(foreman, "");

@@ -11,6 +11,11 @@ describe("skills", () => {
     expect(suggest("/swarm 6 add caching")).toEqual([]);
   });
 
+  it("lists /clear as an immediate skill, not a modifier", () => {
+    expect(suggest("/clea").map((s) => s.id)).toContain("clear");
+    expect(parseCommand("/clear")).toMatchObject({ skill: { id: "clear", mod: false } });
+  });
+
   it("lists /compact, and stops suggesting once its focus words start", () => {
     expect(suggest("/comp").map((s) => s.id)).toContain("compact");
     expect(suggest("/compact keep the API decisions")).toEqual([]);

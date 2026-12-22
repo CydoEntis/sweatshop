@@ -55,3 +55,14 @@ export function parseCompact(draft: string): { focus: string } | undefined {
 
 /** What Claude Code is sent to compact the session. */
 export const compactPrompt = (focus: string) => (focus ? `/compact ${focus}` : "/compact");
+
+/** The divider a clear leaves in the chat; everything above it stays visible. */
+export const CLEARED_NOTE = "Context cleared · the next order starts a fresh session";
+
+/** Why a chat can't be cleared right now, as the toast says it; undefined when it can. */
+export function clearRefusal(chat: { fresh: boolean; busy: boolean; hasSession: boolean }): string | undefined {
+  if (chat.fresh) return "Nothing to clear yet.";
+  if (chat.busy) return "Wait for this order to finish, or press Stop first";
+  if (!chat.hasSession) return "This chat already starts a fresh session.";
+  return undefined;
+}

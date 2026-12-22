@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compactNote, compactPrompt, contextHeat, contextPercent, meterFor, parseCompact, shouldRemind, windowFor } from "./context";
+import { compactNote, compactPrompt, contextHeat, contextPercent, meterFor, parseCompact, clearRefusal, CLEARED_NOTE, shouldRemind, windowFor } from "./context";
 
 describe("context meter", () => {
   it("rounds the percent and caps it at 100", () => {
@@ -48,5 +48,19 @@ describe("/compact", () => {
   it("builds the command Claude Code is sent", () => {
     expect(compactPrompt("")).toBe("/compact");
     expect(compactPrompt("api")).toBe("/compact api");
+  });
+});
+
+describe("/clear", () => {
+  it("is refused while the foreman is busy, with the words the boss reads", () => {
+    expect(clearRefusal({ fresh: false, busy: true, hasSession: true })).toBe("Wait for this order to finish, or press Stop first");
+  });
+  it("has nothing to clear in a new chat or a session already started over", () => {
+    expect(clearRefusal({ fresh: true, busy: false, hasSession: false })).toMatch(/Nothing to clear/);
+    expect(clearRefusal({ fresh: false, busy: false, hasSession: false })).toMatch(/already starts a fresh session/);
+  });
+  it("goes ahead for an idle chat with a session, and leaves a divider that says so", () => {
+    expect(clearRefusal({ fresh: false, busy: false, hasSession: true })).toBeUndefined();
+    expect(CLEARED_NOTE).toBe("Context cleared · the next order starts a fresh session");
   });
 });

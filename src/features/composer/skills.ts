@@ -14,7 +14,8 @@ export type SkillId =
   | "scrap"
   | "cleanhouse"
   | "btw"
-  | "compact";
+  | "compact"
+  | "clear";
 
 export type Skill = {
   id: SkillId;
@@ -43,6 +44,7 @@ export const SKILLS: readonly Skill[] = [
   { id: "cleanhouse", name: "Clean house", cmd: "/cleanhouse", cost: 25, mod: false, desc: "Fire the foreman and the whole crew", icon: "M15 3l-4 8M6 11h10l-1.5 10h-7zM9.5 15v3M12.5 15v3" },
   { id: "btw", name: "By the way", cmd: "/btw", cost: 0, mod: false, desc: "Side question; the foreman keeps working", icon: "M4 5h16v11H9l-5 4zM12 8v3M12 13.5v.5" },
   { id: "compact", name: "Compact", cmd: "/compact", cost: 0, mod: false, desc: "Shorten this chat's memory; add words to keep", icon: "M4 8h16M4 16h16M12 4v4M12 20v-4M9 6l3 2 3-2M9 18l3-2 3 2" },
+  { id: "clear", name: "Clear", cmd: "/clear", cost: 0, mod: false, desc: "Forget the session, no recap; the chat stays above a divider", icon: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6" },
 ];
 
 /** The skills a half-typed `/command` could mean. */

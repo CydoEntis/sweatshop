@@ -80,6 +80,7 @@ export type PaneActions = {
   putAskAway: (projectId: string, replyId: string) => void;
   compact: (projectId: string, focus?: string) => void;
   freshStart: (projectId: string) => void;
+  clear: (projectId: string) => void;
 };
 
 type Props = {
@@ -202,6 +203,7 @@ export function ProjectPane(props: Props) {
           onStop={() => void act.shutUp(id)}
           onCompact={(focus) => act.compact(id, focus)}
           onFresh={() => act.freshStart(id)}
+          onClear={() => act.clear(id)}
           onAngryKey={act.onAngryKey}
           onTyped={act.onTyped}
           onOpenHelper={openHelper}
