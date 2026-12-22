@@ -112,6 +112,12 @@ function updateHelper(reply: Reply, id: string, change: (h: Helper) => Helper): 
   return { ...reply, crew: reply.crew.map((h) => (h.id === id ? change(h) : h)) };
 }
 
+/** A run of tool calls starts here: note where, once per run, and only if words came before it. */
+function markAt(reply: Reply): number[] | undefined {
+  const at = reply.text.length;
+  return at > (reply.marks?.at(-1) ?? 0) ? [...(reply.marks ?? []), at] : reply.marks;
+}
+
 export function applyEvent(reply: Reply, event: WorkEvent, now: number): Reply {
   switch (event.type) {
     case "text":
@@ -119,7 +125,7 @@ export function applyEvent(reply: Reply, event: WorkEvent, now: number): Reply {
     case "paragraph":
       return reply.text && !reply.text.endsWith("\n") ? { ...reply, text: reply.text + "\n\n" } : reply;
     case "tool":
-      return { ...reply, tools: [...reply.tools, { name: event.name, detail: event.detail }] };
+      return { ...reply, tools: [...reply.tools, { name: event.name, detail: event.detail }], marks: markAt(reply) };
     case "hire":
       if (reply.crew.some((h) => h.id === event.id)) return reply;
       return {

@@ -123,6 +123,8 @@ export type Reply = {
   who: string;
   text: string;
   tools: { name: string; detail: string }[];
+  /** Where in `text` each run of tool calls began, so the words before them can be told from the answer after. Older saves lack it. */
+  marks?: number[];
   crew: Helper[];
   done: boolean;
   error?: string;

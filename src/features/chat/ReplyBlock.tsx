@@ -1,7 +1,8 @@
 import { ICON, Stroke } from "../../shared/ui/Icons";
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { splitAsk } from "./ask";
-import { needsLook, pickUpWords, STATUS_WORD, troubleLine } from "../crew/crew";
+import { elapsed, needsLook, pickUpWords, STATUS_WORD, troubleLine } from "../crew/crew";
+import { narrate, summaryOf } from "./replyShape";
 import { firstLine, plural, shortPaths } from "../../shared/format";
 import type { Helper, Project, Reply } from "../../shared/types";
 import type { BotLook } from "../bots/bots";
@@ -89,6 +90,11 @@ export function ReplyBlock({
   // A question block shows as a picker over the message box; here only its question stays.
   const { text: words, ask } = splitAsk(m.text);
   const said = words.trim();
+  // Once it is done, what came before the last tool call is progress notes and the rest is the answer.
+  const shape = m.done ? narrate(m.text, m.marks) : { notes: [], answer: m.text };
+  const notes = shape.notes.map((n) => splitAsk(n).text.trim()).filter(Boolean);
+  const answer = notes.length ? splitAsk(shape.answer).text.trim() : said;
+  const brief = m.done && !m.error ? summaryOf(answer) : undefined;
   const files = m.changed && !m.scrapped ? m.changed.files.length : 0;
   const open = openSection(picked, files);
   const actions = m.done && said && (
@@ -137,9 +143,15 @@ export function ReplyBlock({
             {live && <LiveStatus accent={accent} startedAt={m.startedAt} step={lastStep(m)} />}
           </div>
         )}
-        {said && (
+        {brief && (
+          <div className="reply-brief">
+            <span className="brief-tag">In short</span>
+            <span>{brief}</span>
+          </div>
+        )}
+        {answer && (
           <div className="reply-text" ref={textBox}>
-            <Markdown text={said} onCopied={onToast} />
+            <Markdown text={answer} onCopied={onToast} />
           </div>
         )}
         {ask && (
@@ -150,6 +162,7 @@ export function ReplyBlock({
         )}
         {m.error && <ErrorNote className="reply-error" text={m.error} />}
         {m.done && <CrewTrouble crew={m.crew} onQuote={onQuote} />}
+        {m.done && m.crew.length > 0 && <CrewBrief crew={m.crew} endedAt={m.endedAt} />}
         {m.done && !m.error && m.crew.length === 0 && m.asked && (
           <div className="alone">
             Asked for {m.asked} helpers. Hired nobody and did it alone.
@@ -157,12 +170,20 @@ export function ReplyBlock({
         )}
         <ReplyFoot
           m={m}
+          notes={notes.length}
           live={live}
           files={files}
           open={open}
           actions={actions}
           onToggle={(s) => setPicked(open === s ? null : s)}
         />
+        {open === "notes" && (
+          <div className="reply-more reply-notes">
+            {notes.map((n, i) => (
+              <Markdown key={i} text={n} onCopied={onToast} />
+            ))}
+          </div>
+        )}
         {open === "tools" && (
           <div className="reply-more mono tools-list">
             {m.tools.map((t, i) => (
@@ -219,6 +240,7 @@ function SectionButton({
 /** The quiet line under a reply: its crew, the files it changed, its tool calls, and Copy and Quote. */
 function ReplyFoot({
   m,
+  notes,
   live,
   files,
   open,
@@ -226,6 +248,7 @@ function ReplyFoot({
   onToggle,
 }: {
   m: Reply;
+  notes: number;
   live: boolean;
   files: number;
   open?: Section;
@@ -234,7 +257,7 @@ function ReplyFoot({
 }) {
   const crew = m.crew;
   const showCrew = crew.length > 0 && !live;
-  if (!m.tools.length && !showCrew && !files && !actions) return null;
+  if (!notes && !m.tools.length && !showCrew && !files && !actions) return null;
   const failed =
     crew.some(needsLook) &&
     !crew.some((h) => h.status === "working");
@@ -262,6 +285,11 @@ function ReplyFoot({
           )}
         </SectionButton>
       )}
+      {notes > 0 && (
+        <SectionButton on={open === "notes"} onClick={() => onToggle("notes")}>
+          Progress notes ({notes})
+        </SectionButton>
+      )}
       {m.tools.length > 0 && (
         <SectionButton on={open === "tools"} onClick={() => onToggle("tools")}>
           {plural(m.tools.length, "tool call")}
@@ -284,6 +312,22 @@ function CrewTrouble({ crew, onQuote }: { crew: Helper[]; onQuote: (text: string
           <button type="button" className="pg-btn" onClick={() => onQuote(pickUpWords(h))}>
             Ask the foreman
           </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** What each helper did, one line apiece, right under the reply it worked on. */
+function CrewBrief({ crew, endedAt }: { crew: Helper[]; endedAt?: number }) {
+  return (
+    <div className="crew-brief" aria-label="What the helpers did">
+      {crew.map((h) => (
+        <div key={h.id} className="brief-row">
+          <span className="dim ellipsis">{h.badge}</span>
+          <span className="ellipsis">{firstLine(h.task)}</span>
+          <span className={`brief-chip st-${h.status}`}>{STATUS_WORD[h.status]}</span>
+          <span className="mono dim">{elapsed(h, endedAt ?? h.endedAt ?? h.startedAt)}</span>
         </div>
       ))}
     </div>

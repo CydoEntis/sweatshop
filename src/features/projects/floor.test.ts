@@ -213,3 +213,16 @@ describe("the sidebar", () => {
     expect(b?.draft).toBeUndefined();
   });
 });
+
+describe("marking where tool calls fall in the text", () => {
+  it("notes one mark per run of tool calls, and none before any words", () => {
+    const r = run([
+      { type: "tool", name: "Read", detail: "a" },
+      { type: "text", text: "Looking." },
+      { type: "tool", name: "Read", detail: "b" },
+      { type: "tool", name: "Edit", detail: "c" },
+      { type: "text", text: "Done." },
+    ]);
+    expect(r.marks).toEqual([8]);
+  });
+});

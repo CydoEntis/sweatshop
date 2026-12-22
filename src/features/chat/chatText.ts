@@ -29,7 +29,7 @@ export function crewWord(crew: readonly Helper[]): string {
   return `${word}${working ? ` · ${working} working` : failed ? ` · ${failed} failed` : ""}${stopped ? ` · ${stopped} stopped` : ""}`;
 }
 
-export type Section = "tools" | "crew" | "files";
+export type Section = "notes" | "tools" | "crew" | "files";
 
 /**
  * The reply section that's open. Until the boss picks one (undefined) the changed files show,
