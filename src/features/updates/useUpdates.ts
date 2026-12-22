@@ -22,9 +22,10 @@ export type Updates = {
   install: () => Promise<void>;
 };
 
-/** Checks on launch, after the window has settled, then every hour. */
-const FIRST_CHECK_MS = 15_000;
+/** Checks on launch once the window has painted, again whenever the window comes back after a while, and every hour. */
+const FIRST_CHECK_MS = 3_000;
 const CHECK_EVERY_MS = 60 * 60_000;
+const RECHECK_AFTER_MS = 10 * 60_000;
 
 export function useUpdates(channel: UpdateChannel): Updates {
   const [version, setVersion] = useState<string>();
@@ -34,6 +35,7 @@ export function useUpdates(channel: UpdateChannel): Updates {
   const [checkedAt, setCheckedAt] = useState<number>();
   const [installing, setInstalling] = useState<Updates["installing"]>();
   const installingRef = useRef(false);
+  const lastCheck = useRef(0);
 
   useEffect(() => {
     getVersion().then(setVersion, (e: unknown) => setError(errorText(e)));
@@ -42,6 +44,7 @@ export function useUpdates(channel: UpdateChannel): Updates {
   const check = useCallback(async () => {
     // A check would drop the update being installed.
     if (installingRef.current) return;
+    lastCheck.current = Date.now();
     setChecking(true);
     try {
       const found = await invoke<Offer | null>("update_check", { channel });
@@ -60,9 +63,17 @@ export function useUpdates(channel: UpdateChannel): Updates {
     setOffer(undefined);
     const first = window.setTimeout(() => void check(), FIRST_CHECK_MS);
     const every = window.setInterval(() => void check(), CHECK_EVERY_MS);
+    // Coming back to the window after a while counts like a launch: look again.
+    const back = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastCheck.current > RECHECK_AFTER_MS) void check();
+    };
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", back);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(every);
+      window.removeEventListener("focus", back);
+      document.removeEventListener("visibilitychange", back);
     };
   }, [check]);
 
