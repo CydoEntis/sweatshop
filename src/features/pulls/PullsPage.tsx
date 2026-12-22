@@ -133,9 +133,14 @@ export function PullsPage({
               <span>#</span>
               <span>Pull request</span>
               <span>Checks</span>
-              <span>Review</span>
+              <span>
+                <span className="th-wide">Review</span>
+              </span>
               <span>Size</span>
-              <span>Updated</span>
+              <span>
+                <span className="th-wide">Updated</span>
+                <span className="th-narrow">Age</span>
+              </span>
               <span />
             </div>
             {pulls.loading && pulls.rows.length === 0 ? (

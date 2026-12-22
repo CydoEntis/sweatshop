@@ -615,5 +615,11 @@
 @media (max-width: 1000px) {
   .bb-cols {
     grid-template-columns: 1fr;
+    /* Stacked, each part takes its own height and the body scrolls; one shared row made them overlap. */
+    grid-template-rows: none;
+    flex: none;
+  }
+  .bb-issue {
+    min-height: 360px;
   }
 }

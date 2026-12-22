@@ -5,6 +5,8 @@
   inset: 0;
   background: var(--scrim);
   display: grid;
+  /* Without these the track grows to the dialog's own width and a small window clips it. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   z-index: 50;
   padding: 20px;

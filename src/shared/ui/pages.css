@@ -353,8 +353,16 @@
 }
 
 /* ——— Pull request rows ——— */
+.th-narrow {
+  display: none;
+}
+@container page (max-width: 980px) {
+  .th-narrow {
+    display: inline;
+  }
+}
 .pr-cols {
-  grid-template-columns: 22px 48px minmax(0, 1fr) 104px 96px 92px 44px 92px;
+  grid-template-columns: 22px 48px minmax(0, 1fr) 104px 96px 92px 64px 92px;
 }
 .pr-icon {
   display: grid;
@@ -477,7 +485,8 @@
   .pr-cols > :nth-child(6) {
     display: none;
   }
-  .pr-review-word {
+  .pr-review-word,
+  .pr-cols .th-wide {
     display: none;
   }
 }
@@ -800,4 +809,28 @@
 }
 .tk-offer > svg {
   color: var(--dim);
+}
+
+/* ——— A narrow page: dropdowns shrink to fit, so a toolbar takes one or two rows instead of four ——— */
+@container page (max-width: 760px) {
+  .pg-main {
+    padding-inline: 12px;
+  }
+  .pg-head h1 {
+    font-size: 24px;
+  }
+  .pg-main .select {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .pg-main .select-btn {
+    min-width: 0;
+    max-width: 150px;
+  }
+  .pg-search {
+    flex: 1 1 150px;
+  }
+  .pg-filter {
+    padding: 6px 9px;
+  }
 }

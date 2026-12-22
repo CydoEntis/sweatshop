@@ -40,3 +40,51 @@
     max-height: 110px;
   }
 }
+
+/* ——— A narrow window: the sidebar becomes a drawer ——— */
+.side-toggle,
+.side-scrim {
+  display: none;
+}
+@media (max-width: 760px) {
+  .body {
+    position: relative;
+  }
+  .side {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 30;
+    max-width: 86%;
+    transform: translateX(-102%);
+    transition: transform 0.18s ease-out;
+    box-shadow: 8px 0 30px #0009;
+  }
+  .drawer-open .side {
+    transform: none;
+  }
+  .drawer-open .side-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 29;
+    background: #0008;
+  }
+  .side-toggle {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    flex: none;
+    border-radius: 8px;
+    color: var(--dim);
+  }
+  .side-toggle:hover {
+    color: var(--ink);
+    background: var(--panel2);
+  }
+  .brand .logo-word {
+    display: none;
+  }
+}

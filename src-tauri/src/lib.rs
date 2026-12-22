@@ -15,6 +15,7 @@ mod share;
 mod updates;
 mod validate;
 mod voice;
+mod window_chrome;
 
 /// Runs the background service instead of the window, when started with `--service <dir>`.
 pub fn run_service(dir: std::path::PathBuf, build: Option<String>) -> Result<(), String> {
@@ -97,7 +98,8 @@ pub fn run() {
             updates::update_check,
             updates::update_install,
             problems::log_problem,
-            problems::read_logs
+            problems::read_logs,
+            window_chrome::desktop_draws_title_bar
         ])
         .run(tauri::generate_context!())
         .expect("Sweatshop failed to start its window");

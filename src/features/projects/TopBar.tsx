@@ -15,10 +15,13 @@ import type { Guarded } from "../sandbox/sandbox";
 /** The window's title bar: the brand, the way into the command palette, and the window's own buttons. Drag it to move the window. */
 export function TitleBar({
   level,
+  onSide,
   palette,
   update,
 }: {
   level: RageLevel;
+  /** Opens the sidebar drawer; the button shows only in a narrow window. */
+  onSide: () => void;
   palette: { keys: string; onOpen: () => void };
   /** A newer version is out: the pill that says so, and opens Settings → Updates. */
   update?: { version: string; onOpen: () => void };
@@ -29,6 +32,9 @@ export function TitleBar({
       className={`top${isMac ? " mac" : ""}`}
       data-tauri-drag-region="deep"
     >
+      <button type="button" className="side-toggle" aria-label="Sidebar" title="Sidebar" onClick={onSide}>
+        <Stroke d={ICON.lines} size={16} width={2.2} />
+      </button>
       <div className="brand">
         {/* The same factory as the app icon; it glows and shakes as the floor heats up. */}
         <img

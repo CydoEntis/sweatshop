@@ -16,7 +16,7 @@
         "title": "Sweatshop",
         "width": 1320,
         "height": 860,
-        "minWidth": 860,
+        "minWidth": 720,
         "minHeight": 560,
         "backgroundColor": "#161512",
         "decorations": false

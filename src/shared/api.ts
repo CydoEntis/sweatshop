@@ -135,6 +135,8 @@ export const pasteClipboardPicture = () => invoke<string | null>("paste_clipboar
 export const openShare = (url: string) => invoke<void>("open_share", { url });
 /** Opens an https page (a pull request, a ticket) in the browser. */
 export const openWeb = (url: string) => invoke<void>("open_web", { url });
+/** True on a desktop that puts its own title bar and buttons on the window, so the app should not draw a second set. */
+export const desktopDrawsTitleBar = () => invoke<boolean>("desktop_draws_title_bar");
 /** Saves an achievement card (a PNG) at a path the boss picked. */
 export const saveCard = (bytes: Uint8Array, path: string) => invoke<void>("save_card", bytes, { headers: { path } });
 
