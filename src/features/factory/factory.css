@@ -684,41 +684,59 @@ button.fx-title:hover {
   }
 }
 
-/* ——— The drawer ——— */
+/* ——— A job's page: it takes over the floor, with the ticket's files beside what's open ——— */
 .fx-scrim {
   position: absolute;
   inset: 0;
   z-index: 40;
-  background: #0503028c;
+  background: var(--bg);
   display: flex;
-  justify-content: flex-end;
+  justify-content: center;
 }
 .fx-drawer {
-  width: min(600px, 100%);
+  width: 100%;
   height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px 18px;
-  background: var(--c-14100c, #14100c);
-  box-shadow: -30px 0 80px #000a;
+  gap: 14px;
+  padding: 18px clamp(16px, 3vw, 40px) 20px;
   outline: none;
-  animation: fx-drawer-in 0.18s ease-out;
+  animation: fx-page-in 0.16s ease-out;
 }
-@keyframes fx-drawer-in {
+@keyframes fx-page-in {
   from {
-    transform: translateX(40px);
     opacity: 0;
+    transform: translateY(6px);
   }
 }
 .fx-drawer-head {
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  max-width: 1180px;
+  width: 100%;
+  margin: 0 auto;
+}
+.fx-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px 0 9px;
+  border-radius: 8px;
+  background: var(--panel2);
+  color: var(--ink2);
+  font-size: 13px;
+  font-weight: 700;
+}
+.fx-back-btn:hover {
+  color: var(--ink);
+  background: var(--raise);
 }
 .fx-drawer-title {
   margin: 0;
-  font-size: 24px;
+  font-size: 28px;
   line-height: 1.15;
 }
 .fx-decide {
@@ -726,17 +744,19 @@ button.fx-title:hover {
   flex-direction: column;
   gap: 10px;
   padding: 12px 14px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--copper) 12%, var(--c-1a1612, #1a1612));
-  box-shadow: inset 3px 0 0 var(--copper);
+  max-width: 1180px;
+  width: 100%;
+  margin: 0 auto;
+  flex: none;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--copper) 13%, var(--panel));
 }
 .fx-decide p {
   margin: 0;
   line-height: 1.5;
 }
 .fx-decide.stalled {
-  background: color-mix(in srgb, var(--fx-amber) 10%, var(--c-1a1612, #1a1612));
-  box-shadow: inset 3px 0 0 var(--fx-amber);
+  background: color-mix(in srgb, var(--fx-amber) 11%, var(--panel));
 }
 .fx-decide.stalled strong {
   color: var(--fx-amber);
@@ -775,9 +795,29 @@ button.fx-title:hover {
 .fx-drawer-body {
   flex: 1;
   min-height: 0;
+  max-width: 1180px;
+  width: 100%;
+  margin: 0 auto;
   display: grid;
-  grid-template-columns: 160px 1fr;
-  gap: 12px;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 16px;
+}
+.fx-why {
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.fx-code {
+  margin: 0;
+  max-height: none;
+}
+.log-bad {
+  color: var(--bad);
+  font-weight: 700;
+}
+.fx-decide.stalled .fx-why {
+  color: var(--ink2);
 }
 .fx-files {
   display: flex;
@@ -808,13 +848,14 @@ button.fx-title:hover {
 }
 .fx-files button.on {
   color: var(--ink);
-  background: var(--c-221e1a, #221e1a);
+  background: var(--raise);
 }
 .fx-file {
   min-width: 0;
-  padding: 10px 14px;
+  padding: 18px clamp(16px, 3vw, 36px);
   border-radius: 10px;
-  background: var(--c-0e0c0a, #0e0c0a);
+  background: var(--panel);
+  font-size: 15px;
 }
 .fx-file-name {
   display: block;

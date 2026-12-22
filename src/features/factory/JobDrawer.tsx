@@ -4,6 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { errorText, factoryFile, followJob, type FactoryAct, type StationRun } from "../../shared/api";
 import { folderColor } from "../../shared/format";
 import { AgentLogo, ICON, Stroke } from "../../shared/ui/Icons";
+import { LogText } from "../chat/InlineCode";
+import { fileKind } from "../chat/fileKind";
+import { highlightHtml } from "../chat/highlight";
 import { Markdown } from "../chat/Markdown";
 import { messageLevel, messagePoints, readMessage } from "../rage/heat";
 import { LEVELS } from "../rage/rage";
@@ -12,7 +15,7 @@ import { approveTo, cardState, fileGroups, jobLabel, prLink, sendBackTo, type Fl
 
 const DRAWER_FILE_KEY = "issue.md";
 
-/** What's open on the drawer's right: one of the job's files, or a station's run as it happened. */
+/** What's open on the page's right: one of the job's files, or a station's run as it happened. */
 type Shown = { file: string } | { run: StationRun };
 
 /** A station's run, read back from the service's record of it: its words and its tool calls. */
@@ -45,12 +48,23 @@ function RunLog({ run }: { run: StationRun }) {
     <div className="fx-runlog mono">
       {lines.map((l, i) => (
         <p key={i} className={l.startsWith("›") ? "dim" : l.startsWith("✕") ? "bad" : ""}>
-          {l}
+          {l.startsWith("›") ? <ToolLine line={l} /> : <LogText text={l} />}
         </p>
       ))}
       {!lines.length && !error && <p className="faint">Nothing yet.</p>}
       {error && <p className="faint">{error}</p>}
     </div>
+  );
+}
+
+/** "› Read src/a.ts": the arrow quiet, the tool's name coloured, and its detail coloured like a log. */
+function ToolLine({ line }: { line: string }) {
+  const [, name = "", detail = ""] = /^›\s*(\S+)\s?(.*)$/s.exec(line) ?? [];
+  return (
+    <>
+      <span className="faint">› </span>
+      <span className="hljs-keyword">{name}</span> <LogText text={detail} />
+    </>
   );
 }
 
@@ -70,6 +84,15 @@ function FileView({ dir, file }: { dir: string; file: string }) {
   }, [dir, file]);
   if (error) return <ErrorNote className="small" lead={`Couldn't read ${file}`} text={error} />;
   if (text === undefined) return <Skeleton rows={6} label={`Reading ${file}`} widths={["55%", "90%", "80%", "95%", "70%", "40%"]} />;
+  const kind = fileKind(file);
+  // A file that isn't Markdown is code or data: show it as that, coloured by what it is.
+  if (kind.lang && kind.lang !== "markdown") {
+    return (
+      <pre className="md-pre fx-code">
+        <code className="hljs" dangerouslySetInnerHTML={{ __html: highlightHtml(text, kind.lang) }} />
+      </pre>
+    );
+  }
   return <Markdown text={text} />;
 }
 
@@ -166,6 +189,10 @@ export function JobDrawer({ job, act, onClose, shake }: { job: FloorJob; act: (a
       <aside ref={box} tabIndex={-1} className="fx-drawer" role="dialog" aria-label={`${jobLabel(v)} details`}>
         <header className="fx-drawer-head">
           <div className="row gap8">
+            <button type="button" className="fx-back-btn" aria-label="Back to the factory" title="Back to the factory (Esc)" onClick={onClose}>
+              <Stroke d={ICON.left} size={15} width={2.4} />
+              Factory
+            </button>
             <span className="mono fx-id">{jobLabel(v)}</span>
             <span className="fx-repo">
               <i style={{ background: folderColor(job.repo.name) }} />
@@ -178,9 +205,6 @@ export function JobDrawer({ job, act, onClose, shake }: { job: FloorJob; act: (a
                 PR #{j.pr} <Stroke d={ICON.out} size={10} width={2.4} />
               </a>
             )}
-            <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
-              <Stroke d={ICON.close} size={16} width={2.2} />
-            </button>
           </div>
           <h2 className="disp it fx-drawer-title">{j?.title ?? "A broken job"}</h2>
           {j?.ticket.url && (
@@ -202,7 +226,9 @@ export function JobDrawer({ job, act, onClose, shake }: { job: FloorJob; act: (a
         {state.kind === "stalled" && (
           <section className="fx-decide stalled">
             <strong>STALLED</strong>
-            <p className="mono small">{state.why}</p>
+            <p className="mono small fx-why">
+              <LogText text={state.why} />
+            </p>
             <button type="button" className="btn-hot" onClick={() => act({ do: "retry", job: v.dir })}>
               <Stroke d={ICON.retry} size={14} width={2.4} />
               Try again

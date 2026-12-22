@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState } from "react";
+import { InlineCode } from "./InlineCode";
 import { highlightHtml } from "./highlight";
 import { parseMarkdown, type Block, type Inline } from "./parseMarkdown";
 import { readAssignBlock } from "../bots/team";
@@ -108,11 +109,7 @@ function Inlines({ parts, onCopied }: { parts: Inline[]; onCopied?: (what: strin
           case "text":
             return <span key={i}>{p.text}</span>;
           case "code":
-            return (
-              <code key={i} className="mono md-code">
-                {p.text}
-              </code>
-            );
+            return <InlineCode key={i} text={p.text} />;
           case "b":
           case "i":
           case "s": {

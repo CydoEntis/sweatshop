@@ -21,6 +21,14 @@
   font-size: 0.86em;
   color: #ffd9a8;
 }
+.md-code .ic-dir {
+  color: var(--dim);
+}
+.md-code.ic-url {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+}
+
 .md-h {
   font-weight: 800;
   color: var(--ink);
