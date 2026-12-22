@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
-import { botNotes, botStream } from "../bots/botRun";
+import { botNotes, botStream, startPick } from "../bots/botRun";
 import type { Bot, BotJob } from "../bots/bots";
 import { activeTeam, MAX_ROUNDS, parseAssignments, reportsPrompt, taskPrompt, type Assignment, type Report } from "../bots/team";
 import { EFFORTS, modelName } from "../models/models";
@@ -106,9 +106,14 @@ export function useOrders({ floor, settingsRef, botsRef, recordJob, sfx, bannerW
       send({ type: "hire", id: helperId, task: firstLine(task.task), badge: bot.name, look: bot.look });
       clockSound(projectId);
       const sessionId = p?.teamSessions?.[bot.id];
+      // A new session starts on the bot's model, or a fresh roll for a Chaotic bot, kept while the session lasts.
+      const pick = sessionId ? ((bot.random && p?.teamPicks?.[bot.id]) || { model: bot.model, effort: bot.effort }) : startPick(bot);
       // Notes live on this computer, so a bot working on another machine goes without them.
       const notes = !sessionId && !p?.machine ? await botNotes(bot.id) : undefined;
-      const stream = botStream(helperId, send, (id) => patch(projectId, { teamSessions: { ...latest(projectId)?.teamSessions, [bot.id]: id } }));
+      const stream = botStream(helperId, send, (id) => {
+        const now = latest(projectId);
+        patch(projectId, { teamSessions: { ...now?.teamSessions, [bot.id]: id }, teamPicks: { ...now?.teamPicks, [bot.id]: pick } });
+      });
       const run = runForeman(
         bot.provider,
         {
@@ -116,8 +121,8 @@ export function useOrders({ floor, settingsRef, botsRef, recordJob, sfx, bannerW
           folder,
           prompt: taskPrompt(bot, pmName, task.task, !sessionId, notes),
           sessionId,
-          model: bot.model || undefined,
-          effort: bot.effort,
+          model: pick.model || undefined,
+          effort: pick.effort,
           permissionMode: p?.permissionMode ?? settingsRef.current.permissionMode,
           sandbox: p?.sandbox ?? "off",
           images: [],

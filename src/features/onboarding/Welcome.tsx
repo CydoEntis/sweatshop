@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import type { Provider } from "../../shared/types";
 import { MASCOT } from "../../shared/ui/Brand";
 import { blankBot, finishBot, type Bot } from "../bots/bots";
+import { withStrength } from "../bots/strength";
 import { useAccounts } from "../models/AccountBits";
 import { canWork } from "../models/accounts";
+import { knownChoices } from "../models/useAgentModels";
 import { newId } from "../projects/floor";
 import { LookControls, type Look } from "../settings/LookControls";
 import { AGENTS, AgentsStep } from "./AgentsStep";
@@ -85,7 +87,8 @@ export function Welcome({
             className="btn-hot"
             disabled={last && !built}
             title={last && !built ? "Give your bot a name first" : undefined}
-            onClick={() => (last ? onDone({ agent: picked, bot: built }) : setStep(step + 1))}
+            // The strength sets the model and reasoning for the agent picked in the first step.
+            onClick={() => (last ? onDone({ agent: picked, bot: built && withStrength(built, built.tag, knownChoices(picked)) }) : setStep(step + 1))}
           >
             {last ? "Open the shop" : "Next"}
           </button>

@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import type { Feat } from "../achievements/achievements";
+import { startPick } from "../bots/botRun";
 import type { Bot, BotStatus } from "../bots/bots";
 import type { Team } from "../bots/team";
 import { SKILLS } from "../composer/skills";
@@ -84,7 +85,8 @@ export function useCrewActions(deps: Deps) {
       const pm = team ? findBot(team.pm) : undefined;
       if (team && !pm) return;
       const badge = pm ? pm.name : p.team ? foremanName([p.foreman.badge, ...p.fired]) : p.foreman.badge;
-      patch(projectId, { team, teamSessions: team ? p.teamSessions : undefined, ...(pm ? { provider: pm.provider, model: pm.model, effort: pm.effort } : {}) });
+      // The PM runs on its own model; a Chaotic PM rolls one for the session this starts.
+      patch(projectId, { team, teamSessions: team ? p.teamSessions : undefined, teamPicks: team ? p.teamPicks : undefined, ...(pm ? { provider: pm.provider, ...startPick(pm) } : {}) });
       if (p.fresh) return setForeman(projectId, { ...p.foreman, badge });
       const recap = recapOf(p.messages);
       setForeman(projectId, { ...restartWithRecap(p.foreman, recap), badge, shouts: 0 });

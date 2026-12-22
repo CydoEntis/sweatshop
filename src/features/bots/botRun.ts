@@ -1,7 +1,12 @@
 import { botHome } from "../../shared/api";
 import type { WorkEvent } from "../../shared/types";
-import { NOTES_FILE } from "./bots";
+import { knownChoices } from "../models/useAgentModels";
+import { NOTES_FILE, type Bot } from "./bots";
+import { sessionPick } from "./strength";
 import type { Report } from "./team";
+
+/** The model and reasoning a bot's new session runs on; a Chaotic bot rolls them now. */
+export const startPick = (bot: Bot) => sessionPick(bot, knownChoices(bot.provider));
 
 /** A bot's notes file inside its folder, with the folder's own separator. */
 export const notesFile = (home: string) => `${home}${home.includes("\\") ? "\\" : "/"}${NOTES_FILE}`;
