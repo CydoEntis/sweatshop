@@ -286,6 +286,37 @@ pub async fn list_at(spot: &Spot, q: Query) -> Result<Page, String> {
     }
 }
 
+/// How many tickets are open at a spot, without listing them: the sidebar's badge.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Count {
+    pub count: u64,
+    /// The tracker only counted up to `count`: there are at least this many.
+    pub more: bool,
+}
+
+pub async fn count_at(spot: &Spot) -> Result<Count, String> {
+    match spot {
+        Spot::Github { repo } => github::count(&folder(repo)?).await,
+        Spot::Files { repo } => {
+            let page = files::list(&folder(repo)?, &Query::default())?;
+            Ok(Count { count: page.tickets.len() as u64, more: page.more })
+        }
+        Spot::Linear { team, project } => {
+            linear::count(&key(Keyed::Linear).await?, team.as_deref(), project.as_deref()).await
+        }
+        Spot::Plane {
+            address,
+            workspace,
+            project,
+        } => {
+            let place = plane_place(address, workspace, project)?;
+            let page = plane::list(&key(Keyed::Plane).await?, &place, &Query::default()).await?;
+            Ok(Count { count: page.tickets.len() as u64, more: page.more })
+        }
+    }
+}
+
 /// One ticket's text and comments at a spot, to read it or hand it in.
 pub async fn text_at(spot: &Spot, ticket: &str) -> Result<String, String> {
     match spot {

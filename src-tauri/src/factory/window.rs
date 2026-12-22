@@ -398,6 +398,12 @@ pub async fn tracker_tickets(
     browse::list_at(&spot, query).await
 }
 
+/// How many tickets are open at a place, for the sidebar's badges.
+#[tauri::command]
+pub async fn tracker_open_count(spot: browse::Spot) -> Result<browse::Count, String> {
+    browse::count_at(&spot).await
+}
+
 /// One ticket's text from where it was listed, to read it, hand it in or put it in a chat.
 #[tauri::command]
 pub async fn tracker_ticket_text(spot: browse::Spot, key: String) -> Result<String, String> {

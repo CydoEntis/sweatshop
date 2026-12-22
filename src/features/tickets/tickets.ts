@@ -138,8 +138,8 @@ export function spotGroups(
     linear.items.push({
       id: spotId(all),
       spot: all,
-      name: "All teams",
-      sub: "Every open issue",
+      name: "All open",
+      sub: "Every team",
     });
     for (const t of known.teams ?? []) {
       const spot: TicketSpot = { tracker: "linear", team: t.key };

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   errorText,
   trackerKeys,
+  trackerOpenCount,
   trackerLinearTeams,
   trackerPlaneProjects,
   trackerTickets,
@@ -17,6 +18,8 @@ import { reportError } from "../../shared/problems";
 import { folderName } from "../../shared/format";
 import { allJobs } from "../factory/line";
 import { handInListed } from "../factory/pick";
+import { badgeFor, countDue, totalOf, type OpenCount } from "./openCounts";
+import { begin, read, settle, type Store } from "./placeStore";
 import {
   jobsFor,
   linkedRepo,
@@ -54,14 +57,11 @@ export type HandInResult = {
   failed: { key: string; error: string }[];
 };
 
-const EMPTY: SourceLoad = {
-  id: "",
-  rows: [],
-  mine: new Set(),
-  more: false,
-  loading: true,
-  at: 0,
-};
+/** What a place's store entry holds once its list has come. */
+type Listed = Omit<SourceLoad, "id" | "loading" | "error">;
+const NO_LIST: Listed = { rows: [], mine: new Set(), more: false, at: 0 };
+/** The most place counts asked at once: GitHub's search allows only a few a minute. */
+const COUNT_PARALLEL = 2;
 const NONE = new Set<string>();
 const NO_REPOS: RepoView[] = [];
 
@@ -137,12 +137,14 @@ export function useTickets({
   const [projects, setProjects] = useState<Record<string, string>>({});
   /** The repo picked for each spot's tickets, by the spot's id. */
   const [targets, setTargets] = useState<Record<string, string>>({});
-  const [loaded, setLoad] = useState<SourceLoad>();
+  /** Open tickets per place key; an answer only lands under the place it was asked for. */
+  const [lists, setLists] = useState<Store<Listed>>({});
+  const [counts, setCounts] = useState<Store<OpenCount>>({});
+  const asks = useRef(0);
   /** The repo pasted ids go to, when picked in the paste box instead of the page's own. */
   const [pasteTo, setPasteTo] = useState<string>();
   const [batch, setBatch] = useState<Row[]>([]);
   const [handing, setHanding] = useState(false);
-  const asked = useRef("");
 
   const groups = useMemo(
     () => spotGroups(places, repos, { keys, teams, plane }),
@@ -203,17 +205,22 @@ export function useTickets({
   const spotKey = spot ? loadId(spot) : "";
   // The first entry can change under the page (a factory read, a folder opened): a list loaded
   // for another spot is never shown, or handed in, under this one.
-  const load = loaded?.id === spotKey ? loaded : undefined;
+  const entry = read(lists, spotKey);
+  const load: SourceLoad | undefined = entry && {
+    ...NO_LIST,
+    ...entry.value,
+    id: spotKey,
+    error: entry.error,
+    loading: entry.loading,
+  };
   const refresh = useCallback(() => {
     if (!spot) return;
-    const ask = `${loadId(spot)}|${Date.now()}`;
-    asked.current = ask;
     const id = loadId(spot);
-    setLoad((had) => ({ ...(had?.id === id ? had : EMPTY), id, loading: true }));
-    void loadSpot(spot).then((got) => {
-      if (asked.current === ask)
-        setLoad({ ...got, id, loading: false, at: Date.now() });
-    });
+    const req = ++asks.current;
+    setLists((had) => begin(had, id, req));
+    void loadSpot(spot).then(({ error, ...got }) =>
+      setLists((had) => settle(had, id, req, error ? { error } : { value: { ...got, at: Date.now() } })),
+    );
     // A key just saved shows its teams too.
     if (spot.tracker === "linear") loadKeys();
   }, [spotKey, loadKeys]); // the spot changes only when its key does
@@ -249,10 +256,45 @@ export function useTickets({
     }
   }, [looking, workspaceKey]); // read once per workspace, not on every list that comes back
 
+  // Every place's open count, asked a couple at a time and kept for five minutes. Each answer is
+  // stored under its own place key, so a slow one can't land on another place's badge.
+  const countSpots = useMemo(
+    () => groups.filter((g) => g.tracker !== "files").flatMap((g) => g.items.map((i) => i.spot)),
+    [groups],
+  );
+  const countKeys = countSpots.map(loadId).join("|");
+  const countsNow = useRef(counts);
+  countsNow.current = counts;
+  const askCounts = useCallback(
+    (force: boolean) => {
+      const now = Date.now();
+      const todo = countSpots.filter((sp) => {
+        const had = read(countsNow.current, loadId(sp));
+        return force ? !had?.loading : countDue(had, now);
+      });
+      const one = async (sp: TicketSpot) => {
+        const key = loadId(sp);
+        const req = ++asks.current;
+        setCounts((had) => begin(had, key, req));
+        await trackerOpenCount(sp).then(
+          (got) => setCounts((had) => settle(had, key, req, { value: { ...got, at: Date.now() } })),
+          (e: unknown) => setCounts((had) => settle(had, key, req, { error: errorText(e) })),
+        );
+      };
+      const worker = async () => {
+        for (let sp = todo.shift(); sp; sp = todo.shift()) await one(sp);
+      };
+      void Promise.all(Array.from({ length: COUNT_PARALLEL }, worker));
+    },
+    [countKeys], // the places change only when their keys do
+  );
+  useEffect(() => {
+    if (looking) askCounts(false);
+  }, [looking, askCounts]);
+
   const pick = useCallback((next: TicketSpot) => {
     setPicked(next);
     setBatch([]);
-    setLoad(undefined);
     setPasteTo(undefined);
   }, []);
   // A batch belongs to the spot it was picked from.
@@ -265,7 +307,6 @@ export function useTickets({
     (next: string) => {
       setProjects((had) => ({ ...had, [id]: next }));
       setBatch([]);
-      setLoad(undefined);
     },
     [id],
   );
@@ -357,6 +398,11 @@ export function useTickets({
     line,
     loading: Boolean(spot) && (!load || load.loading),
     refresh,
+    /** The badge for a place, by its spot: a count, '–' while it counts, or why it couldn't. */
+    badge: (sp: TicketSpot) => badgeFor(read(counts, loadId(sp))),
+    /** The sum over some places' counts, and whether some are missing or only a floor. */
+    totalFor: (spots: TicketSpot[]) => totalOf(spots.map((sp) => read(counts, loadId(sp)))),
+    refreshCounts: () => askCounts(true),
     batch,
     toggle: (t: Row) => setBatch((b) => toggleBatch(b, t)),
     clearBatch: () => setBatch([]),

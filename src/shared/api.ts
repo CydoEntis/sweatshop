@@ -283,6 +283,8 @@ export type TicketSpot =
   | { tracker: "linear"; team?: string; project?: string }
   | { tracker: "plane"; address: string; workspace: string; project: string };
 export const trackerTickets = (spot: TicketSpot, query: TicketQuery) => invoke<{ tickets: ListedTicket[]; more: boolean }>("tracker_tickets", { spot, query });
+/** How many tickets are open at a place, counted by the tracker without listing them. */
+export const trackerOpenCount = (spot: TicketSpot) => invoke<{ count: number; more: boolean }>("tracker_open_count", { spot });
 export const trackerTicketText = (spot: TicketSpot, key: string) => invoke<string>("tracker_ticket_text", { spot, key });
 export type LinearTeam = { key: string; name: string; projects: { id: string; name: string }[] };
 /** The Linear teams the saved key can see, each with its projects still going. */

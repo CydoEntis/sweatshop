@@ -56,6 +56,7 @@
   font-size: 10.5px;
   line-height: 17px;
   letter-spacing: 0;
+  text-transform: none;
   text-align: center;
   color: var(--dim);
   background: var(--raise);
@@ -64,10 +65,30 @@
   color: var(--on-accent);
   background: var(--accent-fill);
 }
-.tks-find {
-  width: calc(100% - 4px);
+.tks-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 0;
+}
+.tks-recount {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
   height: 28px;
-  margin: 2px 2px 4px;
+  border-radius: 7px;
+  color: var(--dim);
+}
+.tks-recount:hover {
+  color: var(--ink);
+  background: var(--raise);
+}
+.tks-find {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
   padding: 0 10px;
   border: 0;
   border-radius: 7px;
@@ -104,18 +125,8 @@
 }
 .tks-row.on {
   font-weight: 700;
-  color: var(--ink);
-  background: color-mix(in srgb, var(--accent) 22%, var(--c-0a0908, #0a0908));
-}
-.tks-row.on::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 5px;
-  bottom: 5px;
-  width: 3px;
-  border-radius: 2px;
-  background: var(--accent);
+  color: var(--on-accent);
+  background: var(--accent-fill);
 }
 .tks-name {
   flex: 1;
@@ -133,12 +144,31 @@
   text-align: center;
 }
 .tks-count {
-  color: var(--ink);
-  background: var(--c-2a241e, #2a241e);
+  color: var(--ink2);
+  background: var(--raise);
 }
-.tks-count.off {
-  color: var(--accent);
+.tks-row.on .tks-count {
+  color: var(--on-accent);
+  background: color-mix(in srgb, var(--on-accent) 18%, transparent);
+}
+.tks-count.wait {
+  color: var(--dim2);
   background: transparent;
+}
+.tks-row.on .tks-count.wait {
+  color: var(--on-accent);
+}
+/* A count that failed: a muted dot, its reason in the tooltip. */
+.tks-count.off {
+  min-width: 0;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  margin: 0 6px;
+  background: var(--dim2);
+}
+.tks-row.on .tks-count.off {
+  background: color-mix(in srgb, var(--on-accent) 55%, transparent);
 }
 .tks-picked {
   color: #1a1612;

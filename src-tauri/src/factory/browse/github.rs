@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use super::{Label, Listed, PAGE, Page, Query, color};
+use super::{Count, Label, Listed, PAGE, Page, Query, color};
 use crate::factory::forge::{Forge, Gh};
 use crate::factory::shell;
 
@@ -85,6 +85,28 @@ pub async fn list(repo: &Path, q: &Query) -> Result<Page, String> {
     let args = list_args(q);
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     page_of(&shell::tool_ok("gh", &args, repo, LIST_LIMIT).await?)
+}
+
+/// GitHub's own total for the repo's open issues (the search API, one request, no listing).
+/// `gh` fills `{owner}/{repo}` from the folder's remote.
+pub async fn count(repo: &Path) -> Result<Count, String> {
+    let printed = shell::tool_ok(
+        "gh",
+        &[
+            "api",
+            "search/issues?q=is:issue+is:open+repo:{owner}/{repo}&per_page=1",
+            "--jq",
+            ".total_count",
+        ],
+        repo,
+        LIST_LIMIT,
+    )
+    .await?;
+    let count = printed
+        .trim()
+        .parse()
+        .map_err(|_| format!("couldn't read gh's issue count: {printed}"))?;
+    Ok(Count { count, more: false })
 }
 
 pub async fn labels(repo: &Path) -> Result<Vec<Label>, String> {

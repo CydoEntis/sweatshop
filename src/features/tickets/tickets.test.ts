@@ -93,7 +93,7 @@ describe("tickets", () => {
     expect(groups.map((g) => g.tracker)).toEqual(["github", "linear", "plane"]);
     expect(groups[0]?.items.map((i) => i.name)).toEqual(["eng", "game", "c"]);
     expect(groups[1]?.items.map((i) => [i.name, i.sub])).toEqual([
-      ["All teams", "Every open issue"],
+      ["All open", "Every team"],
       ["Engineering", "ENG · 1 project"],
       ["Ops", "OPS · 0 projects"],
     ]);

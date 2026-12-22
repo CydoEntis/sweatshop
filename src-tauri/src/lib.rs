@@ -52,6 +52,7 @@ pub fn run() {
             factory::window::factory_line,
             factory::window::factory_line_save,
             factory::window::tracker_tickets,
+            factory::window::tracker_open_count,
             factory::window::tracker_ticket_text,
             factory::window::tracker_linear_teams,
             factory::window::tracker_plane_projects,

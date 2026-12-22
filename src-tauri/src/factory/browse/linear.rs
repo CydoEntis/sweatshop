@@ -4,7 +4,7 @@ use reqwest::header::AUTHORIZATION;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
-use super::{Label, Listed, PAGE, Page, Query, color, http, ticket_text};
+use super::{Count, Label, Listed, PAGE, Page, Query, color, http, ticket_text};
 
 const API: &str = "https://api.linear.app/graphql";
 const MAX_LABELS: usize = 250;
@@ -169,6 +169,26 @@ pub async fn list(
     Ok(page_of(&data))
 }
 
+/// Past this many open issues the badge says "at least".
+const COUNT_UP_TO: usize = 250;
+
+const COUNT: &str = "query($filter: IssueFilter, $first: Int) {
+  issues(filter: $filter, first: $first) { nodes { id } pageInfo { hasNextPage } }
+}";
+
+fn count_of(data: &Value) -> Count {
+    Count {
+        count: data["issues"]["nodes"].as_array().map_or(0, |n| n.len() as u64),
+        more: data["issues"]["pageInfo"]["hasNextPage"].as_bool().unwrap_or(false),
+    }
+}
+
+pub async fn count(key: &str, team: Option<&str>, project: Option<&str>) -> Result<Count, String> {
+    let filter = filter(team, project, &Query::default())?;
+    let data = ask(key, COUNT, json!({ "filter": filter, "first": COUNT_UP_TO })).await?;
+    Ok(count_of(&data))
+}
+
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Project {
@@ -282,6 +302,13 @@ pub async fn text(key: &str, id: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_count_is_the_ids_and_whether_more_follow() {
+        let data = json!({ "issues": { "nodes": [{"id":"a"},{"id":"b"}], "pageInfo": { "hasNextPage": true } } });
+        assert_eq!(count_of(&data), Count { count: 2, more: true });
+        assert_eq!(count_of(&json!({})), Count { count: 0, more: false });
+    }
 
     #[test]
     fn queries_become_filters() {
