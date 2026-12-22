@@ -35,6 +35,8 @@ pub enum WorkEvent {
         id: String,
         outcome: CrewOutcome,
         summary: Option<String>,
+        /// The agent's own words for why it ended early (its raw status), never made up here.
+        reason: Option<String>,
     },
     /// A crew member started a tool call: what it is, what it touches, and the change for an edit.
     CrewStep {

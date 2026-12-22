@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Helper, Reply } from "../../shared/types";
-import { crewSummary, dockPace, floorChatter, shiftStatus } from "./crew";
+import { crewSummary, dockPace, floorChatter, needsLook, shiftStatus, stopLine, troubleLine } from "./crew";
 
 const helper = (over: Partial<Helper>): Helper => ({ id: "a", badge: "Kevin", boss: "Sal", task: "Write tests", status: "working", log: [], tools: 0, tokens: 0, prevTokens: 0, prevAt: 0, tokensAt: 0, startedAt: 1000, ...over });
 const shift = (crew: Helper[], done = false): Reply => ({ kind: "reply", id: "r", who: "Sal", text: "", tools: [], crew, done, shift: 1, title: "t" });
@@ -42,5 +42,23 @@ describe("the dock header pace", () => {
   it("says idle only when nothing is working", () => {
     expect(dockPace([helper({ status: "done" }), helper({ id: "b", status: "home" })], 50_000)).toBe("idle");
     expect(dockPace([], 0)).toBe("idle");
+  });
+});
+
+describe("a helper that ended badly", () => {
+  it("says what the agent reported and never claims the boss said shut up", () => {
+    const h = helper({ badge: "Hector", task: "Build AI caller", status: "stopped", outcome: "stopped", reason: "killed" });
+    expect(troubleLine(h)).toBe('Hector stopped before finishing: killed. Its job "Build AI caller" is unfinished.');
+    expect(stopLine(h)).not.toMatch(/shut up/i);
+    expect(needsLook(h)).toBe(true);
+  });
+
+  it("says a cut-off helper was unfinished when the run ended", () => {
+    const h = helper({ status: "stopped", outcome: "stopped", cutOff: true, reason: "the foreman's run ended while it was still working" });
+    expect(stopLine(h)).toMatch(/^Cut off, unfinished/);
+  });
+
+  it("stops needing a look once pink-slipped", () => {
+    expect(needsLook(helper({ status: "slipped", outcome: "stopped" }))).toBe(false);
   });
 });

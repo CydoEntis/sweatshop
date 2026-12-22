@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import { canSlip, elapsed, STATUS_COLOR, STATUS_WORD } from "./crew";
+import { canSlip, elapsed, STATUS_COLOR, STATUS_WORD, stopLine } from "./crew";
 import { compactNumber, plural, relativeTo } from "../../shared/format";
 import { department } from "../composer/skills";
 import type { Helper, SessionEntry } from "../../shared/types";
@@ -132,6 +132,7 @@ export function HelperSession({
           ),
         )}
         {helper.outcome === "home" && <div className="stopped-note">You said shut up, so this helper stopped here and went home.</div>}
+        {helper.outcome === "stopped" && <div className="stopped-note warn">{stopLine(helper)}</div>}
         {helper.result && helper.outcome !== "home" && (
           <div className="result" style={{ borderColor: color }}>
             <span className="strong tiny" style={{ color }}>

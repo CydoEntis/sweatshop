@@ -204,6 +204,27 @@
   padding: 8px 10px;
   font-size: 12.5px;
 }
+.reply-trouble {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: #ff9f1c14;
+  border: 1px solid #ff9f1c55;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: var(--orange);
+}
+.trouble-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.trouble-line > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .alone {
   color: var(--orange);
   font-size: 12.5px;
@@ -331,6 +352,9 @@
 }
 .when.st-home {
   color: #bfd8ff;
+}
+.when.st-stopped {
+  color: var(--orange);
 }
 .when.st-slipped {
   color: var(--dim2);

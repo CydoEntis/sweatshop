@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { burnRate, canSlip, dockPace, crewSummary, elapsed, STATUS_WORD } from "./crew";
+import { burnRate, canSlip, needsLook, stopLine, pickUpWords, dockPace, crewSummary, elapsed, STATUS_WORD } from "./crew";
 import { compactNumber, firstLine, shortPaths } from "../../shared/format";
 import type { Helper, Reply } from "../../shared/types";
 import { ICON, Stroke } from "../../shared/ui/Icons";
@@ -22,6 +22,7 @@ function sparkPath(history: number[]): string {
 /** What a helper answers when the boss asks for a report: what they're on, or how it went. */
 export function reportLine(h: Helper, folder: string): string {
   if (h.status === "working") return h.action ? `On it: ${shortPaths(h.action, folder)}` : "Just clocked in.";
+  if (h.status === "stopped") return stopLine(h).slice(0, REPORT_CHARS);
   if (h.result) return firstLine(h.result).slice(0, REPORT_CHARS);
   return STATUS_WORD[h.status];
 }
@@ -34,6 +35,7 @@ function HelperRow({
   depts,
   reporting,
   onOpen,
+  onPickUp,
   burn = true,
 }: {
   h: Helper;
@@ -43,6 +45,7 @@ function HelperRow({
   depts: boolean;
   reporting: boolean;
   onOpen: (id: string) => void;
+  onPickUp?: (text: string) => void;
   burn?: boolean;
 }) {
   const rate = burnRate(h, now);
@@ -54,7 +57,7 @@ function HelperRow({
         className={`hrow${burn ? " with-burn" : ""} st-${h.status}`}
         onClick={() => onOpen(h.id)}
         aria-label={`Helper ${h.badge}: ${h.task}, ${STATUS_WORD[h.status]}`}
-        title={h.result ?? h.task}
+        title={h.status === "stopped" ? stopLine(h) : (h.result ?? h.task)}
       >
         <HelperFace h={h} rage={rage} />
         <span className="task">
@@ -65,6 +68,16 @@ function HelperRow({
         <span className={`mono when st-${h.status}`}>{right}</span>
         {burn && <span className="mono burn">{rate > 0 ? `${compactNumber(Math.round(rate))}/s` : ""}</span>}
       </button>
+      {needsLook(h) && (
+        <span className="hrow-trouble">
+          <span className="small">{h.status === "stopped" ? stopLine(h) : `Failed${h.result ? `: ${firstLine(h.result)}` : ""}`}</span>
+          {onPickUp && (
+            <button type="button" className="slip-outline" onClick={() => onPickUp(pickUpWords(h))}>
+              Ask the foreman
+            </button>
+          )}
+        </span>
+      )}
       {reporting && h.status !== "slipped" && <span className="bubble bubin">{reportLine(h, folder)}</span>}
     </div>
   );
@@ -81,6 +94,7 @@ export function Dock({
   warned,
   burnHistory,
   onOpen,
+  onPickUp,
   onSlipFinished,
 }: {
   shift: Reply;
@@ -92,11 +106,13 @@ export function Dock({
   warned: boolean;
   burnHistory: number[];
   onOpen: (id: string) => void;
+  onPickUp?: (text: string) => void;
   onSlipFinished: () => void;
 }) {
   // Open while the crew works; once the shift is over it folds to one line unless the boss opens it.
   const [choice, setChoice] = useState<boolean>();
-  const open = choice ?? !shift.done;
+  // A helper that ended badly keeps the bar open until the boss has seen it.
+  const open = choice ?? (!shift.done || shift.crew.some(needsLook));
   const crew = shift.crew.filter((h) => h.status !== "slipped");
   const finished = crew.filter(canSlip).length;
   const doneShare = crew.length ? crew.filter((h) => h.status !== "working").length / crew.length : 0;
@@ -126,7 +142,7 @@ export function Dock({
       <div className="dock-list" style={{ maxHeight: open ? LIST_HEIGHT : 0 }}>
         <div className="scrolly dock-scroll">
           {crew.map((h) => (
-            <HelperRow key={h.id} h={h} folder={folder} rage={rage} now={now} depts={depts} reporting={reporting} onOpen={onOpen} />
+            <HelperRow key={h.id} h={h} folder={folder} rage={rage} now={now} depts={depts} reporting={reporting} onOpen={onOpen} onPickUp={onPickUp} />
           ))}
         </div>
         {finished > 0 && (

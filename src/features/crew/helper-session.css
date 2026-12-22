@@ -124,6 +124,11 @@
   border-radius: 8px;
   padding: 8px 10px;
 }
+.stopped-note.warn {
+  color: var(--orange);
+  border-color: #ff9f1c66;
+  background: #ff9f1c14;
+}
 .result {
   display: flex;
   flex-direction: column;

@@ -582,15 +582,24 @@ fn task_change(v: &Value, id: &str) -> Option<WorkEvent> {
             detail: shorten(&text(v, "description")?),
         }),
         "task_notification" => {
-            let outcome = match v.get("status").and_then(Value::as_str) {
+            let status = v.get("status").and_then(Value::as_str);
+            let outcome = match status {
                 Some("completed") => CrewOutcome::Done,
                 Some("failed" | "error") => CrewOutcome::Failed,
                 _ => CrewOutcome::Stopped,
             };
+            let summary = text(v, "summary");
+            let reason = (outcome != CrewOutcome::Done).then(|| match (status, &summary) {
+                (Some(s), Some(sum)) => format!("{s}: {sum}"),
+                (Some(s), None) => s.to_owned(),
+                (None, Some(sum)) => sum.clone(),
+                (None, None) => "no status given".to_owned(),
+            });
             Some(WorkEvent::CrewDone {
                 id,
                 outcome,
-                summary: text(v, "summary"),
+                summary,
+                reason,
             })
         }
         _ => None,
@@ -920,7 +929,22 @@ mod tests {
             vec![WorkEvent::CrewDone {
                 id: "toolu_A".into(),
                 outcome: CrewOutcome::Done,
-                summary: Some("It says hello".into())
+                summary: Some("It says hello".into()),
+                reason: None
+            }]
+        );
+    }
+
+    #[test]
+    fn a_killed_task_keeps_the_status_it_reported() {
+        let line = r#"{"type":"system","subtype":"task_notification","task_id":"a","tool_use_id":"toolu_A","status":"killed","summary":"Agent was stopped"}"#;
+        assert_eq!(
+            parse_line(line),
+            vec![WorkEvent::CrewDone {
+                id: "toolu_A".into(),
+                outcome: CrewOutcome::Stopped,
+                summary: Some("Agent was stopped".into()),
+                reason: Some("killed: Agent was stopped".into())
             }]
         );
     }

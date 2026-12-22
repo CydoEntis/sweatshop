@@ -11,8 +11,11 @@ export type RageLevel = 0 | 1 | 2 | 3;
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 export type PermissionMode = "acceptEdits" | "auto" | "plan" | "bypassPermissions";
 export type CrewOutcome = "done" | "failed" | "stopped";
-/** "home" means sent home by Shut up; "slipped" means pink-slipped by the boss. */
-export type HelperStatus = "working" | "done" | "failed" | "home" | "promoted" | "slipped";
+/**
+ * "home" means sent home by the boss pressing Shut up; "stopped" means the agent reported it stopped
+ * (or the run ended around it) without the boss asking; "slipped" means pink-slipped by the boss.
+ */
+export type HelperStatus = "working" | "done" | "failed" | "home" | "stopped" | "promoted" | "slipped";
 
 /** What the backend streams for one running order (mirrors `WorkEvent` in src-tauri/src/events.rs). */
 export type WorkEvent =
@@ -23,7 +26,7 @@ export type WorkEvent =
   /** `badge` and `look` come with a bot from a team; the agents' own helpers get a random name. */
   | { type: "hire"; id: string; task: string; badge?: string; look?: BotLook }
   | { type: "crewAction"; id: string; detail: string }
-  | { type: "crewDone"; id: string; outcome: CrewOutcome; summary: string | null }
+  | { type: "crewDone"; id: string; outcome: CrewOutcome; summary: string | null; reason?: string | null }
   | { type: "crewStep"; id: string; callId: string; verb: string; target: string; diff: string[] }
   | { type: "crewStepDone"; id: string; callId: string; output: string | null; failed: boolean }
   | { type: "crewThought"; id: string; text: string }
@@ -58,7 +61,11 @@ export type Helper = {
   task: string;
   status: HelperStatus;
   /** How the helper ended before any promotion or pink slip, for grades and waste. */
-  outcome?: "done" | "failed" | "home";
+  outcome?: "done" | "failed" | "home" | "stopped";
+  /** The agent's own words for why a stopped helper stopped; absent when it gave none. */
+  reason?: string;
+  /** The foreman's run ended (or the service died) while this helper was still working. */
+  cutOff?: boolean;
   /** What they're doing right now, in a line. */
   action?: string;
   log: SessionEntry[];

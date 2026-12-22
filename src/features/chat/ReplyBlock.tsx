@@ -1,7 +1,7 @@
 import { ICON, Stroke } from "../../shared/ui/Icons";
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { splitAsk } from "./ask";
-import { STATUS_WORD } from "../crew/crew";
+import { needsLook, pickUpWords, STATUS_WORD, troubleLine } from "../crew/crew";
 import { firstLine, plural, shortPaths } from "../../shared/format";
 import type { Helper, Project, Reply } from "../../shared/types";
 import type { BotLook } from "../bots/bots";
@@ -149,6 +149,7 @@ export function ReplyBlock({
           </div>
         )}
         {m.error && <ErrorNote className="reply-error" text={m.error} />}
+        {m.done && <CrewTrouble crew={m.crew} onQuote={onQuote} />}
         {m.done && !m.error && m.crew.length === 0 && m.asked && (
           <div className="alone">
             Asked for {m.asked} helpers. Hired nobody and did it alone.
@@ -235,7 +236,7 @@ function ReplyFoot({
   const showCrew = crew.length > 0 && !live;
   if (!m.tools.length && !showCrew && !files && !actions) return null;
   const failed =
-    crew.some((h) => h.status === "failed") &&
+    crew.some(needsLook) &&
     !crew.some((h) => h.status === "working");
   const sum = m.changed && totals(m.changed);
   return (
@@ -267,6 +268,24 @@ function ReplyFoot({
         </SectionButton>
       )}
       {actions}
+    </div>
+  );
+}
+
+/** Helpers that stopped or failed, said plainly under the reply, with the agent's own reason. */
+function CrewTrouble({ crew, onQuote }: { crew: Helper[]; onQuote: (text: string) => void }) {
+  const troubled = crew.filter(needsLook);
+  if (!troubled.length) return null;
+  return (
+    <div className="reply-trouble" role="alert">
+      {troubled.map((h) => (
+        <div key={h.id} className="trouble-line">
+          <span>{troubleLine(h)}</span>
+          <button type="button" className="pg-btn" onClick={() => onQuote(pickUpWords(h))}>
+            Ask the foreman
+          </button>
+        </div>
+      ))}
     </div>
   );
 }

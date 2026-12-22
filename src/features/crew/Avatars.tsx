@@ -8,6 +8,7 @@ import { STATUS_COLOR } from "./crew";
 const STILL_PATH: Partial<Record<HelperStatus, string>> = {
   done: "M8 12.5l3 3 5-6",
   home: "M10 9v6M14 9v6",
+  stopped: "M12 7.5v5.5M12 16.2v.1",
   promoted: "M12 6.5l1.6 3.3 3.6.5-2.6 2.5.6 3.6-3.2-1.7-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z",
   slipped: "M8 9h8v6H8z",
 };
@@ -28,7 +29,7 @@ export function StatusIcon({ status, rage, size = 16 }: { status: HelperStatus; 
 const AVATAR_COLORS = ["#F5A030", "#7FB0FF", "#6FD6A8", "#B9A3F5", "#FF7AA8", "#F5C542", "#5FD3E0", "#FF8F6B"] as const;
 const HARD_HAT = "M5 13.5a7 7 0 0 1 14 0zM4.5 13h15a1.5 1.5 0 0 1 0 3h-15a1.5 1.5 0 0 1 0-3zM11 5.6h2v4h-2z";
 /** The presence dot on a helper's avatar, chat-app style: busy, done, failed, gone home. */
-const PRESENCE: Record<HelperStatus, string> = { working: "", done: "#6FD6A8", failed: "#FF3D3D", home: "#857B6F", promoted: "#F2C94C", slipped: "#5A4F43" };
+const PRESENCE: Record<HelperStatus, string> = { working: "", done: "#6FD6A8", failed: "#FF3D3D", home: "#857B6F", stopped: "#FF9F1C", promoted: "#F2C94C", slipped: "#5A4F43" };
 
 /** The same colour for the same helper every time, so a face is recognised across the app. */
 const avatarColor = (name: string) => pickByName(name, AVATAR_COLORS, 11);

@@ -707,7 +707,17 @@ impl Translator {
             }),
             "item/completed" if item["type"] == "agentMessage" => self.crew_thought(thread, item),
             "item/completed" if crew_step(item).is_some() => Some(step_done(thread, item)),
-            "turn/completed" => self.crew_done(thread, crew_turn_outcome(&params["turn"])),
+            "turn/completed" => {
+                let turn = &params["turn"];
+                let reason = turn["status"]
+                    .as_str()
+                    .filter(|s| *s != "completed")
+                    .map(|s| match turn["error"]["message"].as_str() {
+                        Some(m) => format!("{s}: {m}"),
+                        None => s.to_owned(),
+                    });
+                self.crew_done(thread, crew_turn_outcome(turn), reason)
+            }
             "thread/tokenUsage/updated" => params["tokenUsage"]["total"]["totalTokens"]
                 .as_u64()
                 .map(|tokens| WorkEvent::CrewTokens {
@@ -729,8 +739,8 @@ impl Translator {
                     task: task_name(text_of(item, "agentPath")),
                 })
             }
-            "completed" => self.crew_done(id, CrewOutcome::Done),
-            "interrupted" => self.crew_done(id, CrewOutcome::Stopped),
+            "completed" => self.crew_done(id, CrewOutcome::Done, None),
+            "interrupted" => self.crew_done(id, CrewOutcome::Stopped, Some("interrupted".into())),
             _ => None,
         }
     }
@@ -744,7 +754,12 @@ impl Translator {
         })
     }
 
-    fn crew_done(&mut self, id: &str, outcome: CrewOutcome) -> Option<WorkEvent> {
+    fn crew_done(
+        &mut self,
+        id: &str,
+        outcome: CrewOutcome,
+        reason: Option<String>,
+    ) -> Option<WorkEvent> {
         if !self.crew.contains(id) || !self.finished.insert(id.to_owned()) {
             return None;
         }
@@ -752,6 +767,7 @@ impl Translator {
             id: id.to_owned(),
             outcome,
             summary: self.last_words.remove(id),
+            reason,
         })
     }
 
@@ -766,7 +782,13 @@ impl Translator {
         });
         let open: Vec<String> = self.crew.difference(&self.finished).cloned().collect();
         open.iter()
-            .filter_map(|id| self.crew_done(id, CrewOutcome::Stopped))
+            .filter_map(|id| {
+                let reason = format!(
+                    "still working when the foreman's turn ended ({})",
+                    turn["status"].as_str().unwrap_or("completed")
+                );
+                self.crew_done(id, CrewOutcome::Stopped, Some(reason))
+            })
             .collect()
     }
 }
@@ -947,7 +969,8 @@ mod tests {
             vec![WorkEvent::CrewDone {
                 id: HELPER.into(),
                 outcome: CrewOutcome::Done,
-                summary: Some("It says hello".into())
+                summary: Some("It says hello".into()),
+                reason: None
             }]
         );
         assert!(
@@ -972,7 +995,8 @@ mod tests {
             vec![WorkEvent::CrewDone {
                 id: HELPER.into(),
                 outcome: CrewOutcome::Stopped,
-                summary: None
+                summary: None,
+                reason: Some("still working when the foreman's turn ended (interrupted)".into())
             }]
         );
         assert_eq!(t.ended, Some(Ok(())));

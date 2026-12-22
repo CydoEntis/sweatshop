@@ -137,6 +137,13 @@
 .md-table th,
 .md-table td {
   overflow-wrap: break-word;
+  /* However long another cell is, no column is squeezed to a sliver: a table too wide for the chat
+     scrolls sideways in its wrapper instead. */
+  min-width: 7rem;
+}
+.md-table td:first-child,
+.md-table th:first-child {
+  min-width: 11rem;
 }
 .md-pre {
   border-radius: 10px;

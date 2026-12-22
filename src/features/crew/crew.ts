@@ -7,6 +7,7 @@ export const STATUS_COLOR: Record<HelperStatus, string> = {
   done: "#6FD6A8",
   failed: "#FF3D3D",
   home: "#BFD8FF",
+  stopped: "#FF9F1C",
   promoted: "#F2C94C",
   slipped: "#FF6B57",
 };
@@ -16,17 +17,42 @@ export const STATUS_WORD: Record<HelperStatus, string> = {
   done: "done",
   failed: "failed",
   home: "sent home",
+  stopped: "stopped",
   promoted: "promoted",
   slipped: "pink-slipped",
 };
 
 /** Finished helpers the boss can pink-slip. */
-export const canSlip = (h: Helper) => ["done", "failed", "home", "promoted"].includes(h.status);
+export const canSlip = (h: Helper) => ["done", "failed", "home", "stopped", "promoted"].includes(h.status);
+
+/** A helper that ended without finishing its job and the boss hasn't dealt with it yet. */
+export const needsLook = (h: Helper) => h.status === "stopped" || h.status === "failed";
+
+/** What happened to a stopped helper, in words that say who or what stopped it. */
+export function stopLine(h: Helper): string {
+  if (h.cutOff) return `Cut off, unfinished: ${h.reason ?? "the run ended while it was still working"}.`;
+  return h.reason ? `Stopped by the agent: ${h.reason}` : "Stopped by the agent, which gave no reason.";
+}
+
+/** One warning line per helper that ended badly, for the reply it belongs to. */
+export function troubleLine(h: Helper): string {
+  const job = `Its job "${firstLine(h.task)}" is unfinished.`;
+  if (h.status === "stopped") {
+    const why = h.cutOff ? `was cut off: ${h.reason ?? "still working when the run ended"}` : `stopped before finishing${h.reason ? `: ${h.reason}` : " (the agent gave no reason)"}`;
+    return `${h.badge} ${why}. ${job}`;
+  }
+  const said = h.result ? `: ${firstLine(h.result)}` : "";
+  return `${h.badge} failed${said}. ${job}`;
+}
+
+/** The message-box words that hand a troubled helper's job back to the foreman. */
+export const pickUpWords = (h: Helper) => `Helper ${h.badge} ${h.status === "failed" ? "failed" : "stopped"}${h.reason ? `: ${h.reason}` : ""}. Its job was "${firstLine(h.task)}". Pick it up.`;
 
 /** The reason a helper's tokens count as wasted, if they do. */
-export function wasteReason(h: Helper, scrapped: boolean): "failed" | "shut up" | "scrapped" | undefined {
+export function wasteReason(h: Helper, scrapped: boolean): "failed" | "stopped" | "shut up" | "scrapped" | undefined {
   if (scrapped) return "scrapped";
   if (h.outcome === "failed") return "failed";
+  if (h.outcome === "stopped") return "stopped";
   if (h.outcome === "home") return "shut up";
   return undefined;
 }
@@ -73,7 +99,7 @@ export const GRADE_COLOR: Record<Grade, string> = {
  */
 export function grade(h: Helper, crew: readonly Helper[]): Grade {
   if (h.outcome === "failed") return "F";
-  if (h.status === "working" || h.outcome === "home" || !h.outcome) return "–";
+  if (h.status === "working" || h.outcome === "home" || h.outcome === "stopped" || !h.outcome) return "–";
   if (h.status === "promoted") return "A";
   const finished = crew.filter((c) => c.outcome === "done" && c.tokens > 0);
   const average = finished.reduce((sum, c) => sum + c.tokens, 0) / Math.max(1, finished.length);
@@ -89,6 +115,7 @@ export function grade(h: Helper, crew: readonly Helper[]): Grade {
 export function verdict(h: Helper, g: Grade): string {
   if (h.status === "working") return "Still on the clock";
   if (h.outcome === "home") return "Sent home";
+  if (h.outcome === "stopped") return h.cutOff ? "Cut off. Unfinished" : "Stopped early";
   if (g === "F") return h.outcome === "failed" ? "Failed. Fire?" : "Burning tokens. Fire?";
   if (g === "D") return "Slow and pricey";
   if (g === "A") return "Carrying the team";
@@ -134,6 +161,7 @@ export function crewSummary(crew: readonly Helper[]): string {
     [count("working"), "working"],
     [count("done", "promoted"), "done"],
     [count("failed"), "failed"],
+    [count("stopped"), "stopped"],
     [count("home"), "sent home"],
   ];
   return parts
@@ -165,6 +193,7 @@ export function floorChatter(shift: Reply): Chatter[] {
     lines.push({ at: h.startedAt, who: `${boss} → ${tag}`, text: h.task, color: STATUS_COLOR.working });
     if (!h.endedAt) continue;
     if (h.outcome === "home") lines.push({ at: h.endedAt, who: tag, text: "went home", color: STATUS_COLOR.home });
+    else if (h.outcome === "stopped") lines.push({ at: h.endedAt, who: tag, text: stopLine(h), color: STATUS_COLOR.stopped });
     else {
       const failed = h.outcome === "failed";
       lines.push({ at: h.endedAt, who: `${tag} → ${boss}`, text: h.result !== undefined ? firstLine(h.result) : failed ? "It failed." : "Done.", color: failed ? "#FF6B57" : STATUS_COLOR.done });

@@ -92,13 +92,21 @@ function newHelper(id: string, task: string, boss: string, now: number, taken: s
 const addEntry = (log: SessionEntry[], entry: SessionEntry) => [...log, entry].slice(-MAX_LOG_KEPT);
 
 /** A helper's turn ended; promotions and pink slips already handed out stay. */
-function finish(h: Helper, outcome: "done" | "failed" | "home", now: number, result?: string): Helper {
+function finish(h: Helper, outcome: NonNullable<Helper["outcome"]>, now: number, result?: string, why?: Pick<Helper, "reason" | "cutOff">): Helper {
   if (h.outcome) return h;
   const keep = h.status === "promoted" || h.status === "slipped";
-  return { ...h, outcome, status: keep ? h.status : outcome, endedAt: now, result: result ?? h.result };
+  return { ...h, ...why, outcome, status: keep ? h.status : outcome, endedAt: now, result: result ?? h.result };
 }
 
+/** The boss pressed Shut up: the only way a helper is "sent home". */
 const sendHome = (crew: Helper[], now: number) => crew.map((h) => (h.status === "working" ? finish(h, "home", now) : h));
+
+export const CUT_OFF_REASON = "the foreman's run ended while it was still working";
+export const LOST_REASON = "Sweatshop's background service stopped while it was still working";
+
+/** The run ended with no Shut up: helpers still working were cut off, unfinished. */
+const cutOff = (crew: Helper[], now: number, reason: string) =>
+  crew.map((h) => (h.status === "working" ? finish(h, "stopped", now, undefined, { reason, cutOff: true }) : h));
 
 function updateHelper(reply: Reply, id: string, change: (h: Helper) => Helper): Reply {
   return { ...reply, crew: reply.crew.map((h) => (h.id === id ? change(h) : h)) };
@@ -156,15 +164,15 @@ export function applyEvent(reply: Reply, event: WorkEvent, now: number): Reply {
           : { ...h, prevTokens: h.tokens, prevAt: h.tokensAt, tokens: event.tokens, tokensAt: now },
       );
     case "crewDone": {
-      const outcome = event.outcome === "stopped" ? "home" : event.outcome;
-      return updateHelper(reply, event.id, (h) => finish(h, outcome, now, event.summary ?? undefined));
+      const why = event.outcome === "stopped" ? { reason: event.reason ?? undefined } : undefined;
+      return updateHelper(reply, event.id, (h) => finish(h, event.outcome, now, event.summary ?? undefined, why));
     }
     case "error":
       return { ...reply, error: reply.error ? `${reply.error}\n${event.message}` : event.message };
     case "cancelled":
-      return { ...reply, done: true, cut: true, lost: event.lost || undefined, endedAt: now, crew: sendHome(reply.crew, now) };
+      return { ...reply, done: true, cut: true, lost: event.lost || undefined, endedAt: now, crew: event.lost ? cutOff(reply.crew, now, LOST_REASON) : sendHome(reply.crew, now) };
     case "done":
-      return { ...reply, done: true, endedAt: now, crew: sendHome(reply.crew, now) };
+      return { ...reply, done: true, endedAt: now, crew: cutOff(reply.crew, now, CUT_OFF_REASON) };
     case "session":
     case "usage":
       return reply;
@@ -317,7 +325,7 @@ export type SideBucket = "needs" | "working" | "idle";
 
 export function sideBucket(p: Project): SideBucket {
   if (isBusy(p)) return "working";
-  const failed = currentShift(p)?.crew.some((h) => h.status === "failed");
+  const failed = currentShift(p)?.crew.some((h) => h.status === "failed" || h.status === "stopped");
   return lastReply(p)?.error || failed || pendingAsk(p) ? "needs" : "idle";
 }
 

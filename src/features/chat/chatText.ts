@@ -24,8 +24,9 @@ export function orderDetail(m: Order): string {
 export function crewWord(crew: readonly Helper[]): string {
   const working = crew.filter((h) => h.status === "working").length;
   const failed = crew.filter((h) => h.status === "failed").length;
+  const stopped = crew.filter((h) => h.status === "stopped").length;
   const word = plural(crew.length, crew.some((h) => h.look) ? "bot" : "helper");
-  return `${word}${working ? ` · ${working} working` : failed ? ` · ${failed} failed` : ""}`;
+  return `${word}${working ? ` · ${working} working` : failed ? ` · ${failed} failed` : ""}${stopped ? ` · ${stopped} stopped` : ""}`;
 }
 
 export type Section = "tools" | "crew" | "files";

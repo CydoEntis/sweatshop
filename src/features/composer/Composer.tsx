@@ -16,6 +16,7 @@ import type { CrewChoice } from "./CrewMenu";
 import { useClickAway } from "../../shared/ui/useClickAway";
 import { useCapsLock, useShortcut } from "./hooks";
 import { modOff, modTokens, toggleMod, withModOn } from "./mods";
+import { needsLook } from "../crew/crew";
 import { insertWords, optCmd, placeholderFor, planSubmit, sendPress, skillOptions, withLine, type AgentCall, type Opt } from "./order";
 import { Pickers } from "./Pickers";
 import { QueueStack, type QueueActions } from "./QueueStack";
@@ -189,7 +190,9 @@ export function Composer(props: ComposerProps) {
   const fresh = project.fresh && !project.bot;
   // A fired foreman's finished crew stays on the Floor, not over the new foreman's message box.
   const ownShift = shift && (!shift.done || shift.who === project.foreman?.badge) ? shift : undefined;
-  const showDock = !fresh && Boolean(ownShift?.crew.some((h) => h.status !== "slipped"));
+  // The bar is for helpers still at it, and for any that stopped or failed until the boss deals with
+  // them; once every helper has finished cleanly they stay under that reply as "N helpers" and the bar goes.
+  const showDock = !fresh && Boolean(ownShift && (!ownShift.done || ownShift.crew.some((h) => h.status === "working" || needsLook(h))) && ownShift.crew.some((h) => h.status !== "slipped"));
   const hasWords = Boolean(draft.trim());
   const toggleMenu = (id: MenuId) => setMenu(menu === id ? undefined : id);
 
@@ -315,6 +318,10 @@ export function Composer(props: ComposerProps) {
               warned={project.warned}
               burnHistory={props.burnHistory}
               onOpen={props.onOpenHelper}
+              onPickUp={(text) => {
+                setDraft((d) => withLine(d, text));
+                area.current?.focus();
+              }}
               onSlipFinished={props.onSlipFinished}
             />
           )}

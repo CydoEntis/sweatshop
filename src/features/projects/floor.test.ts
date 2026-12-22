@@ -36,6 +36,31 @@ describe("a shift", () => {
     expect(r.lost).toBeUndefined();
   });
 
+  it("keeps the agent's own reason when a helper reports it stopped", () => {
+    const r = run([{ type: "hire", id: "a", task: "Build AI caller" }, { type: "crewDone", id: "a", outcome: "stopped", summary: "Agent was stopped", reason: "killed: Agent was stopped" }]);
+    expect(r.crew[0]).toMatchObject({ status: "stopped", outcome: "stopped", reason: "killed: Agent was stopped" });
+    expect(r.crew[0]?.cutOff).toBeUndefined();
+    expect(canSlip(r.crew[0]!)).toBe(true);
+  });
+
+  it("does not invent a reason when the agent gave none", () => {
+    const r = run([{ type: "hire", id: "a", task: "x" }, { type: "crewDone", id: "a", outcome: "stopped", summary: null }]);
+    expect(r.crew[0]).toMatchObject({ status: "stopped" });
+    expect(r.crew[0]?.reason).toBeUndefined();
+  });
+
+  it("marks helpers still working when the run ends as cut off, not sent home", () => {
+    const r = run([{ type: "hire", id: "a", task: "x" }, { type: "hire", id: "b", task: "y" }, { type: "crewDone", id: "b", outcome: "done", summary: null }, { type: "done" }]);
+    expect(r.crew.map((h) => h.status)).toEqual(["stopped", "done"]);
+    expect(r.crew[0]).toMatchObject({ cutOff: true, outcome: "stopped" });
+    expect(r.crew[0]?.reason).toMatch(/run ended/);
+  });
+
+  it("marks helpers cut off, not sent home, when the service is lost under the run", () => {
+    const r = run([{ type: "hire", id: "a", task: "x" }, { type: "cancelled", lost: true }]);
+    expect(r.crew[0]).toMatchObject({ status: "stopped", cutOff: true });
+  });
+
   it("marks a reply the service lost under it, so it can be carried on", () => {
     expect(run([{ type: "cancelled", lost: true }])).toMatchObject({ done: true, cut: true, lost: true });
   });
