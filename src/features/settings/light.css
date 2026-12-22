@@ -35,9 +35,9 @@
   --fx-cyan: #0b6f8f;
 }
 
-/* A factory card stands out from its lane. */
+/* A factory card is a lit shade of its own lane's colour, so it stands out from the lane and still belongs to it. */
 :root[data-mode="light"] .fx-card {
-  --card: #fffefb;
+  --card: color-mix(in srgb, var(--tint) 24%, #fffefb);
 }
 
 /* Code */

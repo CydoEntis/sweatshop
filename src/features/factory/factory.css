@@ -264,7 +264,7 @@
 
 /* ——— Cards: the same parts in the same places, so a lane reads as a column ——— */
 .fx-card {
-  --card: color-mix(in srgb, var(--ink) 9%, var(--raise));
+  --card: color-mix(in srgb, var(--tint) 17%, color-mix(in srgb, var(--ink) 9%, var(--raise)));
   position: relative;
   text-align: left;
   display: flex;
@@ -540,7 +540,7 @@ button.fx-title:hover {
 }
 .fx-approve {
   background: var(--copper);
-  color: #fff;
+  color: var(--on-accent);
 }
 .fx-approve:hover {
   filter: brightness(1.12);
@@ -568,7 +568,7 @@ button.fx-title:hover {
 }
 .fx-act.primary {
   background: var(--copper);
-  color: #fff;
+  color: var(--on-accent);
   box-shadow: none;
 }
 .fx-act.primary:hover {
