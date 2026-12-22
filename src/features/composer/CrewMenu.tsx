@@ -7,7 +7,7 @@ export type CrewChoice = { label: string; team: boolean; canTeam: boolean; onSta
 export function CrewMenu({ crew, onDone }: { crew: CrewChoice; onDone: () => void }) {
   return (
     <div className="opt-list" role="radiogroup" aria-label="Who runs this project">
-      <OptRow on={!crew.team} title="Standard crew" desc="One foreman takes your orders and splits big ones among its own helpers. Cheapest." onPick={() => (crew.onStandard(), onDone())} />
+      <OptRow on={!crew.team} title="Standard crew" desc="One foreman takes your orders and splits big ones among its own employees. Cheapest." onPick={() => (crew.onStandard(), onDone())} />
       <OptRow
         on={crew.team}
         title={crew.team ? "Bot team · change it" : "Bot team"}

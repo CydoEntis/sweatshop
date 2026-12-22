@@ -212,7 +212,7 @@ export function HelperMessages({ helper, folder, onChanges, onAsk, onToast }: { 
   const live = helper.status === "working";
   return (
     <>
-      {messages.length === 0 && !helper.outcome && <span className="hs-muted">{live ? "Clocking in…" : "No work log came back for this helper."}</span>}
+      {messages.length === 0 && !helper.outcome && <span className="hs-muted">{live ? "Clocking in…" : "No work log came back for this employee."}</span>}
       {messages.map((m, i) => (
         <Message key={m.id} m={m} head={i === 0} helper={helper} now={live && i === messages.length - 1} onToast={onToast} />
       ))}

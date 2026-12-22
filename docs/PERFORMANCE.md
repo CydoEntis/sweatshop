@@ -24,7 +24,7 @@ Needs Playwright (the mise global install is looked up) and a cached Chromium. S
 |---|---|
 | `idle` | the app at rest |
 | `chat300` | switches back and forth to a 300-message chat, six times: click-to-paint and long tasks |
-| `stream` / `stream-big` | 8 helpers, about 110 events a second, 12-character text deltas. `TICK=4` makes it about 250 events a second |
+| `stream` / `stream-big` | 8 employees, about 110 events a second, 12-character text deltas. `TICK=4` makes it about 250 events a second |
 | `bigstream` | the same stream with 12 projects of 400 messages (about 8 MB floor): save cost |
 | `typing`, `tickets500`, `factory100` | typing in a long chat, 500 tickets, 100 factory jobs |
 | `scrolltest` | scroll pinning, "Back to the latest", loading older messages, reopening a chat. Prints state, asserts nothing |

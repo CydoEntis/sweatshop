@@ -45,7 +45,7 @@ export function useSkillPicks({ floor, crew, fx, sfx, addHeat, showToast, confir
           if (!currentShift(p)?.crew.some((h) => h.status !== "slipped")) return showToast("Nobody on the floor to report.");
           addHeat(p.id, cost);
           setReportUntil((r) => ({ ...r, [p.id]: Date.now() + REPORT_MS }));
-          say(p.id, card("/report", "You asked for a status report. Each helper's answer is in the crew list.", "#F5C542"));
+          say(p.id, card("/report", "You asked for a status report. Each employee's answer is in the crew list.", "#F5C542"));
           return sfx("ding");
         case "review":
           addHeat(p.id, cost);
@@ -61,7 +61,7 @@ export function useSkillPicks({ floor, crew, fx, sfx, addHeat, showToast, confir
           const on = !p.depts;
           addHeat(p.id, cost);
           patch(p.id, { depts: on });
-          return say(p.id, card("/departments", on ? "Helpers are now grouped into teams, guessed from their tasks and shown next to each name." : "Teams removed. Everyone is back in one list.", "#B9A3F5"));
+          return say(p.id, card("/departments", on ? "Employees are now grouped into teams, guessed from their tasks and shown next to each name." : "Teams removed. Everyone is back in one list.", "#B9A3F5"));
         }
         case "scrap": {
           if (isBusy(p)) return showToast("Stop the crew first (Esc), then scrap.");

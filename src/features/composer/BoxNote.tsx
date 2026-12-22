@@ -61,7 +61,7 @@ function WorkingOn({ project, swarm }: { project: Project; swarm: number }) {
         </>
       )}
       {worktree && <span className="wt">worktree</span>}
-      {swarm > 0 && <span className="swarm-note">· asking for {swarm} helpers</span>}
+      {swarm > 0 && <span className="swarm-note">· asking for {swarm} employees</span>}
     </span>
   );
 }

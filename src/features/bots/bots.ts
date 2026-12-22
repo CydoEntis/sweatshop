@@ -207,7 +207,7 @@ export const BOT_TEMPLATES: Bot[] = [
   starter(
     "manager",
     "Middle Manager",
-    "Delegates everything. Hires the most helpers.",
+    "Delegates everything. Hires the most employees.",
     { model: "sonnet", effort: "medium" },
     { head: "Factory roof", eyes: "Twitching", mouth: "Forced smile", top: "Headset", holding: "Clipboard", paint: "#B05E8C", wear: "Worn" },
     "## How they work\n- Split work into pieces and delegate it.\n- Keep plans sensible under the jargon.\n\n## When they're done\n- End with a tidy list of next steps and owners.",

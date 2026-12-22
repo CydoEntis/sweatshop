@@ -16,7 +16,7 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 
 const WASTE_KINDS = [
-  { why: "failed", label: "Failed helpers", color: "#FF3D3D" },
+  { why: "failed", label: "Failed employees", color: "#FF3D3D" },
   { why: "shut up", label: "Shut up mid-work", color: "#BFD8FF" },
   { why: "scrapped", label: "Scrapped shifts", color: "#FF9F1C" },
 ] as const;
@@ -66,7 +66,7 @@ export function TokensDialog({ projects, stats, onOpenHelper, onClose }: { proje
             </>
           }
         />
-        <Stat label="Helpers hired" value={rows.length} />
+        <Stat label="Employees hired" value={rows.length} />
         <Stat label="Pink slips" value={stats.slips} />
         <Stat label="Foremen fired" value={sumOf(started, (p) => p.fired.length)} />
       </div>
@@ -124,7 +124,7 @@ function ProjectsTable({ projects, rows }: { projects: Project[]; rows: Row[] })
         <span>Project</span>
         <span>Foreman</span>
         <span>Shifts</span>
-        <span>Helpers</span>
+        <span>Employees</span>
         <span>Fired</span>
         <span>Tokens (red = wasted)</span>
         <span className="right">Wasted</span>
@@ -164,7 +164,7 @@ function EmployeesTable({ rows, onOpenHelper }: { rows: Row[]; onOpenHelper: (pr
     <>
       <div className="scrolly table tall">
         <div className="trow thead emp-cols">
-          <span>Helper</span>
+          <span>Employee</span>
           <span>Project</span>
           <span>Task</span>
           <span>Status</span>
@@ -193,7 +193,7 @@ function EmployeesTable({ rows, onOpenHelper }: { rows: Row[]; onOpenHelper: (pr
           );
         })}
       </div>
-      <span className="small dim">Sorted by most wasted. Click a helper to read its session.</span>
+      <span className="small dim">Sorted by most wasted. Click an employee to read its session.</span>
     </>
   );
 }

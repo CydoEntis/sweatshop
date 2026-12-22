@@ -15,7 +15,7 @@ describe("rage", () => {
 
   it("asks for a swarm and keeps the boss's words untouched", () => {
     const lines = addedLines(0, { ...NO_MODS, swarm: 6, cook: true });
-    expect(lines[0]).toMatch(/hire 6 helper agents/);
+    expect(lines[0]).toMatch(/hire 6 employees/);
     expect(buildPrompt("fix src/App.tsx", lines).startsWith("fix src/App.tsx\n\n")).toBe(true);
   });
 

@@ -192,7 +192,7 @@ export type Report = { pill?: { text: string; tone: Tone }; why?: string; text?:
 /** The helper's last message: the outcome once, why it stopped when it did, its own report, and the words to hand a troubled job back. */
 export function reportOf(h: Helper): Report | undefined {
   if (!h.outcome) return undefined;
-  const why = h.outcome === "stopped" ? stopLine(h) : h.outcome === "home" ? (h.fired ? "You fired this helper, so it stopped right there." : "You said shut up, so this helper stopped here and went home.") : undefined;
+  const why = h.outcome === "stopped" ? stopLine(h) : h.outcome === "home" ? (h.fired ? "You fired this employee, so it stopped right there." : "You said shut up, so this employee stopped here and went home.") : undefined;
   return { pill: reportPill(h), why, text: h.result?.trim() || undefined, askWords: h.outcome === "stopped" || h.outcome === "failed" ? pickUpWords(h) : undefined };
 }
 
@@ -200,14 +200,14 @@ export function reportOf(h: Helper): Report | undefined {
 export function aboutHelper(h: Helper, typed: string): string {
   const task = h.task.split("\n")[0] ?? "";
   const who = /^\d+$/.test(h.badge) ? `#${h.badge}` : h.badge;
-  return `About helper ${who} (${task}): ${typed.trim()}`;
+  return `About employee ${who} (${task}): ${typed.trim()}`;
 }
 
 /** "Helper #3304" for a numbered helper, the name itself for a named one. */
-export const helperLabel = (badge: string) => (/^\d+$/.test(badge) ? `Helper #${badge}` : badge);
+export const helperLabel = (badge: string) => (/^\d+$/.test(badge) ? `Employee #${badge}` : badge);
 
 /** "Foreman 4417", or a team bot by its own name. */
 export const hiredBy = (h: Helper) => (h.look ? h.boss : `Foreman ${h.boss}`);
 
 /** The helper as the order line names it: "helper #3304", or its name. */
-export const helperRef = (badge: string) => (/^\d+$/.test(badge) ? `helper #${badge}` : badge);
+export const helperRef = (badge: string) => (/^\d+$/.test(badge) ? `employee #${badge}` : badge);

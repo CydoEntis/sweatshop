@@ -7,7 +7,7 @@ A desktop app for rage prompting. Open a project, yell at its foreman, watch the
   ever talk to the foreman. Hit **+** to open one: pick a folder (or *No project* to just
   chat), the foreman, and a branch: as it is, a new branch, or an existing one, optionally
   in its own git worktree.
-- **The foreman hires the crew.** Helper agents it starts clock in above the message box and
+- **The foreman hires the crew.** Employees it starts clock in above the message box and
   on the **Floor**: their task, what they're doing right now, their tokens and burn rate, and
   a grade once they finish. Click one to read its whole session: what it said, every tool
   call, diffs and command output. Nobody can force a foreman to hire; `/swarm` asks, and the
@@ -18,7 +18,7 @@ A desktop app for rage prompting. Open a project, yell at its foreman, watch the
   new agent gets a recap of it with your next order. Pictures can be attached to an order.
 - **The sidebar** files each session under *Needs you*, *Working* or *Idle*, headed by what you
   last asked for, with its folder (in the project's own colour), branch or worktree and machine.
-  Helpers only show above the chat, so each card is one thing to click. Rest the pointer on one for everything about it; Ctrl+K opens the command palette. Machines sit
+  Employees only show above the chat, so each card is one thing to click. Rest the pointer on one for everything about it; Ctrl+K opens the command palette. Machines sit
   at the bottom: click one to show only its projects.
 
 ## Rage
@@ -79,7 +79,7 @@ them, so later work doesn't change it. Code blocks in replies are highlighted th
 ## Notifications
 
 When an order ends in a project or bot chat you aren't looking at, it gets a dot in the sidebar
-(red when it failed or a helper did) and a card says so; clicking it opens the chat. "Needs you"
+(red when it failed or an employee did) and a card says so; clicking it opens the chat. "Needs you"
 means it failed or the reply's last line is a question: the agents run without asking for
 permission, so they never stop half way to ask. While Sweatshop is in the background a system
 notification goes out and the taskbar icon flashes. Settings → Notifications picks where the cards
@@ -92,13 +92,13 @@ Type `/` in the message box.
 
 | Skill | What it does |
 | --- | --- |
-| `/swarm N`, `/maxswarm` | the next order asks the foreman to hire N (or 16) helpers |
-| `/megacook`, `/cook`, `/overtime` | the next order says: maximum effort; no questions; replace failed helpers |
+| `/swarm N`, `/maxswarm` | the next order asks the foreman to hire N (or 16) employees |
+| `/megacook`, `/cook`, `/overtime` | the next order says: maximum effort; no questions; replace failed employees |
 | `/shutup` (Esc) | stops the foreman and the whole crew at once |
-| `/report` | every helper shows what it's on, for five seconds |
-| `/review` | promotes the cheapest finished helper, pink-slips the failed ones |
+| `/report` | every employee shows what it's on, for five seconds |
+| `/review` | promotes the cheapest finished employee, pink-slips the failed ones |
 | `/warning` | if the next shift has a failure, the foreman is fired automatically |
-| `/departments` | tags helpers by team, guessed from their tasks |
+| `/departments` | tags employees by team, guessed from their tasks |
 | `/scrap` | puts every file back as it was before your last order (git projects only) |
 | `/cleanhouse` | pink-slips the crew and fires the foreman |
 | `/btw question` | asks the foreman something on the side, even mid-order: a copy of its session with no tools answers, and nothing joins the chat |
@@ -117,7 +117,7 @@ the next foreman gets it with your next order.
 Inspired by the rage-prompting trend. Not affiliated with any streamer, OpenAI or Anthropic.
 
 Codex is driven through `codex app-server`, the only Codex interface that reports the
-helpers a foreman starts; it is marked experimental by OpenAI and may change between Codex
+employees a foreman starts; it is marked experimental by OpenAI and may change between Codex
 releases.
 
 ## Bots

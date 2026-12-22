@@ -30,13 +30,13 @@ export type Skill = {
 };
 
 export const SKILLS: readonly Skill[] = [
-  { id: "swarm", name: "Swarm", cmd: "/swarm", cost: 6, mod: true, desc: "Foreman hires N helpers", icon: "M15 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM6.5 20a5.5 5.5 0 0 1 11 0M7 11a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM21 11a2 2 0 1 1-4 0 2 2 0 0 1 4 0z" },
+  { id: "swarm", name: "Swarm", cmd: "/swarm", cost: 6, mod: true, desc: "Foreman hires N employees", icon: "M15 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM6.5 20a5.5 5.5 0 0 1 11 0M7 11a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM21 11a2 2 0 1 1-4 0 2 2 0 0 1 4 0z" },
   { id: "maxswarm", name: "Max swarm", cmd: "/maxswarm", cost: 15, mod: true, desc: "Swarm at the cap: 16", icon: "M15 9a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM6.5 21a5.5 5.5 0 0 1 11 0M12 1v3M4 4l2 2M20 4l-2 2" },
   { id: "megacook", name: "Mega cook", cmd: "/megacook", cost: 8, mod: true, desc: "This is the one that matters", icon: "M12 3c1 4 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-3.5 2-5 1 1.5 1.5 2 2.5 2 0-3-1-5 .5-7z" },
   { id: "cook", name: "Let it cook", cmd: "/cook", cost: 5, mod: true, desc: "No questions, run until done", icon: "M4 11h16v3a7 7 0 0 1-7 7h-2a7 7 0 0 1-7-7zM8 7c0-1.5 1.5-1.5 1.5-3M12 7c0-1.5 1.5-1.5 1.5-3M16 7c0-1.5 1.5-1.5 1.5-3" },
-  { id: "overtime", name: "Overtime", cmd: "/overtime", cost: 8, mod: true, desc: "Failed tasks get a new helper", icon: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM12 7v5l3 2" },
+  { id: "overtime", name: "Overtime", cmd: "/overtime", cost: 8, mod: true, desc: "Failed tasks get a new employee", icon: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM12 7v5l3 2" },
   { id: "shutup", name: "Shut up", cmd: "/shutup", cost: 12, mod: false, desc: "Stops foreman and crew (Esc)", icon: "M8 3h8l5 5v8l-5 5H8l-5-5V8zM8 12h8" },
-  { id: "report", name: "Report!", cmd: "/report", cost: 3, mod: false, desc: "Every helper shows what they're on", icon: "M4 5h16v11H9l-5 4zM8 9h8M8 12h5" },
+  { id: "report", name: "Report!", cmd: "/report", cost: 3, mod: false, desc: "Every employee shows what they're on", icon: "M4 5h16v11H9l-5 4zM8 9h8M8 12h5" },
   { id: "review", name: "Performance review", cmd: "/review", cost: 6, mod: false, desc: "Best promoted, failures cleared", icon: "M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4" },
   { id: "warning", name: "Last warning", cmd: "/warning", cost: 10, mod: false, desc: "Next failed shift = foreman fired", icon: "M12 3l10 18H2zM12 10v5M12 18v.5" },
   { id: "departments", name: "Departments", cmd: "/departments", cost: 4, mod: false, desc: "Crew grouped into teams", icon: "M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z" },

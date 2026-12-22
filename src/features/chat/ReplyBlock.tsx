@@ -185,7 +185,7 @@ export function ReplyBlock({
         {m.done && m.crew.length > 0 && <CrewBrief crew={m.crew} endedAt={m.endedAt} />}
         {m.done && !m.error && m.crew.length === 0 && m.asked && (
           <div className="alone">
-            Asked for {m.asked} helpers. Hired nobody and did it alone.
+            Asked for {m.asked} employees. Hired nobody and did it alone.
           </div>
         )}
         <ReplyFoot
@@ -342,7 +342,7 @@ function CrewTrouble({ crew, onQuote }: { crew: Helper[]; onQuote: (text: string
 /** What each helper did, one line apiece, right under the reply it worked on. */
 function CrewBrief({ crew, endedAt }: { crew: Helper[]; endedAt?: number }) {
   return (
-    <div className="crew-brief" aria-label="What the helpers did">
+    <div className="crew-brief" aria-label="What the employees did">
       {crew.map((h) => (
         <div key={h.id} className="brief-row">
           <span className="dim ellipsis">{h.badge}</span>
@@ -374,7 +374,7 @@ function CrewRows({
           type="button"
           className="crew-row"
           onClick={() => onOpenHelper(h.id)}
-          aria-label={`Helper ${h.badge}: ${h.task}, ${statusWord(h)}`}
+          aria-label={`Employee ${h.badge}: ${h.task}, ${statusWord(h)}`}
           style={{ opacity: h.status === "slipped" ? 0.45 : 1 }}
         >
           <HelperFace h={h} rage={accent} />

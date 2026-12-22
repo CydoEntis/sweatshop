@@ -13,12 +13,12 @@ describe("the chat's words", () => {
 
   it("tells an order's story", () => {
     expect(orderDetail(order())).toBe("Opus");
-    expect(orderDetail(order({ mult: 3, mods: { ...NO_MODS, max: true, cook: true } }))).toBe("Opus · ×3 streak · asked for 16 helpers · unsupervised");
+    expect(orderDetail(order({ mult: 3, mods: { ...NO_MODS, max: true, cook: true } }))).toBe("Opus · ×3 streak · asked for 16 employees · unsupervised");
   });
 
   it("names the crew and how it's doing", () => {
-    expect(crewWord([helper("working"), helper("failed")])).toBe("2 helpers · 1 working");
-    expect(crewWord([helper("failed")])).toBe("1 helper · 1 failed");
+    expect(crewWord([helper("working"), helper("failed")])).toBe("2 employees · 1 working");
+    expect(crewWord([helper("failed")])).toBe("1 employee · 1 failed");
     expect(crewWord([helper("done", { head: "Box", eyes: "", mouth: "", top: "", holding: "", paint: "", wear: "" })])).toBe("1 bot");
   });
 

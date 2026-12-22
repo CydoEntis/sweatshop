@@ -74,7 +74,7 @@ export function Shortcuts({ keys, onKeys }: { keys: Keys; onKeys: (keys: Keys) =
         <span className="strong">Sending an order</span>
         <Seg label="How to send" wide value={keys.send} options={SEND_KEYS} onPick={(send) => onKeys({ ...keys, send })} />
       </div>
-      <p className="small dim">Esc always closes a menu, a dialog or a helper's session first.</p>
+      <p className="small dim">Esc always closes a menu, a dialog or an employee's session first.</p>
     </div>
   );
 }

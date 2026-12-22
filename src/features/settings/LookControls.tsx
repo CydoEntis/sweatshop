@@ -84,7 +84,7 @@ function LookPreview({ look }: { look: Look }) {
         WHY IS THE BUILD STILL RED!!!
       </div>
       <div className="look-preview-reply" style={{ fontSize: look.chatSize }}>
-        On it. Two helpers are on the tests, one on the <code>config.ts</code> typo.
+        On it. Two employees are on the tests, one on the <code>config.ts</code> typo.
       </div>
     </div>
   );

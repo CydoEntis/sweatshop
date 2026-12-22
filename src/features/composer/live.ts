@@ -3,7 +3,7 @@ import type { Project, Reply } from "../../shared/types";
 /** Whether what the boss types while the foreman works can reach it at once, and if not, why it waits. */
 export type Live = { live: true } | { live: false; why: string };
 
-export const LIVE_PLACEHOLDER = "Message the foreman, it hears you while the helpers work";
+export const LIVE_PLACEHOLDER = "Message the foreman, it hears you while the employees work";
 
 /**
  * Claude Code takes another message on the input it keeps open for the foreman. Codex, a team's

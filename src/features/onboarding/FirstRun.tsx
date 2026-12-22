@@ -9,10 +9,10 @@ import { advance, back, continueLabel, FINISHED, isDone, jump, progressPatch, re
 import { DoneStep, EffectsStep, MachinesStep, Mascot, ProjectsStep, WelcomeStep } from "./FirstRunSteps";
 
 const COPY: Record<StepId, { title: string; lead: string }> = {
-  welcome: { title: "Welcome to the floor.", lead: "Sweatshop runs AI coding agents for you. You give the orders, a foreman hires helpers, and they work in parallel while you watch. When they mess up, you get to yell." },
+  welcome: { title: "Welcome to the floor.", lead: "Sweatshop runs AI coding agents for you. You give the orders, a foreman hires employees, and they work in parallel while you watch. When they mess up, you get to yell." },
   agents: { title: "Who's working today?", lead: "Sweatshop drives the coding agents already on this computer. It looks for Claude Code and Codex and uses their own sign-in." },
   machines: { title: "Where should they work?", lead: "Agents run on this computer, or on any machine you reach over SSH. Connect GitHub or Linear if you want tickets and pull requests." },
-  effects: { title: "How loud should it get?", lead: "Shouting at your agents sets how many helpers the foreman hires. The effects are just for fun. Pick how much of it you want to see." },
+  effects: { title: "How loud should it get?", lead: "Shouting at your agents sets how many employees the foreman hires. The effects are just for fun. Pick how much of it you want to see." },
   projects: { title: "Give them something to work on.", lead: "A project is a folder with a git repo. Agents work on their own branch, so your main branch stays clean until you merge." },
   done: { title: "You're on the clock.", lead: "Here's how the floor is set up. Open a project and give your first order." },
 };

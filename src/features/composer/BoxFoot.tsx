@@ -113,7 +113,7 @@ export function SendButtons({
           type="button"
           className={`send-btn ready${live.live ? " live-btn" : " queue-btn"}`}
           aria-label={live.live ? `Message the foreman (${sendKey})` : `Queue it (${sendKey})`}
-          title={live.live ? `Message the foreman now: it answers while the helpers keep working (${sendKey}). Stop still stops everything.` : `Queue it: sent when the foreman is done. ${live.why} (${sendKey})`}
+          title={live.live ? `Message the foreman now: it answers while the employees keep working (${sendKey}). Stop still stops everything.` : `Queue it: sent when the foreman is done. ${live.why} (${sendKey})`}
           onClick={onSubmit}
         >
           <SendArrow />

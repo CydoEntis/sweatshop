@@ -15,7 +15,7 @@ export const quoteOf = (text: string) =>
 /** The full story of an order, a hover away: model, streak and the mods it was sent with. */
 export function orderDetail(m: Order): string {
   const swarm = swarmSize(m.mods);
-  return [m.model, m.mult > 1 && `×${m.mult} streak`, m.mods.mega && "mega cook", swarm >= 2 && `asked for ${swarm} helpers`, m.mods.cook && "unsupervised", m.mods.overtime && "overtime"]
+  return [m.model, m.mult > 1 && `×${m.mult} streak`, m.mods.mega && "mega cook", swarm >= 2 && `asked for ${swarm} employees`, m.mods.cook && "unsupervised", m.mods.overtime && "overtime"]
     .filter(Boolean)
     .join(" · ");
 }
@@ -25,7 +25,7 @@ export function crewWord(crew: readonly Helper[]): string {
   const working = crew.filter((h) => h.status === "working").length;
   const failed = crew.filter((h) => h.status === "failed").length;
   const stopped = crew.filter((h) => h.status === "stopped").length;
-  const word = plural(crew.length, crew.some((h) => h.look) ? "bot" : "helper");
+  const word = plural(crew.length, crew.some((h) => h.look) ? "bot" : "employee");
   return `${word}${working ? ` · ${working} working` : failed ? ` · ${failed} failed` : ""}${stopped ? ` · ${stopped} stopped` : ""}`;
 }
 

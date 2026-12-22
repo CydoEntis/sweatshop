@@ -59,7 +59,7 @@ function HelperRow({
         type="button"
         className={`hrow${burn ? " with-burn" : ""} st-${statusClass(h)}`}
         onClick={() => onOpen(h.id)}
-        aria-label={`Helper ${h.badge}: ${h.task}, ${statusWord(h)}`}
+        aria-label={`Employee ${h.badge}: ${h.task}, ${statusWord(h)}`}
         title={h.status === "stopped" ? stopLine(h) : (h.result ?? h.task)}
       >
         <HelperFace h={h} rage={rage} />
@@ -124,9 +124,9 @@ export function Dock({
   const doneShare = crew.length ? crew.filter((h) => h.status !== "working").length / crew.length : 0;
 
   return (
-    <div className="dock" role="region" aria-label="Helpers">
+    <div className="dock" role="region" aria-label="Employees">
       <button type="button" className="dock-head" onClick={() => setChoice(!open)} aria-expanded={open}>
-        <span className="disp it dock-title">{crew.some((h) => h.look) ? "Team" : "Helpers"}</span>
+        <span className="disp it dock-title">{crew.some((h) => h.look) ? "Team" : "Employees"}</span>
         <span className="dim ellipsis" title="The foreman's crew">
           {crewSummary(crew)}
         </span>

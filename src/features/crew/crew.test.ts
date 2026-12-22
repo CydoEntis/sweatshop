@@ -30,12 +30,12 @@ describe("the crew", () => {
 });
 
 describe("the dock header pace", () => {
-  it("shows the token rate when a helper has reported one", () => {
+  it("shows the token rate when an employee has reported one", () => {
     const busy = helper({ tokens: 3000, prevTokens: 1000, prevAt: 1000, tokensAt: 2000 });
     expect(dockPace([busy], 3000)).toBe("2.0k tok/s");
   });
 
-  it("says working, not idle, while helpers run without a fresh rate", () => {
+  it("says working, not idle, while employees run without a fresh rate", () => {
     expect(dockPace([helper({}), helper({ id: "b", status: "done" })], 50_000)).toBe("working");
   });
 
@@ -45,7 +45,7 @@ describe("the dock header pace", () => {
   });
 });
 
-describe("a helper that ended badly", () => {
+describe("an employee that ended badly", () => {
   it("says what the agent reported and never claims the boss said shut up", () => {
     const h = helper({ badge: "Hector", task: "Build AI caller", status: "stopped", outcome: "stopped", reason: "killed" });
     expect(troubleLine(h)).toBe('Hector stopped before finishing: killed. Its job "Build AI caller" is unfinished.');
@@ -53,19 +53,19 @@ describe("a helper that ended badly", () => {
     expect(needsLook(h)).toBe(true);
   });
 
-  it("says a cut-off helper was unfinished when the run ended", () => {
+  it("says a cut-off employee was unfinished when the run ended", () => {
     const h = helper({ status: "stopped", outcome: "stopped", cutOff: true, reason: "the foreman's run ended while it was still working" });
     expect(stopLine(h)).toMatch(/^Cut off, unfinished/);
   });
 
-  it("lets the boss fire a helper only while it works and isn't already going", () => {
+  it("lets the boss fire an employee only while it works and isn't already going", () => {
     expect(canStopHelper(helper({}))).toBe(true);
     expect(canStopHelper(helper({ firing: true }))).toBe(false);
     expect(canStopHelper(helper({ status: "done" }))).toBe(false);
     expect(canStopHelper(helper({ look: {} as unknown as Helper["look"] }))).toBe(false);
   });
 
-  it("calls a fired helper fired, not sent home, and sums them apart", () => {
+  it("calls a fired employee fired, not sent home, and sums them apart", () => {
     const fired = helper({ status: "home", outcome: "home", fired: true });
     expect(statusWord(fired)).toBe("fired");
     expect(statusClass(fired)).toBe("fired");

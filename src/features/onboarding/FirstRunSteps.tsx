@@ -13,7 +13,7 @@ type Change = (patch: Partial<Settings>) => void;
 
 const CARDS = [
   { title: "Give orders", body: "Type what you want done. Caps and exclamation marks are welcome.", icon: <Stroke d={ICON.lines} size={16} /> },
-  { title: "Watch the floor", body: "See every helper, what it's touching and what it costs, live.", icon: <Stroke d={ICON.factory} size={16} /> },
+  { title: "Watch the floor", body: "See every employee, what it's touching and what it costs, live.", icon: <Stroke d={ICON.factory} size={16} /> },
   { title: "Rage, safely", body: "Effects are only on your screen. Turn them down any time.", icon: <Flame color="currentColor" size={16} /> },
 ];
 

@@ -73,7 +73,7 @@ export function FloorDrawer({
               {shiftStatus(shift)}
             </span>
             <span className="mono tiny dim2" title={project.foreman ? mood : undefined}>
-              avg {compactNumber(crew.length ? tokens / crew.length : 0)} tok per helper · {waste}
+              avg {compactNumber(crew.length ? tokens / crew.length : 0)} tok per employee · {waste}
             </span>
           </div>
         </div>
@@ -123,7 +123,7 @@ function Tile({ h, folder, crew, rage, now, depts, reporting, scrapped, onOpen, 
       <div className="stub">
         <Packet h={h} now={now} />
       </div>
-      <button type="button" className="tile" onClick={onOpen} aria-label={`Helper ${h.badge}: ${h.task}, grade ${g}`}>
+      <button type="button" className="tile" onClick={onOpen} aria-label={`Employee ${h.badge}: ${h.task}, grade ${g}`}>
         <span className="tile-top">
           <span className="ico18">
             <HelperAvatar badge={h.badge} status={h.status} rage={rage} size={20} look={h.look} />

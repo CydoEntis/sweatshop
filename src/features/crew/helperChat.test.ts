@@ -129,7 +129,7 @@ describe("pills", () => {
 });
 
 describe("the report", () => {
-  it("has nothing while the helper works", () => {
+  it("has nothing while the employee works", () => {
     expect(reportOf(helper({ outcome: undefined, status: "working" }))).toBeUndefined();
   });
 
@@ -147,8 +147,8 @@ describe("the report", () => {
 });
 
 describe("a note back to the foreman", () => {
-  it("is pre-filled with the helper and its task", () => {
-    expect(aboutHelper(helper(), " why so slow? ")).toBe("About helper #3304 (Stream rows instead of buffering): why so slow?");
-    expect(aboutHelper(helper({ badge: "Kevin", task: "Fix it\nmore" }), "hi")).toBe("About helper Kevin (Fix it): hi");
+  it("is pre-filled with the employee and its task", () => {
+    expect(aboutHelper(helper(), " why so slow? ")).toBe("About employee #3304 (Stream rows instead of buffering): why so slow?");
+    expect(aboutHelper(helper({ badge: "Kevin", task: "Fix it\nmore" }), "hi")).toBe("About employee Kevin (Fix it): hi");
   });
 });

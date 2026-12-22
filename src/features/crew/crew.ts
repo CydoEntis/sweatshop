@@ -55,7 +55,7 @@ export function troubleLine(h: Helper): string {
 }
 
 /** The message-box words that hand a troubled helper's job back to the foreman. */
-export const pickUpWords = (h: Helper) => `Helper ${h.badge} ${h.status === "failed" ? "failed" : "stopped"}${h.reason ? `: ${h.reason}` : ""}. Its job was "${firstLine(h.task)}". Pick it up.`;
+export const pickUpWords = (h: Helper) => `Employee ${h.badge} ${h.status === "failed" ? "failed" : "stopped"}${h.reason ? `: ${h.reason}` : ""}. Its job was "${firstLine(h.task)}". Pick it up.`;
 
 /** The reason a helper's tokens count as wasted, if they do. */
 export function wasteReason(h: Helper, scrapped: boolean): "failed" | "stopped" | "shut up" | "fired" | "scrapped" | undefined {

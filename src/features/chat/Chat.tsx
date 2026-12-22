@@ -92,7 +92,7 @@ export const Chat = memo(function Chat({
           ))}
           {project.messages.length === 0 && !project.fresh && (
             <div className="dim centre">
-              Give the foreman an order. They'll hire helpers, split the job,
+              Give the foreman an order. They'll hire employees, split the job,
               and work in parallel.
             </div>
           )}

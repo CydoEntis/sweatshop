@@ -16,7 +16,7 @@ export type SampleKind = Exclude<ToastKind, "achievement">;
 /** A made-up card of one kind, to show what it looks like. */
 function sampleAlert(kind: SampleKind, bot: Bot | undefined): Alert {
   const sample: Record<SampleKind, Omit<Alert, "id" | "projectId">> = {
-    needs: { kind: "needs", title: "api-server needs you", body: "2 helpers failed. The tests still don't pass." },
+    needs: { kind: "needs", title: "api-server needs you", body: "2 employees failed. The tests still don't pass." },
     done: { kind: "done", title: "roblox-extraction is done", body: "Fixed the export. 4 files changed, tests pass." },
     bot: { kind: "bot", title: `${bot?.name ?? "The Intern"} replied`, body: "Done!! Also I renamed main to main2, hope that's ok", look: bot?.look },
   };

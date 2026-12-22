@@ -22,7 +22,7 @@ export function alertFor(project: Project, reply: Reply, id: string): Alert | un
   const who = project.bot || project.team ? reply.who : projectLabel(project);
   const alert = (kind: AlertKind, title: string, body: string): Alert => ({ id, projectId: project.id, kind, title, body: clip(body) });
   const failed = reply.crew.filter((h) => h.status === "failed").length;
-  if (reply.error || failed) return alert("needs", `${who} needs you`, reply.error ? firstSaid(reply.error) : `${failed} ${failed === 1 ? "helper" : "helpers"} failed.`);
+  if (reply.error || failed) return alert("needs", `${who} needs you`, reply.error ? firstSaid(reply.error) : `${failed} ${failed === 1 ? "employee" : "employees"} failed.`);
   const { text: words, ask } = splitAsk(reply.text);
   const text = words.trim();
   const last = lastSaid(text);

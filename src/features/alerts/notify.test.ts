@@ -13,9 +13,9 @@ describe("alertFor", () => {
     expect(a).toMatchObject({ kind: "done", title: "roblox-extraction is done", body: "Done. Roads redone." });
   });
 
-  it("asks for the boss on an error or a failed helper", () => {
+  it("asks for the boss on an error or a failed employee", () => {
     expect(alertFor(project(), reply({ error: "claude exited with 1\nmore" }), "a")).toMatchObject({ kind: "needs", body: "claude exited with 1" });
-    expect(alertFor(project(), reply({ crew: [failedHelper, failedHelper] }), "a")?.body).toBe("2 helpers failed.");
+    expect(alertFor(project(), reply({ crew: [failedHelper, failedHelper] }), "a")?.body).toBe("2 employees failed.");
   });
 
   it("spots a question at the end, and names bots and PMs", () => {

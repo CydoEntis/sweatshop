@@ -110,15 +110,15 @@ function Box({ onAsk }: { onAsk: (typed: string) => void }) {
       <div className="composer-inner">
         <div className="box">
           <label htmlFor="helper-note" className="sr-only">
-            Tell the foreman about this helper
+            Tell the foreman about this employee
           </label>
-          <textarea id="helper-note" rows={2} value={typed} placeholder="Tell the foreman about this helper…" onChange={(e) => setTyped(e.target.value)} onKeyDown={onKey} />
+          <textarea id="helper-note" rows={2} value={typed} placeholder="Tell the foreman about this employee…" onChange={(e) => setTyped(e.target.value)} onKeyDown={onKey} />
           <div className="box-foot">
             <span className="grow" />
             <SendButtons level={0} busy={false} stopping={false} hasWords={Boolean(typed.trim())} canSend={Boolean(typed.trim())} sendKey="Enter" shutUpKey="" onSubmit={send} onStop={() => undefined} />
           </div>
         </div>
-        <div className="box-note">Helpers only take orders from the foreman. This goes to the foreman&apos;s chat.</div>
+        <div className="box-note">Employees only take orders from the foreman. This goes to the foreman&apos;s chat.</div>
       </div>
     </div>
   );
@@ -154,7 +154,7 @@ export function HelperSession({
   const { box, missed, onScroll, toBottom } = useStickToBottom(`${view}:${helper.log.length}:${helper.status}:${helper.outcome ?? ""}`, view === "chat");
 
   return (
-    <div role="region" aria-label="Helper session" className="session">
+    <div role="region" aria-label="Employee session" className="session">
       <Header helper={helper} now={now} back={back} changes={files.length} view={view} onClose={onClose} onView={setView} onSlip={onSlip} onFire={onFire} />
       <div className="scrolly hs-scroll" ref={box} onScroll={onScroll}>
         <div className="hs-col">

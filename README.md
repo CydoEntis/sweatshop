@@ -113,7 +113,7 @@ nothing you say is sent anywhere. Yelling heats the floor like Caps Lock does.
 
 - **Each project is a floor** with one **foreman**: a Claude Code or Codex session in that folder.
   You only ever talk to the foreman.
-- **The foreman hires helpers.** Each one clocks in above the message box with its task, what it's
+- **The foreman hires employees.** Each one clocks in above the message box with its task, what it's
   doing right now, its tokens and burn rate, and a grade when it's done. Click one to read its
   whole session: every tool call, diff and command.
 - **Pick the agent, model and reasoning** per project. Switching agents mid-chat hands the new one

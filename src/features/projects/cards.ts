@@ -28,7 +28,7 @@ export const projectFolder = (p: Project) => (p.bot ? `Chat with ${p.name}` : p.
 /** The hover card's headline: what the project is doing, in its colour. */
 export function hoverStatus(p: Project, bucket: SideBucket, crew: CrewCount, rage: string): { text: string; color: string } {
   if (p.fresh) return { text: "Draft", color: DRAFT_COLOR };
-  if (bucket === "working") return { text: crew.working ? `${crew.working} helper${crew.working === 1 ? "" : "s"} working` : "Foreman thinking", color: rage };
+  if (bucket === "working") return { text: crew.working ? `${crew.working} employee${crew.working === 1 ? "" : "s"} working` : "Foreman thinking", color: rage };
   if (bucket === "needs") return { text: crew.failed ? `Needs you · ${crew.failed} failed` : "Needs you · it hit an error", color: NEEDS_COLOR };
   return lastReply(p)?.done ? { text: "Done", color: ONLINE } : { text: "Idle", color: IDLE_COLOR };
 }

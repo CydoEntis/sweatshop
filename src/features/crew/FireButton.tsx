@@ -6,7 +6,7 @@ import { canStopHelper } from "./crew";
 export function FireButton({ h, onFire, text }: { h: Helper; onFire?: (id: string) => void; text?: boolean }) {
   if (!onFire || !canStopHelper(h)) return null;
   return (
-    <button type="button" className={`fire-btn${text ? " with-text" : ""}`} aria-label="Fire this helper" title="Fire this helper: stops it right now" onClick={() => onFire(h.id)}>
+    <button type="button" className={`fire-btn${text ? " with-text" : ""}`} aria-label="Fire this employee" title="Fire this employee: stops it right now" onClick={() => onFire(h.id)}>
       <Stroke d={ICON.close} size={13} width={2.6} />
       {text && "Fire"}
     </button>

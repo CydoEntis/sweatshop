@@ -19,7 +19,7 @@ describe("sidebar cards", () => {
     const none = crewCount([]);
     expect(hoverStatus(freshProject(), "idle", none, RAGE).text).toBe("Draft");
     expect(hoverStatus(started(), "working", none, RAGE)).toEqual({ text: "Foreman thinking", color: RAGE });
-    expect(hoverStatus(started(), "working", { all: 1, working: 1, failed: 0 }, RAGE).text).toBe("1 helper working");
+    expect(hoverStatus(started(), "working", { all: 1, working: 1, failed: 0 }, RAGE).text).toBe("1 employee working");
     expect(hoverStatus(started(), "needs", { all: 2, working: 0, failed: 2 }, RAGE).text).toBe("Needs you · 2 failed");
     expect(hoverStatus(started({ messages: [reply({ done: true })] }), "idle", none, RAGE).text).toBe("Done");
     expect(hoverStatus(started(), "idle", none, RAGE).text).toBe("Idle");

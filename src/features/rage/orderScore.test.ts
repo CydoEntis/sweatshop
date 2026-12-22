@@ -27,7 +27,7 @@ describe("scoreOrder", () => {
     expect(s.total).toBe(pointsOf(s.bonuses) * 3);
   });
 
-  it("sends Max swarm out asking for every helper", () => {
+  it("sends Max swarm out asking for every employee", () => {
     const s = scoreOrder({ words: "go", keys: [], mods: { ...NO_MODS, max: true } }, calm, 1_000);
     expect(s.mods.swarm).toBe(MAX_SWARM);
   });

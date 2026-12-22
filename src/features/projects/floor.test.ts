@@ -11,7 +11,7 @@ function run(events: WorkEvent[], start = reply()): Reply {
 }
 
 describe("a shift", () => {
-  it("hires, logs steps and finishes helpers", () => {
+  it("hires, logs steps and finishes employees", () => {
     const r = run([
       { type: "hire", id: "a", task: "Write tests" },
       { type: "crewStep", id: "a", callId: "c1", verb: "Run", target: "pnpm test", diff: [] },
@@ -36,7 +36,7 @@ describe("a shift", () => {
     expect(r.lost).toBeUndefined();
   });
 
-  it("keeps the agent's own reason when a helper reports it stopped", () => {
+  it("keeps the agent's own reason when an employee reports it stopped", () => {
     const r = run([{ type: "hire", id: "a", task: "Build AI caller" }, { type: "crewDone", id: "a", outcome: "stopped", summary: "Agent was stopped", reason: "killed: Agent was stopped" }]);
     expect(r.crew[0]).toMatchObject({ status: "stopped", outcome: "stopped", reason: "killed: Agent was stopped" });
     expect(r.crew[0]?.cutOff).toBeUndefined();
@@ -49,14 +49,14 @@ describe("a shift", () => {
     expect(r.crew[0]?.reason).toBeUndefined();
   });
 
-  it("marks helpers still working when the run ends as cut off, not sent home", () => {
+  it("marks employees still working when the run ends as cut off, not sent home", () => {
     const r = run([{ type: "hire", id: "a", task: "x" }, { type: "hire", id: "b", task: "y" }, { type: "crewDone", id: "b", outcome: "done", summary: null }, { type: "done" }]);
     expect(r.crew.map((h) => h.status)).toEqual(["stopped", "done"]);
     expect(r.crew[0]).toMatchObject({ cutOff: true, outcome: "stopped" });
     expect(r.crew[0]?.reason).toMatch(/run ended/);
   });
 
-  it("keeps the order working while helpers run past the foreman's reply, and cuts nobody off when they finish", () => {
+  it("keeps the order working while employees run past the foreman's reply, and cuts nobody off when they finish", () => {
     const hired = [{ type: "hire", id: "a", task: "x" }, { type: "text", text: "started" }, { type: "usage", tokens: 10, costUsd: null }] as const;
     const running = run([...hired]);
     expect(running.done).toBeFalsy();
@@ -67,7 +67,7 @@ describe("a shift", () => {
     expect(finished.crew[0]?.cutOff).toBeUndefined();
   });
 
-  it("marks helpers cut off, not sent home, when the service is lost under the run", () => {
+  it("marks employees cut off, not sent home, when the service is lost under the run", () => {
     const r = run([{ type: "hire", id: "a", task: "x" }, { type: "cancelled", lost: true }]);
     expect(r.crew[0]).toMatchObject({ status: "stopped", cutOff: true });
   });
@@ -76,7 +76,7 @@ describe("a shift", () => {
     expect(run([{ type: "cancelled", lost: true }])).toMatchObject({ done: true, cut: true, lost: true });
   });
 
-  it("grades only finished helpers, on tokens against the crew", () => {
+  it("grades only finished employees, on tokens against the crew", () => {
     const r = run([
       { type: "hire", id: "a", task: "x" },
       { type: "hire", id: "b", task: "y" },
@@ -124,7 +124,7 @@ describe("the floor", () => {
     expect(currentShift(p)?.id).toBe("r1");
   });
 
-  it("marks a fired helper as sent home by the boss, and clears its stopping state", () => {
+  it("marks a fired employee as sent home by the boss, and clears its stopping state", () => {
     let s = start();
     const id = s.selectedId ?? "";
     s = floorReducer(s, { type: "order", projectId: id, order: order(), reply: reply() });
@@ -137,7 +137,7 @@ describe("the floor", () => {
     expect(h?.firing).toBeUndefined();
   });
 
-  it("clears only finished helpers and scraps an order with its reply", () => {
+  it("clears only finished employees and scraps an order with its reply", () => {
     let s = start();
     const id = s.selectedId ?? "";
     s = floorReducer(s, { type: "order", projectId: id, order: order(), reply: reply() });
@@ -212,7 +212,7 @@ describe("the sidebar", () => {
     expect(firstWords("a, b, c, d, e, f, g")).toBe("a, b, c, d, e, f…");
   });
 
-  it("files a project with an error or a failed helper under needs you", () => {
+  it("files a project with an error or a failed employee under needs you", () => {
     const p = { ...freshProject(), fresh: false, messages: [said("go", "o1"), answered("", { error: "boom" })] };
     expect(sideBucket(p)).toBe("needs");
     expect(sideBucket({ ...p, messages: [said("go", "o1"), answered("fine")] })).toBe("idle");
@@ -292,20 +292,20 @@ describe("a message said to the foreman mid-order", () => {
     for (const event of list) s = floorReducer(s, { type: "event", projectId: p.id, replyId: "r1", event, now: 1, logged: true });
     return s.projects[0]!;
   };
-  const said: WorkEvent = { type: "said", text: "what is the helper doing?", images: [] };
+  const said: WorkEvent = { type: "said", text: "what is the employee doing?", images: [] };
   const replies = (p: Project) => p.messages.filter((m): m is Reply => m.kind === "reply");
 
   it("shows as an order bubble with the foreman's answer in a reply of its own", () => {
-    const p = events([{ type: "text", text: "On it. " }, said, { type: "text", text: "Sleeping." }, { type: "usage", tokens: 5, costUsd: 0.01 }, { type: "text", text: "Helper done." }]);
+    const p = events([{ type: "text", text: "On it. " }, said, { type: "text", text: "Sleeping." }, { type: "usage", tokens: 5, costUsd: 0.01 }, { type: "text", text: "Employee done." }]);
     expect(p.messages.map((m) => m.kind)).toEqual(["order", "reply", "order", "reply"]);
-    expect(p.messages[2]).toMatchObject({ kind: "order", live: true, words: "what is the helper doing?", level: 0 });
+    expect(p.messages[2]).toMatchObject({ kind: "order", live: true, words: "what is the employee doing?", level: 0 });
     const [work, answer] = replies(p);
     expect(answer).toMatchObject({ asideOf: "r1", text: "Sleeping.", done: true });
-    expect(work).toMatchObject({ text: "On it. Helper done.", done: false });
+    expect(work).toMatchObject({ text: "On it. Employee done.", done: false });
     expect(p.tokens).toBe(5);
   });
 
-  it("keeps the helpers and the end of the order on the work reply", () => {
+  it("keeps the employees and the end of the order on the work reply", () => {
     const p = events([said, { type: "hire", id: "a", task: "x" }, { type: "text", text: "Hm." }, { type: "done" }]);
     const [work, answer] = replies(p);
     expect(work?.crew).toHaveLength(1);

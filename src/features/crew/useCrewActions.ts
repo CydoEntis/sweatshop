@@ -118,7 +118,7 @@ export function useCrewActions(deps: Deps) {
       quakeBox(3);
       award([{ label: "Shut up bonus", points: POINTS.shutUp }, ...(working ? [{ label: `Crew silenced ×${working}`, points: POINTS.silenced * working }] : [])]);
       feat({ type: "shutUp", msAfterOrder: Date.now() - (running.startedAt ?? 0) });
-      const text = p.team ? `${running.who} and ${plural(working, "bot")} stopped at once. Team sent home.` : `Foreman ${running.who} and ${plural(working, "helper")} stopped at once. Crew sent home.`;
+      const text = p.team ? `${running.who} and ${plural(working, "bot")} stopped at once. Team sent home.` : `Foreman ${running.who} and ${plural(working, "employee")} stopped at once. Crew sent home.`;
       say(projectId, { kind: "stopped", id: newId("x"), text });
       replied();
       try {
@@ -156,17 +156,17 @@ export function useCrewActions(deps: Deps) {
         showToast(why);
       };
       try {
-        if (!(await stopHelper(reply.id, helperId))) return giveUp("Couldn't fire that helper: its order isn't running any more.");
+        if (!(await stopHelper(reply.id, helperId))) return giveUp("Couldn't fire that employee: its order isn't running any more.");
       } catch (e) {
-        return giveUp(`Couldn't fire that helper: ${errorText(e)}`);
+        return giveUp(`Couldn't fire that employee: ${errorText(e)}`);
       }
       count("slips", 1);
       feat({ type: "slip", helpers: 1 });
-      award([{ label: "Fired a helper", points: POINTS.slip }]);
+      award([{ label: "Fired an employee", points: POINTS.slip }]);
       // The agent confirms by reporting the helper stopped; if it never does, put the button back.
       setTimeout(() => {
         const still = latest(projectId)?.messages.some((m) => m.kind === "reply" && m.crew.some((h) => h.id === helperId && h.firing));
-        if (still) giveUp("That helper didn't stop. Try again, or use Shut up.");
+        if (still) giveUp("That employee didn't stop. Try again, or use Shut up.");
       }, FIRE_WAIT_MS);
     },
     [award, count, dispatch, feat, latest, showToast],
@@ -276,7 +276,7 @@ export function useCrewActions(deps: Deps) {
       const best = done[0];
       if (best) dispatch({ type: "promote", projectId, helperId: best.id });
       const praise = best ? `${helperTag(best.badge)} did the job on the fewest tokens: Employee of the month. ` : "";
-      const blame = bad.length ? `${plural(bad.length, "helper")} failed and were cleared.` : "Nobody failed, so nobody got fired.";
+      const blame = bad.length ? `${plural(bad.length, "employee")} failed and were cleared.` : "Nobody failed, so nobody got fired.";
       say(projectId, card("/review", `You reviewed the last shift. ${praise}${blame}`, "#F2C94C"));
       sfx("ding");
       setTimeout(() => slip(projectId, bad.map((h) => h.id), true), REVIEW_SLIP_MS + bad.length * SLIP_STAGGER_MS);

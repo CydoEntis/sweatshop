@@ -43,12 +43,12 @@ export const MIN_SWARM = 2;
 export const swarmSize = (mods: Mods) => (mods.max ? MAX_SWARM : mods.swarm);
 
 const swarmLine = (count: number) =>
-  `SWARM: hire ${count} helper agents (subagents), give each one its own part of this, and run them in parallel. Report back when every one of them is done.`;
+  `SWARM: hire ${count} employees (subagents), give each one its own part of this, and run them in parallel. Report back when every one of them is done.`;
 
 const MEGA_COOK = "MEGA COOK: this is the one that matters. Use maximum effort. No placeholders.";
 const LET_IT_COOK = "Don't ask questions. Run until it's done.";
 const OVERTIME =
-  "OVERTIME: if a helper's task fails, put a new helper on it. Keep going until the tests pass.";
+  "OVERTIME: if an employee's task fails, put a new employee on it. Keep going until the tests pass.";
 
 /** Every line Sweatshop adds to one order, in the order they are sent. */
 export function addedLines(level: RageLevel, mods: Mods): string[] {
