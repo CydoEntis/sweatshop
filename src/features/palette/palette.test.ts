@@ -5,7 +5,7 @@ const item = (label: string, group: PaletteItem["group"], hint?: string): Palett
 const items = [
   item("Settings: Machines", "Settings"),
   item("New project", "Actions"),
-  item("roads", "Projects", "roblox-extraction · pi"),
+  item("roads", "Sessions", "roblox-extraction · pi"),
   item("Theme: Rusty", "Look"),
   item("Rename", "This chat"),
   item("Grumpy Gus", "Bots"),

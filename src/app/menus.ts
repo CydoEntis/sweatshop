@@ -88,7 +88,7 @@ export function paletteItems({ selected, chatMenu, projects, bots, settings, act
   for (const p of projects) {
     if (p.bot) continue;
     const where = [p.noProject ? "no folder" : folderName(p.root), p.machine?.name].filter(Boolean).join(" · ");
-    items.push({ id: `p-${p.id}`, group: "Projects", label: sessionTitle(p), hint: where, run: () => act.select(p.id) });
+    items.push({ id: `p-${p.id}`, group: "Sessions", label: sessionTitle(p), hint: where, run: () => act.select(p.id) });
   }
   for (const b of bots) if (b.status !== "fired") items.push({ id: `b-${b.id}`, group: "Bots", label: b.name, hint: b.line, run: () => act.chatWithBot(b.id) });
   items.push(

@@ -122,7 +122,7 @@ releases.
 
 ## Bots
 
-The sidebar's section switch (Projects, Bots, Factory, Tickets, Pull requests) picks what the
+The sidebar's section switch (Sessions, Bots, Factory, Tickets, Pull requests) picks what the
 column lists, with a dot on the closed switch when another section needs you. **Bots** lists your bots (on the bench, idle, fired), with a dot on the ones working
 right now; right-click one to edit, bench, fire or rehire it. A bot is a saved character: a look, a
 personality, which agent it runs on, and a record (orders, tokens burned, times fired, its last 8

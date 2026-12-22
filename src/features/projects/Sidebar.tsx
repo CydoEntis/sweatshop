@@ -106,7 +106,7 @@ export function Sidebar({
   const unreadWhere = (bot: boolean) => Object.keys(unread).some((id) => projects.find((p) => p.id === id && Boolean(p.bot) === bot));
   const hovered = hover.hover && !renaming && projects.find((p) => p.id === hover.hover?.id);
   const sections: SectionInfo[] = [
-    { id: "projects", icon: ICON.folder, label: "Projects", desc: "Chats with your crews", count: work.filter((p) => sideBucket(p) === "needs").length, tone: "needs", unread: unreadWhere(false) },
+    { id: "projects", icon: ICON.folder, label: "Sessions", desc: "Chats with your crews", count: work.filter((p) => sideBucket(p) === "needs").length, tone: "needs", unread: unreadWhere(false) },
     { id: "bots", icon: ICON.bot, label: "Bots", desc: "Your characters and the Break Room", count: busyBots(projects, bots.roster).size, tone: "quiet", unread: unreadWhere(true) },
     { id: "factory", icon: ICON.factory, label: "Factory", desc: "Tickets in, draft PRs out", count: pages.factory.waiting || pages.factory.running, tone: pages.factory.waiting ? "copper" : "quiet" },
     { id: "tickets", icon: ICON.ticket, label: "Tickets", desc: "Pick work for the factory", count: pages.tickets.batch, tone: "amber" },
@@ -134,7 +134,7 @@ export function Sidebar({
         <BotsTab projects={projects} selectedId={selectedId} {...bots} unread={unread} onHoverOut={hover.hide} />
       ) : (
         <>
-          <SideHead title="Projects" count={visible.length}>
+          <SideHead title="Sessions" count={visible.length}>
             <ViewMenu view={view} open={viewing} onOpen={setViewing} onView={onView} />
             <NewButton label="New project" title={`New project (${showCombo(newKey)})`} onClick={onNew} />
           </SideHead>
@@ -142,7 +142,7 @@ export function Sidebar({
             {work.length === 0 && <p className="side-empty">No projects yet.</p>}
             {work.length > 0 && visible.length === 0 && <p className="side-empty">No projects on this machine.</p>}
             {sideGroups(visible, view, machines, now).map((g) => (
-              <SideSection key={g.id} label={g.label || "Projects"} head={g.label && <span className="ellipsis">{g.label}</span>} count={g.items.length}>
+              <SideSection key={g.id} label={g.label || "Sessions"} head={g.label && <span className="ellipsis">{g.label}</span>} count={g.items.length}>
                 {g.items.map((p) => (
                   <ProjectCard
                     key={p.id}
