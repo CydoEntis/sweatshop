@@ -300,10 +300,18 @@ pub async fn count_at(spot: &Spot) -> Result<Count, String> {
         Spot::Github { repo } => github::count(&folder(repo)?).await,
         Spot::Files { repo } => {
             let page = files::list(&folder(repo)?, &Query::default())?;
-            Ok(Count { count: page.tickets.len() as u64, more: page.more })
+            Ok(Count {
+                count: page.tickets.len() as u64,
+                more: page.more,
+            })
         }
         Spot::Linear { team, project } => {
-            linear::count(&key(Keyed::Linear).await?, team.as_deref(), project.as_deref()).await
+            linear::count(
+                &key(Keyed::Linear).await?,
+                team.as_deref(),
+                project.as_deref(),
+            )
+            .await
         }
         Spot::Plane {
             address,
@@ -312,7 +320,10 @@ pub async fn count_at(spot: &Spot) -> Result<Count, String> {
         } => {
             let place = plane_place(address, workspace, project)?;
             let page = plane::list(&key(Keyed::Plane).await?, &place, &Query::default()).await?;
-            Ok(Count { count: page.tickets.len() as u64, more: page.more })
+            Ok(Count {
+                count: page.tickets.len() as u64,
+                more: page.more,
+            })
         }
     }
 }

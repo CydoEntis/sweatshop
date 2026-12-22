@@ -1068,7 +1068,6 @@ mod tests {
             let start = Instant::now();
             let watch = log.clone();
             let firing = tokio::spawn(async move {
-
                 loop {
                     tokio::time::sleep(Duration::from_millis(200)).await;
                     let hired = watch.0.lock().unwrap().iter().find_map(|(_, e)| match e {
@@ -1095,12 +1094,23 @@ mod tests {
                 } => Some(*at),
                 _ => None,
             });
-            println!("fired helper reported {:?} after the fire", fired_at.map(|at| at.duration_since(sent)));
+            println!(
+                "fired helper reported {:?} after the fire",
+                fired_at.map(|at| at.duration_since(sent))
+            );
             assert!(fired_at.is_some_and(|at| at.duration_since(sent) < Duration::from_secs(5)));
             assert!(start.elapsed() < Duration::from_secs(55));
             let done = events
                 .iter()
-                .filter(|(_, e)| matches!(e, WorkEvent::CrewDone { outcome: CrewOutcome::Done, .. }))
+                .filter(|(_, e)| {
+                    matches!(
+                        e,
+                        WorkEvent::CrewDone {
+                            outcome: CrewOutcome::Done,
+                            ..
+                        }
+                    )
+                })
                 .count();
             assert!(done >= 1, "the second helper should finish normally");
         }
@@ -1121,7 +1131,13 @@ mod tests {
             let talking = tokio::spawn(async move {
                 loop {
                     tokio::time::sleep(Duration::from_millis(200)).await;
-                    if watch.0.lock().unwrap().iter().any(|(_, e)| matches!(e, WorkEvent::Hire { .. })) {
+                    if watch
+                        .0
+                        .lock()
+                        .unwrap()
+                        .iter()
+                        .any(|(_, e)| matches!(e, WorkEvent::Hire { .. }))
+                    {
                         break;
                     }
                 }
@@ -1140,13 +1156,27 @@ mod tests {
             assert!(matches!(finish, Finish::Done));
             let events = log.0.lock().unwrap();
             let at = |want: &dyn Fn(&WorkEvent) -> bool| events.iter().position(|(_, e)| want(e));
-            let said = at(&|e| matches!(e, WorkEvent::Said { .. })).expect("the message was handed over");
-            let helper_done = at(&|e| matches!(e, WorkEvent::CrewDone { outcome: CrewOutcome::Done, .. })).expect("the helper still completes");
+            let said =
+                at(&|e| matches!(e, WorkEvent::Said { .. })).expect("the message was handed over");
+            let helper_done = at(&|e| {
+                matches!(
+                    e,
+                    WorkEvent::CrewDone {
+                        outcome: CrewOutcome::Done,
+                        ..
+                    }
+                )
+            })
+            .expect("the helper still completes");
             let answer = events[said..helper_done]
                 .iter()
                 .find(|(_, e)| matches!(e, WorkEvent::Text { .. }))
                 .expect("the foreman answered before the helper finished");
-            println!("answered {:?} after the message, helper done {:?} after it", answer.0.duration_since(sent), events[helper_done].0.duration_since(sent));
+            println!(
+                "answered {:?} after the message, helper done {:?} after it",
+                answer.0.duration_since(sent),
+                events[helper_done].0.duration_since(sent)
+            );
             let usages: Vec<f64> = events
                 .iter()
                 .filter_map(|(_, e)| match e {

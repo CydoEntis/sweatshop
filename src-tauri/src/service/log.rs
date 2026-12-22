@@ -43,7 +43,11 @@ fn trim(path: &Path) {
 fn capped(text: &str, keep: usize) -> Option<String> {
     let total = text.lines().count();
     (total > keep).then(|| {
-        let mut kept = text.lines().skip(total - keep).collect::<Vec<_>>().join("\n");
+        let mut kept = text
+            .lines()
+            .skip(total - keep)
+            .collect::<Vec<_>>()
+            .join("\n");
         kept.push('\n');
         kept
     })
@@ -51,7 +55,11 @@ fn capped(text: &str, keep: usize) -> Option<String> {
 
 /// What a service that finds the last one's file still there should say: that one died without
 /// quitting properly. `alive` says whether a process is still running.
-fn previous_service_note(left: Option<Info>, own_pid: u32, alive: impl Fn(u32) -> bool) -> Option<String> {
+fn previous_service_note(
+    left: Option<Info>,
+    own_pid: u32,
+    alive: impl Fn(u32) -> bool,
+) -> Option<String> {
     let old = left.filter(|i| i.pid != own_pid && !alive(i.pid))?;
     Some(format!(
         "the previous service ended without saying why (pid {} is gone)",
@@ -89,10 +97,15 @@ pub fn note_panics(dir: std::path::PathBuf) {
         let place = info
             .location()
             .map_or_else(String::new, |l| format!(" at {}:{}", l.file(), l.line()));
-        let what = info.payload().downcast_ref::<&str>().map(|s| (*s).to_owned()).or_else(|| {
-            info.payload().downcast_ref::<String>().cloned()
-        });
-        note(&dir, &format!("panic{place}: {}", what.unwrap_or_else(|| "unknown".into())));
+        let what = info
+            .payload()
+            .downcast_ref::<&str>()
+            .map(|s| (*s).to_owned())
+            .or_else(|| info.payload().downcast_ref::<String>().cloned());
+        note(
+            &dir,
+            &format!("panic{place}: {}", what.unwrap_or_else(|| "unknown".into())),
+        );
         before(info);
     }));
 }
@@ -120,7 +133,10 @@ mod tests {
     #[test]
     fn notes_are_one_short_line() {
         assert_eq!(one_line("a\nb  c"), "a b c");
-        assert_eq!(one_line(&"é".repeat(400)).chars().count(), MAX_LINE_CHARS + 1);
+        assert_eq!(
+            one_line(&"é".repeat(400)).chars().count(),
+            MAX_LINE_CHARS + 1
+        );
     }
 
     #[test]

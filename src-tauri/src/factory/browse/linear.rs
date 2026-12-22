@@ -178,14 +178,23 @@ const COUNT: &str = "query($filter: IssueFilter, $first: Int) {
 
 fn count_of(data: &Value) -> Count {
     Count {
-        count: data["issues"]["nodes"].as_array().map_or(0, |n| n.len() as u64),
-        more: data["issues"]["pageInfo"]["hasNextPage"].as_bool().unwrap_or(false),
+        count: data["issues"]["nodes"]
+            .as_array()
+            .map_or(0, |n| n.len() as u64),
+        more: data["issues"]["pageInfo"]["hasNextPage"]
+            .as_bool()
+            .unwrap_or(false),
     }
 }
 
 pub async fn count(key: &str, team: Option<&str>, project: Option<&str>) -> Result<Count, String> {
     let filter = filter(team, project, &Query::default())?;
-    let data = ask(key, COUNT, json!({ "filter": filter, "first": COUNT_UP_TO })).await?;
+    let data = ask(
+        key,
+        COUNT,
+        json!({ "filter": filter, "first": COUNT_UP_TO }),
+    )
+    .await?;
     Ok(count_of(&data))
 }
 
@@ -306,8 +315,20 @@ mod tests {
     #[test]
     fn a_count_is_the_ids_and_whether_more_follow() {
         let data = json!({ "issues": { "nodes": [{"id":"a"},{"id":"b"}], "pageInfo": { "hasNextPage": true } } });
-        assert_eq!(count_of(&data), Count { count: 2, more: true });
-        assert_eq!(count_of(&json!({})), Count { count: 0, more: false });
+        assert_eq!(
+            count_of(&data),
+            Count {
+                count: 2,
+                more: true
+            }
+        );
+        assert_eq!(
+            count_of(&json!({})),
+            Count {
+                count: 0,
+                more: false
+            }
+        );
     }
 
     #[test]

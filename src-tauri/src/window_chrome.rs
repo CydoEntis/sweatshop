@@ -77,7 +77,13 @@ mod tests {
 
     #[test]
     fn the_override_wins() {
-        assert!(!with(&[("XDG_CURRENT_DESKTOP", "Hyprland"), (OVERRIDE, "show")]));
-        assert!(with(&[("XDG_CURRENT_DESKTOP", "GNOME"), (OVERRIDE, "hide")]));
+        assert!(!with(&[
+            ("XDG_CURRENT_DESKTOP", "Hyprland"),
+            (OVERRIDE, "show")
+        ]));
+        assert!(with(&[
+            ("XDG_CURRENT_DESKTOP", "GNOME"),
+            (OVERRIDE, "hide")
+        ]));
     }
 }

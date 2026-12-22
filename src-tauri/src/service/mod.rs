@@ -128,12 +128,25 @@ fn own_build_id() -> String {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Request {
-    Hello { token: String },
-    Run { provider: Provider, run: Value },
-    Watch { job_id: String, from: usize },
-    Stop { job_id: String },
+    Hello {
+        token: String,
+    },
+    Run {
+        provider: Provider,
+        run: Value,
+    },
+    Watch {
+        job_id: String,
+        from: usize,
+    },
+    Stop {
+        job_id: String,
+    },
     /// Fires one helper of a running job; `helper_id` is the id its events carry.
-    Fire { job_id: String, helper_id: String },
+    Fire {
+        job_id: String,
+        helper_id: String,
+    },
     /// Says something to a running job's foreman without waiting for its turn to end.
     Say {
         job_id: String,
@@ -142,7 +155,9 @@ pub enum Request {
         images: Vec<String>,
     },
     Attach,
-    Factory { act: FactoryAct },
+    Factory {
+        act: FactoryAct,
+    },
     Quit,
 }
 
@@ -744,11 +759,7 @@ impl Order {
         }
     }
 
-    async fn execute(
-        &self,
-        sink: &dyn Sink,
-        control: &mut Control,
-    ) -> Result<Finish, String> {
+    async fn execute(&self, sink: &dyn Sink, control: &mut Control) -> Result<Finish, String> {
         match self {
             Order::Claude(r) => claude::execute(r, sink, control).await,
             Order::Codex(r) => codex::execute(r, sink, control).await,

@@ -103,9 +103,7 @@ impl Hold {
     pub fn verdict(&self, quiet: Duration) -> Verdict {
         if quiet >= IDLE_CAP {
             Verdict::GiveUp
-        } else if self.turn_open
-            || !self.tasks.is_empty()
-            || (self.wake_due && quiet < WAKE_GRACE)
+        } else if self.turn_open || !self.tasks.is_empty() || (self.wake_due && quiet < WAKE_GRACE)
         {
             Verdict::Wait
         } else {
@@ -248,7 +246,9 @@ mod tests {
     }
 
     fn results(log: &str) -> usize {
-        log.lines().filter(|l| l.contains(r#""type":"result""#)).count()
+        log.lines()
+            .filter(|l| l.contains(r#""type":"result""#))
+            .count()
     }
 
     #[test]

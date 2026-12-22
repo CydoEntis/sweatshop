@@ -179,7 +179,12 @@ fn appimage_mount(vars: &[(String, String)]) -> Option<String> {
     value
         .split(':')
         .find(|part| part.starts_with("/tmp/.mount_"))
-        .map(|part| format!("/tmp/{}", part["/tmp/".len()..].split('/').next().unwrap_or("")))
+        .map(|part| {
+            format!(
+                "/tmp/{}",
+                part["/tmp/".len()..].split('/').next().unwrap_or("")
+            )
+        })
 }
 
 /// Whether `part` is the mount or something under it, not just a path that starts with its text.

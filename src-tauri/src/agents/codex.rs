@@ -461,7 +461,10 @@ async fn follow_turn(
         }
         let left = IDLE_CAP.saturating_sub(last_event.elapsed());
         if left.is_zero() {
-            send_home(listener, "Codex went quiet for 3 hours, so this order was closed")?;
+            send_home(
+                listener,
+                "Codex went quiet for 3 hours, so this order was closed",
+            )?;
             return Ok(Finish::Done);
         }
         tokio::select! {
@@ -1114,8 +1117,10 @@ mod tests {
     /// Feeds a recording through a translator, returning the events and how many helpers were
     /// still outstanding right after the foreman's turn ended.
     fn replay() -> (Translator, Vec<WorkEvent>, usize) {
-        let mut t = Translator::default();
-        t.main = Some("main-thread".into());
+        let mut t = Translator {
+            main: Some("main-thread".into()),
+            ..Translator::default()
+        };
         let (mut events, mut left_at_end) = (Vec::new(), usize::MAX);
         for line in OUTLIVES.lines() {
             let m: Value = serde_json::from_str(line).unwrap();
