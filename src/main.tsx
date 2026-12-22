@@ -4,8 +4,7 @@ import "@fontsource-variable/inter";
 import "@fontsource-variable/inter/wght-italic.css";
 import "@fontsource-variable/jetbrains-mono";
 import "./styles.css";
-import { STAGES, launchPlan } from "./app/launch";
-import { prefersReducedMotion, showSplash } from "./app/splash";
+import { showSplash } from "./app/splash";
 import { CrashGuard, CrashScreen } from "./features/problems/CrashGuard";
 import { watchUncaught } from "./shared/problems";
 import { openSaves } from "./shared/saves";
@@ -22,12 +21,14 @@ const nextPaint = () =>
 
 // Saves are read before the app's modules load, since some of them read saves as they load.
 async function start(host: HTMLElement) {
-  const splash = showSplash(document.body);
+  const splash = showSplash(
+    document.body,
+    matchMedia("(prefers-reduced-motion: reduce)").matches ? "calm" : "burst",
+  );
   try {
     await openSaves();
     const { loadSettings } = await import("./shared/storage");
-    splash.play(launchPlan(loadSettings().effects, prefersReducedMotion()));
-    splash.status(STAGES.app);
+    if (loadSettings().effects === "off") splash.calm();
     const { default: App } = await import("./app/App");
     createRoot(host).render(
       <StrictMode>
@@ -40,8 +41,6 @@ async function start(host: HTMLElement) {
       </StrictMode>,
     );
     await nextPaint();
-    splash.status(STAGES.ready);
-    splash.ready();
   } finally {
     await splash.done();
   }
