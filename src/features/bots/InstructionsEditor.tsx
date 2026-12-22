@@ -20,6 +20,13 @@ export function InstructionsEditor({ value, onChange, note }: { value: string; o
 
   useEffect(() => {
     const el = area.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value, editing]);
+
+  useEffect(() => {
+    const el = area.current;
     if (!editing || !el || !typing.current) return;
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
@@ -51,7 +58,7 @@ export function InstructionsEditor({ value, onChange, note }: { value: string; o
           {wordCount(value)} words{note ? ` · ${note}` : ""}
         </span>
       </header>
-      <div className="ins-doc">
+      <div className="ins-doc" onClick={() => (editing ? area.current?.focus() : edit())}>
         {editing ? (
           <textarea
             ref={area}
@@ -91,7 +98,6 @@ export function InstructionsEditor({ value, onChange, note }: { value: string; o
             role="button"
             tabIndex={0}
             aria-label="Instructions: click to edit"
-            onClick={edit}
             onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), edit())}
           >
             <Markdown text={value} />

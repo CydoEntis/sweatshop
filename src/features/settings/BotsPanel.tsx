@@ -1,12 +1,28 @@
-import type { Bot } from "../bots/bots";
+import { useState } from "react";
+import { blankBot, type Bot } from "../bots/bots";
+import { BotBuilder } from "../bots/BotBuilder";
+import { newId } from "../projects/floor";
 import { BotPortrait } from "../bots/BotPortrait";
 import { Label, Row } from "./controls";
 
 const FACES_SHOWN = 6;
 
-export function BotsPanel({ bots, onBreakRoom, onBuildBot }: { bots: Bot[]; onBreakRoom: () => void; onBuildBot: () => void }) {
+export function BotsPanel({ bots, onBreakRoom, onSave }: { bots: Bot[]; onBreakRoom: () => void; onSave: (bot: Bot) => void }) {
+  const [building, setBuilding] = useState<Bot>();
   const staff = bots.filter((b) => b.status !== "fired");
   const count = (s: Bot["status"]) => bots.filter((b) => b.status === s).length;
+  if (building)
+    return (
+      <BotBuilder
+        initial={building}
+        isNew
+        onCancel={() => setBuilding(undefined)}
+        onSave={(bot) => {
+          onSave(bot);
+          setBuilding(undefined);
+        }}
+      />
+    );
   return (
     <div className="col gap8">
       <div className="set-row bots-hero">
@@ -27,7 +43,7 @@ export function BotsPanel({ bots, onBreakRoom, onBuildBot }: { bots: Bot[]; onBr
         </button>
       </Row>
       <Row title="Build a bot" desc="Pick a head, eyes, hat and paint, then write their instructions.">
-        <button type="button" className="btn-hot small-btn" onClick={onBuildBot}>
+        <button type="button" className="btn-hot small-btn" onClick={() => setBuilding(blankBot(newId("bot")))}>
           Build
         </button>
       </Row>

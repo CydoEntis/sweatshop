@@ -38,24 +38,23 @@ export function BreakRoom({
   const [editing, setEditing] = useState<Bot | undefined>(openOn);
   const [picked, setPicked] = useState<string | undefined>(bots.find((b) => b.status !== "fired")?.id);
   const now = Date.now();
-  if (editing)
-    return (
-      <Modal label="Build a bot" width={980} onClose={onClose}>
-        <BotBuilder
-          initial={editing}
-          isNew={!bots.some((b) => b.id === editing.id)}
-          onCancel={() => setEditing(undefined)}
-          onSave={(bot) => {
-            onSave(bot);
-            setPicked(bot.id);
-            setEditing(undefined);
-          }}
-        />
-      </Modal>
-    );
   const bot = bots.find((b) => b.id === picked) ?? bots[0];
   return (
-    <Modal label="Break Room" width={1080} onClose={onClose}>
+    <Modal label={editing ? "Build a bot" : "Break Room"} width={1080} onClose={onClose}>
+      {editing ? (
+        <div className="room room-build">
+          <BotBuilder
+            initial={editing}
+            isNew={!bots.some((b) => b.id === editing.id)}
+            onCancel={() => setEditing(undefined)}
+            onSave={(bot) => {
+              onSave(bot);
+              setPicked(bot.id);
+              setEditing(undefined);
+            }}
+          />
+        </div>
+      ) : (
       <div className="room">
         <RoomHead staff={bots.filter((b) => b.status !== "fired").length} onBuild={() => setEditing(blankBot(newId("bot")))} onClose={onClose} />
         <div className="room-cols">
@@ -83,6 +82,7 @@ export function BreakRoom({
           )}
         </div>
       </div>
+      )}
     </Modal>
   );
 }

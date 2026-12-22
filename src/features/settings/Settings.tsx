@@ -60,7 +60,7 @@ type Props = {
   working: number;
   bots: Bot[];
   onBreakRoom: () => void;
-  onBuildBot: () => void;
+  onSaveBot: (bot: Bot) => void;
   trophies: { got: number; total: number };
   onTrophies: () => void;
   /** Shows a sample notification of this kind where notifications go. */
@@ -129,7 +129,7 @@ function TabBody(props: Props) {
     case "permissions":
       return <Permissions settings={settings} onChange={onChange} />;
     case "bots":
-      return <BotsPanel bots={props.bots} onBreakRoom={props.onBreakRoom} onBuildBot={props.onBuildBot} />;
+      return <BotsPanel bots={props.bots} onBreakRoom={props.onBreakRoom} onSave={props.onSaveBot} />;
     case "notifications":
       return <Notifications settings={settings} onChange={onChange} onPreview={props.onPreview} />;
     case "effects":

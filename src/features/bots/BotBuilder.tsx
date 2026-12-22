@@ -27,13 +27,13 @@ export function BotBuilder({ initial, isNew, onCancel, onSave }: { initial: Bot;
   return (
     <div className="bb">
       <header className="bb-head">
+        <button type="button" className="icon-btn" aria-label="Back" title="Back" onClick={onCancel}>
+          <Stroke d={ICON.left} size={16} width={2.2} />
+        </button>
         <span className="col grow">
           <span className="disp it bb-title">{isNew ? "Build a bot" : `Edit ${initial.name}`}</span>
           <span className="small dim">{isNew ? "Start from a template or blank. Look on the left, instructions on the right." : "Their look, who they are and what they're told."}</span>
         </span>
-        <button type="button" className="icon-btn" aria-label="Back to the Break Room" title="Back to the Break Room" onClick={onCancel}>
-          <Stroke d={ICON.close} size={14} />
-        </button>
       </header>
 
       <div className="bb-body scrolly">

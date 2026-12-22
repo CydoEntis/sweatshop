@@ -251,10 +251,17 @@
   min-height: 200px;
 }
 .room-ins .ins-doc {
-  background: transparent;
+  overflow: visible;
 }
 .room-ins .ins-text,
 .room-ins .ins-read {
   padding-left: 0;
   padding-right: 0;
+}
+.room-build {
+  padding: 20px 24px;
+}
+.room-build .bb {
+  height: 100%;
+  max-height: none;
 }

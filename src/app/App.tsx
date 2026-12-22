@@ -704,7 +704,7 @@ export default function App() {
           working={floor.projects.filter(isBusy).length}
           bots={bots}
           onBreakRoom={() => openHall()}
-          onBuildBot={buildBot}
+          onSaveBot={saveBot}
           trophies={trophies}
           onTrophies={openTrophies}
           onPreview={previewToast}
