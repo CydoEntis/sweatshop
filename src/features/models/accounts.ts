@@ -18,13 +18,13 @@ export function accountState(account?: Account): AccountState {
   return account.signedIn === false ? "out" : "unknown";
 }
 
-/** How each state reads on a program's pill, and its colour. */
+/** How each state reads on a program's pill, and its colour, a theme token so it reads on light themes too. */
 export const ACCOUNT_PILL: Record<AccountState, { text: string; color: string }> = {
-  checking: { text: "Checking…", color: "#857B6F" },
-  missing: { text: "Not installed", color: "#FF6B57" },
-  in: { text: "Signed in", color: "#6FD6A8" },
-  out: { text: "Signed out", color: "#FF9F1C" },
-  unknown: { text: "Installed", color: "#B3A899" },
+  checking: { text: "Checking…", color: "var(--dim2)" },
+  missing: { text: "Not installed", color: "var(--bad)" },
+  in: { text: "Signed in", color: "var(--good)" },
+  out: { text: "Signed out", color: "var(--orange)" },
+  unknown: { text: "Installed", color: "var(--dim)" },
 };
 
 /** An agent that can take orders, as far as Sweatshop can tell. */

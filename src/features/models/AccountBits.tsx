@@ -5,7 +5,7 @@ import { ACCOUNT_PILL, HOW_TO, type AccountState } from "./accounts";
 export function AccountPill({ state }: { state: AccountState }) {
   const { text, color } = ACCOUNT_PILL[state];
   return (
-    <span className="pill" style={{ color, borderColor: `${color}66` }}>
+    <span className="pill" style={{ color, borderColor: `color-mix(in srgb, ${color} 40%, transparent)` }}>
       {text}
     </span>
   );

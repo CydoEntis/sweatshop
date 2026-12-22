@@ -2,6 +2,7 @@ import { effectsLevel } from "../features/rage/effects";
 import { restoreProgress, type Progress } from "../features/achievements/achievements";
 import type { Board } from "../features/achievements/brag";
 import { readRoster, type Bot } from "../features/bots/bots";
+import { onboardedFrom } from "../features/onboarding/setup";
 import type { FloorState } from "../features/projects/floor";
 import { DEFAULT_SIDE_VIEW } from "../features/projects/sideView";
 import { errorText } from "./api";
@@ -57,6 +58,7 @@ const DEFAULT_SETTINGS: Settings = {
   updateChannel: "stable",
   agent: "claude",
   onboarded: false,
+  setupStep: 0,
   theme: "soot",
   uiScale: 1,
   font: "inter",
@@ -130,6 +132,7 @@ export function loadSettings(): Settings {
   return {
     ...DEFAULT_SETTINGS,
     ...saved,
+    onboarded: onboardedFrom(saved),
     keys: { ...DEFAULT_KEYS, ...saved.keys },
     notify,
     voice: { ...DEFAULT_SETTINGS.voice, ...saved.voice },

@@ -16,19 +16,19 @@ export function AgentsStep({ found, problem, checking, onRecheck, picked, onPick
   const ready = AGENTS.some((id) => canWork(found?.[id]));
   return (
     <>
-      <p className="welcome-lead">You yell orders at a foreman. The foreman hires a crew to do the work. It runs Claude Code or Codex on this computer, with your own logins.</p>
-      <div className="row-between welcome-head">
-        <h2 className="welcome-h">Who's on the clock?</h2>
+      <div className="setup-state">
+        <span className="setup-label">{checking ? "Looking" : ready ? "Found" : "None signed in"}</span>
         <IconButton icon="retry" label="Check again" disabled={checking} onClick={onRecheck} />
       </div>
       {problem && <ErrorNote className="small" text={problem} />}
-      <div className="welcome-agents" role="radiogroup" aria-label="New projects start with">
+      <div className="setup-agents" role="radiogroup" aria-label="New projects start with">
         {AGENTS.map((id) => (
           <AgentCard key={id} id={id} account={found?.[id]} picked={picked === id} onPick={() => onPick(id)} />
         ))}
       </div>
+      <p className="small dim setup-gh">The foreman takes your orders and hires the crew. New projects start as the one you pick; you can switch per project.</p>
       <GithubLine account={found?.github} />
-      {found && !ready && <p className="welcome-warn">Neither one is ready yet. Set one up above and check again, or carry on: orders fail until one is signed in.</p>}
+      {found && !ready && <p className="setup-warn">Neither one is ready yet. Set one up above and check again, or carry on: orders fail until one is signed in.</p>}
     </>
   );
 }
@@ -38,8 +38,8 @@ function AgentCard({ id, account, picked, onPick }: { id: Provider; account?: Ac
   const state = accountState(account);
   const usable = canWork(account);
   return (
-    <div className={`welcome-agent${picked && usable ? " on" : ""}${usable ? "" : " off"}`}>
-      <button type="button" role="radio" aria-checked={picked && usable} disabled={!usable} className="welcome-pick" onClick={onPick}>
+    <div className={`setup-agent${picked && usable ? " on" : ""}${usable ? "" : " off"}`}>
+      <button type="button" role="radio" aria-checked={picked && usable} disabled={!usable} className="setup-pick" onClick={onPick}>
         <AgentLogo provider={id} size={22} />
         <span className="col gap2 grow">
           <span className="strong">{how.name}</span>
@@ -67,7 +67,7 @@ function Commands({ lines }: { lines: [string, string][] }) {
   return (
     <div className="col gap6">
       {lines.map(([label, command]) => (
-        <span key={command} className="welcome-step">
+        <span key={command} className="setup-cmd">
           <span className="small dim">{label}</span>
           <code className="grow">{command}</code>
           <CopyButton text={command} />
@@ -99,7 +99,7 @@ function CopyButton({ text }: { text: string }) {
 function GithubLine({ account }: { account?: Account }) {
   const state = accountState(account);
   return (
-    <p className="small dim welcome-gh">
+    <p className="small dim setup-gh">
       Optional: the GitHub CLI lets you clone your repos from the project menu.{" "}
       {state === "in" && <span className="ok">Signed in{account?.who ? ` as ${account.who}` : ""}.</span>}
       {state === "missing" && <InstallLine id="github" />}

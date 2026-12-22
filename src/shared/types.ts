@@ -311,6 +311,8 @@ export type Settings = {
   agent: Provider;
   /** The first-run screen has been through. */
   onboarded: boolean;
+  /** The furthest first-run step reached, so closing the window mid-setup resumes there. */
+  setupStep: number;
   theme: ThemeId;
   /** How big everything is drawn, as a zoom factor. */
   uiScale: number;
