@@ -38,6 +38,8 @@ import {
 const FRESH_MS = 60_000;
 
 export type SourceLoad = {
+  /** The spot it was loaded for, by `loadId`: a list for another spot counts as none. */
+  id: string;
   rows: Row[];
   mine: Set<string>;
   more: boolean;
@@ -52,6 +54,7 @@ export type HandInResult = {
 };
 
 const EMPTY: SourceLoad = {
+  id: "",
   rows: [],
   mine: new Set(),
   more: false,
@@ -64,7 +67,7 @@ const NO_REPOS: RepoView[] = [];
 /** One spot's open tickets, and which of them are the boss's. Files have no assignees to ask about. */
 async function loadSpot(
   spot: TicketSpot,
-): Promise<Omit<SourceLoad, "loading" | "at">> {
+): Promise<Omit<SourceLoad, "id" | "loading" | "at">> {
   const tag = (rows: { source: string }[]) =>
     rows.map((t) => ({ ...t, source: spot.tracker, spot })) as Row[];
   const [all, mine] = await Promise.allSettled([
@@ -133,7 +136,9 @@ export function useTickets({
   const [projects, setProjects] = useState<Record<string, string>>({});
   /** The repo picked for each spot's tickets, by the spot's id. */
   const [targets, setTargets] = useState<Record<string, string>>({});
-  const [load, setLoad] = useState<SourceLoad>();
+  const [loaded, setLoad] = useState<SourceLoad>();
+  /** The repo pasted ids go to, when picked in the paste box instead of the page's own. */
+  const [pasteTo, setPasteTo] = useState<string>();
   const [batch, setBatch] = useState<Row[]>([]);
   const [handing, setHanding] = useState(false);
   const asked = useRef("");
@@ -195,14 +200,18 @@ export function useTickets({
   }, []);
 
   const spotKey = spot ? loadId(spot) : "";
+  // The first entry can change under the page (a factory read, a folder opened): a list loaded
+  // for another spot is never shown, or handed in, under this one.
+  const load = loaded?.id === spotKey ? loaded : undefined;
   const refresh = useCallback(() => {
     if (!spot) return;
     const ask = `${loadId(spot)}|${Date.now()}`;
     asked.current = ask;
-    setLoad((had) => ({ ...(had ?? EMPTY), loading: true }));
+    const id = loadId(spot);
+    setLoad((had) => ({ ...(had?.id === id ? had : EMPTY), id, loading: true }));
     void loadSpot(spot).then((got) => {
       if (asked.current === ask)
-        setLoad({ ...got, loading: false, at: Date.now() });
+        setLoad({ ...got, id, loading: false, at: Date.now() });
     });
     // A key just saved shows its teams too.
     if (spot.tracker === "linear") loadKeys();
@@ -243,7 +252,14 @@ export function useTickets({
     setPicked(next);
     setBatch([]);
     setLoad(undefined);
+    setPasteTo(undefined);
   }, []);
+  // A batch belongs to the spot it was picked from.
+  const batchFor = useRef(spotKey);
+  useEffect(() => {
+    if (batchFor.current !== spotKey) setBatch([]);
+    batchFor.current = spotKey;
+  }, [spotKey]);
   const pickProject = useCallback(
     (next: string) => {
       setProjects((had) => ({ ...had, [id]: next }));
@@ -271,7 +287,7 @@ export function useTickets({
 
   const jobs = useMemo(
     () => (spot ? jobsFor(spot, allJobs(factory)) : []),
-    [factory, spot],
+    [factory, spotKey], // the spot changes only when its key does
   );
   const line = useMemo(() => onLineIndex(jobs), [jobs]);
   const rows = load?.rows ?? [];
@@ -331,6 +347,9 @@ export function useTickets({
     /** The repo is fixed by the spot: ticket files only go to their own repo. */
     fixed,
     pickTarget,
+    /** The factory the paste box hands ids to: picked there, else the page's own. */
+    pasteRepo: pasteTo ?? (repoView?.config ? target : undefined),
+    pickPasteRepo: setPasteTo,
     load,
     rows,
     mine,

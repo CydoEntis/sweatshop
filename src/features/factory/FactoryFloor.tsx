@@ -248,6 +248,8 @@ export function FactoryFloor(p: FloorProps) {
   // One repo answers for the floor's controls when it shows them all: the first.
   const handInRepo = p.repo || repos[0]?.settings.path || "";
   const lineName = repos.length > 1 ? repos.find((r) => r.settings.path === handInRepo)?.name : undefined;
+  // The strip is one repo's line, so its counts are that repo's jobs.
+  const lineJobs = p.repo ? jobs : allJobs(view, handInRepo);
   const [handIn, setHandIn] = useState<"ids" | "text">();
   const [handTo, setHandTo] = useState(handInRepo);
   const [station, setStation] = useState<TileKey>();
@@ -265,7 +267,19 @@ export function FactoryFloor(p: FloorProps) {
 
   if (!view) return p.error ? <FloorDown error={p.error} onRetry={p.onRetry} /> : <FloorSkeleton />;
   const editing = p.setup?.repo ? repos.find((r) => r.settings.path === p.setup?.repo && r.config) : undefined;
-  if (editing) return <FactorySettings repo={editing} station={station} budget={view.floor.budget} onBudget={(tokens) => void act({ do: "budget", tokens })} onBack={() => p.onSetup(undefined)} />;
+  if (editing)
+    return (
+      <FactorySettings
+        repo={editing}
+        station={station}
+        budget={view.floor.budget}
+        onBudget={(tokens) => void act({ do: "budget", tokens })}
+        onBack={() => {
+          setStation(undefined);
+          p.onSetup(undefined);
+        }}
+      />
+    );
   if (p.setup)
     return (
       <FactoryWizard
@@ -366,7 +380,7 @@ export function FactoryFloor(p: FloorProps) {
           </span>
         </div>
       )}
-      {repos.length > 0 && <LineStrip repo={handInRepo} repoName={lineName} counts={(lane) => byLane(lane).length} onEdit={settings} onExplain={explained.open} />}
+      {repos.length > 0 && <LineStrip repo={handInRepo} repoName={lineName} counts={(lane) => lineJobs.filter(({ view: v }) => laneOf(v) === lane).length} onEdit={settings} onExplain={explained.open} />}
       {repos.length > 0 && explained.shown && <WhatNext onClose={explained.close} />}
       {repos.length === 0 && view ? (
         <NoFactory onSetup={() => p.onSetup({})} />

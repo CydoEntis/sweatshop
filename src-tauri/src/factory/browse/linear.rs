@@ -8,9 +8,10 @@ use super::{Label, Listed, PAGE, Page, Query, color, http, ticket_text};
 
 const API: &str = "https://api.linear.app/graphql";
 const MAX_LABELS: usize = 250;
-/// Teams, and projects in each, listed for the Tickets page; workspaces seldom have more.
-const MAX_TEAMS: usize = 100;
-const MAX_PROJECTS: usize = 100;
+/// Teams, and projects in each, listed for the Tickets page. Linear refuses a query costing over
+/// 10,000 points (an object is 1, a field 0.1, times each list's `first`): 50 × 50 is about 3,600.
+const MAX_TEAMS: usize = 50;
+const MAX_PROJECTS: usize = 50;
 /// A team key or issue id as Linear writes them: letters, digits and dashes.
 const MAX_ID: usize = 40;
 

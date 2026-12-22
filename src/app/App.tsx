@@ -630,12 +630,12 @@ export default function App() {
           )}
         </main>
       </div>
-      {pasting && tickets.repo && (
+      {pasting && tickets.pasteRepo && (
         <HandIn
           repos={tickets.repos}
-          repo={tickets.repo.settings.path}
-          onRepo={tickets.pickTarget}
-          onHandIn={(text, pasted) => factory.act<HandedIn>({ do: "handIn", repo: tickets.repo?.settings.path ?? "", text, pasted })}
+          repo={tickets.pasteRepo}
+          onRepo={tickets.pickPasteRepo}
+          onHandIn={(text, pasted) => factory.act<HandedIn>({ do: "handIn", repo: tickets.pasteRepo ?? "", text, pasted })}
           onClose={() => setPasting(false)}
         />
       )}

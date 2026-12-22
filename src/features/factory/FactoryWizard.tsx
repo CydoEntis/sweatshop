@@ -44,7 +44,9 @@ export function FactoryWizard({ repos, folders, start, agent, budget, onStarted,
   }, [form.repo]);
   const found = suggested === form.repo;
 
-  const pick = (repo: string) => setForm((f) => ({ ...blankForm(repo, f.provider), tracker: f.tracker }));
+  // Picking the repo already picked keeps the commands found in it: they're only looked for again
+  // when the repo changes.
+  const pick = (repo: string) => setForm((f) => (f.repo === repo ? f : { ...blankForm(repo, f.provider), tracker: f.tracker }));
   const choose = async () => {
     try {
       const folder = await openDialog({ directory: true, title: "Which repo gets a factory?" });

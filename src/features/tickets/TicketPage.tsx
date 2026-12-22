@@ -15,7 +15,7 @@ import {
   ticketLabel,
   type TicketActions,
 } from "./TicketsPage";
-import { SOURCE_NAMES, type OnLine, type Row } from "./tickets";
+import { loadId, SOURCE_NAMES, type OnLine, type Row } from "./tickets";
 
 /** The factory's copy starts with "# title"; the page shows the title itself. */
 const withoutTitle = (text: string, title: string) =>
@@ -51,6 +51,8 @@ export function TicketPage(p: {
   const { t, onLine } = p;
   const [text, setText] = useState<string>();
   const [error, setError] = useState<string>();
+  // Each fresh list brings new rows; only another ticket, or another place, reads it again.
+  const where = loadId(t.spot);
   useEffect(() => {
     let live = true;
     setText(undefined);
@@ -62,7 +64,7 @@ export function TicketPage(p: {
     return () => {
       live = false;
     };
-  }, [t.spot, t.key]);
+  }, [where, t.key]); // the spot changes only when its id does
 
   const keys = {
     onBack: p.onBack,
