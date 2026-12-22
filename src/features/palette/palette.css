@@ -123,3 +123,24 @@
   color: var(--dim);
   box-shadow: inset 0 0 0 1px var(--c-3a322a, #3a322a);
 }
+.palette-open > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+/* A narrow window has no room to centre it: it fills the bar between the menu button and the window buttons. */
+@media (max-width: 760px) {
+  .top > .grow {
+    display: none;
+  }
+  .palette-open {
+    position: static;
+    translate: none;
+    width: auto;
+    flex: 1;
+    max-width: 380px;
+    margin: 0 auto;
+  }
+}

@@ -46,7 +46,8 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  width: 300px;
+  width: min(300px, 100%);
+  box-sizing: border-box;
   padding: 12px 14px;
   border-radius: 12px;
   background: color-mix(in srgb, var(--c-0f0c0a, #0f0c0a) 80%, transparent);

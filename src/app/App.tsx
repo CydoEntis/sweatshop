@@ -120,6 +120,8 @@ export default function App() {
   const closeMenu = useCallback(() => setMenu(undefined), []);
   const [botMenuAt, setBotMenuAt] = useState<{ botId: string; at: MenuAt }>();
   const [palette, setPalette] = useState(false);
+  // In a narrow window the sidebar is a drawer over the page.
+  const [drawer, setDrawer] = useState(false);
   const togglePalette = useCallback(() => setPalette((o) => !o), []);
   /** Words put into the message box from the chat: a quote, or an order to change and resend. */
   const [insert, setInsert] = useState<Insert>();
@@ -360,9 +362,21 @@ export default function App() {
   /** Esc closes the top thing first: a dialog, then a helper's session. With nothing open, and Esc as the Shut up key, it's Shut up. */
   const onRootKey = (e: ReactKeyboardEvent) => {
     if (e.key !== "Escape" || e.defaultPrevented) return;
+    if (drawer) return setDrawer(false);
     if (modal) return setModal(undefined);
     if (session) return setSession(undefined);
     if (settings.keys.shutUp === "Escape" && selected && isBusy(selected)) void crew.shutUp(selected.id);
+  };
+
+  /** A pick in the drawer closes it; the section menu, menus and fields in it keep it open. */
+  useEffect(() => {
+    if (modal) setDrawer(false);
+  }, [modal]);
+
+  const closeDrawerOnPick = (e: ReactMouseEvent) => {
+    if (!(e.target instanceof Element) || !e.target.closest(".side")) return;
+    if (!e.target.closest("button, [role=button], a") || e.target.closest(".sec-btn, .side-foot, .side-new, [role=menu], input, select, [aria-haspopup]")) return;
+    setDrawer(false);
   };
 
   const onMainMenu = (e: ReactMouseEvent) => {
@@ -432,8 +446,9 @@ export default function App() {
     <div ref={stage.root} className={`app${fx.quaking && !reduced ? " boil" : ""}${reduced ? " still" : ""} fx-${settings.effects}${effects.edge && glow >= 3 ? " burning" : ""}`} style={{ borderTop: `${TOP_BAR[glow]} solid ${accent}` }} onKeyDown={onRootKey}>
       <BotDefs />
       <div className="vignette" aria-hidden style={{ boxShadow: VIGNETTE[glow] }} />
-      <TitleBar level={shownLevel} palette={{ keys: settings.keys.palette, onOpen: () => setPalette(true) }} update={updates.offer && { version: updates.offer.version, onOpen: () => openSettings("updates") }} />
-      <div className="body">
+      <TitleBar level={shownLevel} onSide={() => setDrawer(!drawer)} palette={{ keys: settings.keys.palette, onOpen: () => setPalette(true) }} update={updates.offer && { version: updates.offer.version, onOpen: () => openSettings("updates") }} />
+      <div className={`body${drawer ? " drawer-open" : ""}`} onClick={drawer ? closeDrawerOnPick : undefined}>
+        <div className="side-scrim" onClick={() => setDrawer(false)} aria-hidden />
         <Sidebar
           score={
             <ScoreCard

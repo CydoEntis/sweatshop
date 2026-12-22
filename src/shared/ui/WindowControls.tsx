@@ -1,7 +1,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useState, type ReactNode } from "react";
 import { isMac } from "../keys";
-import { errorText } from "../api";
+import { desktopDrawsTitleBar, errorText } from "../api";
 import { logLine, reportError } from "../problems";
 
 const reportAs = (what: string) => (e: unknown) => reportError(`Couldn't ${what} the window`, e);
@@ -10,10 +10,16 @@ const logAs = (what: string) => (e: unknown) => logLine(`couldn't ${what} the wi
 
 /**
  * Minimise, maximise and close, drawn by the app since the window has no system title bar. A Mac
- * keeps its own buttons, laid over the top bar.
+ * keeps its own buttons, laid over the top bar, and so does a desktop that draws its own bar.
  */
 export function WindowControls() {
   const [maximized, setMaximized] = useState(false);
+  // Unknown until asked, so a desktop with its own bar never flashes a second set.
+  const [ownButtons, setOwnButtons] = useState(false);
+  useEffect(() => {
+    if (isMac) return;
+    desktopDrawsTitleBar().then((system) => setOwnButtons(!system), logAs("ask about"));
+  }, []);
   useEffect(() => {
     if (isMac) return;
     let stop: (() => void) | undefined;
@@ -30,7 +36,7 @@ export function WindowControls() {
       stop?.();
     };
   }, []);
-  if (isMac) return null;
+  if (isMac || !ownButtons) return null;
   const win = () => getCurrentWindow();
   const maxLabel = maximized ? "Restore" : "Maximise";
   return (

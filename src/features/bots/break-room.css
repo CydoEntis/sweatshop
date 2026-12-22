@@ -265,3 +265,23 @@
   height: 100%;
   max-height: none;
 }
+
+/* A narrow window: a slimmer roster, and the buttons wrap as whole buttons. */
+@media (max-width: 860px) {
+  .room-cols {
+    grid-template-columns: minmax(180px, 230px) 1fr;
+  }
+  .room-scroll {
+    padding-inline: 16px;
+  }
+  .room-hero {
+    flex-wrap: wrap;
+  }
+  .room-actions {
+    flex-wrap: wrap;
+    padding-inline: 16px;
+  }
+  .room-actions button {
+    white-space: nowrap;
+  }
+}

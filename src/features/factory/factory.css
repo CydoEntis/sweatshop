@@ -1745,3 +1745,25 @@ button.fx-title:hover {
 .fx-phase-actions {
   margin-top: 14px;
 }
+
+/* A narrow window: the setup's steps drop under the title instead of running into the close button. */
+@media (max-width: 960px) {
+  .wz-top {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .wz-steps {
+    flex: none;
+    order: 3;
+    width: 100%;
+  }
+  .wz-top .grow {
+    order: 2;
+  }
+  .wz-top > .icon-btn {
+    order: 2;
+  }
+  .wz-steps li + li::before {
+    width: 32px;
+  }
+}
