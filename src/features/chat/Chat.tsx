@@ -1,5 +1,6 @@
 import {
   memo,
+  useCallback,
   useLayoutEffect,
   useRef,
   useState,
@@ -18,6 +19,11 @@ import { sameRow } from "./rows";
 
 /** How close to the bottom counts as at it, in pixels. */
 const NEAR_BOTTOM = 6;
+/** A chat opens on its newest messages; older ones are drawn as the boss scrolls up to them. */
+const FIRST_ROWS = 60;
+const MORE_ROWS = 40;
+/** How far from the top, in pixels, the next older messages are drawn. */
+const LOAD_AHEAD = 1200;
 /** The jump-down button's distance above the message box. */
 const TO_LATEST_GAP = 14;
 
@@ -58,7 +64,7 @@ export const Chat = memo(function Chat({
   ...rest
 }: Props) {
   const remindId = reminderFor(project, remindAt);
-  const { scroller, away, missed, toBottom, onScroll } = useFollowLatest(
+  const { scroller, away, missed, toBottom, onScroll, from } = useFollowLatest(
     project,
     stopAbove,
   );
@@ -74,12 +80,12 @@ export const Chat = memo(function Chat({
           {bot && project.messages.length === 0 && (
             <BotHello bot={bot} provider={project.provider} />
           )}
-          {project.messages.map((m, i) => (
+          {project.messages.slice(from).map((m, i, shown) => (
             <MessageRow
               key={m.id}
               m={m}
               project={project}
-              last={i === project.messages.length - 1}
+              last={i === shown.length - 1}
               remind={m.id === remindId}
               {...rest}
             />
@@ -117,6 +123,10 @@ function useFollowLatest(project: Project, stopAbove: number) {
   const lastTop = useRef(0);
   const [away, setAway] = useState(false);
   const [missed, setMissed] = useState(false);
+  const [window_, setWindow] = useState({ id: project.id, from: firstShown(project) });
+  if (window_.id !== project.id) setWindow({ id: project.id, from: firstShown(project) });
+  const from = window_.id === project.id ? Math.min(window_.from, project.messages.length) : firstShown(project);
+  const heightBefore = useRef(0);
   const last = project.messages.at(-1);
   const lastSize =
     last?.kind === "reply"
@@ -170,8 +180,26 @@ function useFollowLatest(project: Project, stopAbove: number) {
     watch.observe(el.firstElementChild);
     return () => watch.disconnect();
   }, []);
+  const showOlder = useCallback(() => {
+    const el = scroller.current;
+    if (!el || from === 0 || el.scrollTop >= LOAD_AHEAD) return;
+    heightBefore.current = el.scrollHeight;
+    setWindow({ id: project.id, from: Math.max(0, from - MORE_ROWS) });
+  }, [from, project.id]);
+  // The older messages go in above, so what is on screen is moved down by exactly their height.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    if (heightBefore.current && !stick.current) {
+      el.scrollTop += el.scrollHeight - heightBefore.current;
+      lastTop.current = el.scrollTop;
+    }
+    heightBefore.current = 0;
+    showOlder();
+  }, [from, showOlder]);
   const onScroll = (e: UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
+    showOlder();
     const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     // Any move up stops following at once. Waiting for a distance from the bottom let the next
     // streamed words snap a smooth scroll back down before it got far enough.
@@ -180,8 +208,10 @@ function useFollowLatest(project: Project, stopAbove: number) {
     } else if (fromBottom <= NEAR_BOTTOM && !stick.current) follow(true);
     lastTop.current = el.scrollTop;
   };
-  return { scroller, away, missed, toBottom, onScroll };
+  return { scroller, away, missed, toBottom, onScroll, from };
 }
+
+const firstShown = (project: Project) => Math.max(0, project.messages.length - FIRST_ROWS);
 
 type RowProps = { m: Message; last: boolean; remind: boolean } & Omit<
   Props,
