@@ -1,7 +1,7 @@
 //! Runs the user's own `claude` program as the foreman for one order and streams what it,
 //! and the crew it hires, are doing.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -10,6 +10,7 @@ use crate::agents::events::{
     CrewOutcome, Finish, PermissionMode, Sink, Step, WorkEvent, diff_lines, output_tail, shorten,
     shorten_command,
 };
+use crate::agents::hold::{Hold, Verdict};
 use crate::agents::images;
 use crate::agents::run::{Order, Program, Running, items};
 use crate::agents::sandbox;
@@ -23,6 +24,8 @@ const CLAUDE: Program = Program {
     title: "Claude Code",
     install: "Install Claude Code from https://claude.com/claude-code and log in once in a terminal.",
 };
+const GAVE_UP: &str = "\n\nNothing came from Claude Code for 3 hours, so this order was closed.";
+const IDLE_FOREVER: Duration = Duration::from_secs(24 * 60 * 60);
 /// The model name on a message Claude Code wrote itself, without asking the model.
 const SYNTHETIC: &str = "<synthetic>";
 /// The tools Claude Code uses to hire a helper agent (the name changed between releases).
@@ -56,7 +59,7 @@ fn owned(args: &[&str]) -> Vec<String> {
     args.iter().map(|&a| a.to_owned()).collect()
 }
 
-fn args(run: &ClaudeRun, with_pictures: bool) -> Vec<String> {
+fn args(run: &ClaudeRun, json_input: bool) -> Vec<String> {
     let order = &run.order;
     let mut args = vec![
         "-p",
@@ -111,9 +114,9 @@ fn args(run: &ClaudeRun, with_pictures: bool) -> Vec<String> {
     if let Some(effort) = order.effort {
         args.extend(["--effort", effort.flag()]);
     }
-    // Pictures only travel inside a JSON message; a plain order stays plain text. Either way
-    // they go over stdin, so they reach another machine too.
-    if with_pictures {
+    // Pictures only travel inside a JSON message, and so does an order that keeps its input
+    // open. Either way they go over stdin, so they reach another machine too.
+    if json_input {
         args.extend(["--input-format", "stream-json"]);
     }
     owned(&args)
@@ -127,19 +130,29 @@ pub async fn execute(
 ) -> Result<Finish, String> {
     let place = run.order.check(run.session_id.as_deref())?;
     let pictures = images::check(&run.order.images)?;
-    let input = if pictures.is_empty() {
-        run.order.prompt.clone()
+    // Here the order goes in as a message and the input stays open, so Claude Code keeps its
+    // background helpers alive; on another machine it is handed over whole, as before.
+    let live = matches!(place, Place::Here(_));
+    let message = if live || !pictures.is_empty() {
+        order_message(&run.order.prompt, &pictures)?
     } else {
-        order_with_images(&run.order.prompt, &pictures)?
+        run.order.prompt.clone()
     };
-    let args = args(run, !pictures.is_empty());
-    // The prompt goes in on stdin so a prompt that starts with "-" is never read as a flag.
-    let input = Input::Whole(input.into_bytes());
+    let args = args(run, live || !pictures.is_empty());
     let boxed = run.order.boxed(&place, CLAUDE.name, &[]).await?;
+    let (input, hold) = if live {
+        (Input::Lines, Some(Hold::new()))
+    } else {
+        // The prompt goes in on stdin so a prompt that starts with "-" is never read as a flag.
+        (Input::Whole(message.clone().into_bytes()), None)
+    };
     let mut agent = CLAUDE
         .start(&place, &run.order.job_id, &args, input, boxed)
         .await?;
-    let Some(reported_error) = stream(&mut agent, sink, cancel).await? else {
+    if hold.is_some() {
+        agent.write_line(message.trim_end()).await?;
+    }
+    let Some(reported_error) = stream(&mut agent, sink, cancel, hold).await? else {
         return Ok(Finish::Cancelled);
     };
     match agent.failure().await? {
@@ -149,14 +162,34 @@ pub async fn execute(
 }
 
 /// Passes the foreman's events on until its output ends, and says whether one was an error;
-/// None when the boss stopped it first.
+/// None when the boss stopped it first. With a `hold`, the input is closed once no helper is
+/// left, which is what lets the process end.
 async fn stream(
     agent: &mut Running,
     sink: &dyn Sink,
     cancel: &mut tokio::sync::oneshot::Receiver<()>,
+    mut hold: Option<Hold>,
 ) -> Result<Option<bool>, String> {
     let mut reported_error = false;
+    let mut last_event = Instant::now();
     loop {
+        let quiet = last_event.elapsed();
+        let recheck = match &hold {
+            Some(h) => match h.verdict(quiet) {
+                Verdict::Wait => h.recheck_in(quiet),
+                verdict => {
+                    if verdict == Verdict::GiveUp {
+                        sink.emit(WorkEvent::Text {
+                            text: GAVE_UP.into(),
+                        })?;
+                    }
+                    agent.close_input();
+                    hold = None;
+                    continue;
+                }
+            },
+            None => IDLE_FOREVER,
+        };
         tokio::select! {
             _ = &mut *cancel => {
                 agent.stop().await?;
@@ -164,11 +197,16 @@ async fn stream(
             }
             line = agent.next_line() => {
                 let Some(line) = line? else { return Ok(Some(reported_error)) };
+                last_event = Instant::now();
+                if let (Some(h), Ok(value)) = (&mut hold, serde_json::from_str(&line)) {
+                    h.feed(&value);
+                }
                 for event in parse_line(&line) {
                     reported_error |= matches!(event, WorkEvent::Error { .. });
                     sink.emit(event)?;
                 }
             }
+            () = tokio::time::sleep(recheck) => {}
         }
     }
 }
@@ -366,7 +404,7 @@ fn commands_from_init(init: &Value) -> Vec<String> {
 }
 
 /// One user message for `--input-format stream-json`: the order's text, then its pictures.
-fn order_with_images(prompt: &str, pictures: &[images::Image]) -> Result<String, String> {
+fn order_message(prompt: &str, pictures: &[images::Image]) -> Result<String, String> {
     let mut content = vec![json!({ "type": "text", "text": prompt })];
     for picture in pictures {
         content.push(json!({
@@ -819,6 +857,173 @@ mod tests {
                 text: "Context usage: 5%".into()
             }]
         );
+    }
+
+    #[test]
+    fn an_order_is_one_user_message_on_one_line() {
+        let message = order_message("fix \"it\"\nnow", &[]).unwrap();
+        assert!(message.ends_with('\n') && !message.trim_end().contains('\n'));
+        let v: Value = serde_json::from_str(&message).unwrap();
+        assert_eq!(v["type"], "user");
+        assert_eq!(v["message"]["role"], "user");
+        assert_eq!(
+            v["message"]["content"],
+            json!([{ "type": "text", "text": "fix \"it\"\nnow" }])
+        );
+    }
+
+    #[test]
+    fn an_order_that_stays_open_reads_json_from_stdin() {
+        let run: ClaudeRun = serde_json::from_value(json!({
+            "jobId": "r1", "folder": ".", "prompt": "q", "sessionId": "s1", "permissionMode": "acceptEdits",
+        }))
+        .unwrap();
+        let plain = args(&run, false);
+        assert!(!plain.contains(&"--input-format".to_owned()));
+        let live = args(&run, true);
+        let at = live.iter().position(|a| a == "--input-format").unwrap();
+        assert_eq!(live[at + 1], "stream-json");
+        assert!(live.contains(&"--resume".to_owned()));
+    }
+
+    /// Real runs against the installed `claude` (costs a few cents): `cargo test --offline
+    /// real_claude -- --ignored --nocapture --test-threads=1`.
+    mod real_claude {
+        use super::*;
+        use std::sync::Mutex;
+
+        struct Log(Mutex<Vec<(Instant, WorkEvent)>>);
+
+        impl Sink for Log {
+            fn emit(&self, event: WorkEvent) -> Result<(), String> {
+                self.0.lock().unwrap().push((Instant::now(), event));
+                Ok(())
+            }
+        }
+
+        fn run(prompt: &str) -> (ClaudeRun, tempfile_dir::Dir) {
+            let dir = tempfile_dir::Dir::new();
+            let run = serde_json::from_value(json!({
+                "jobId": "e2e-1", "folder": dir.path(), "prompt": prompt,
+                "model": "haiku", "permissionMode": "bypassPermissions",
+            }))
+            .unwrap();
+            (run, dir)
+        }
+
+        mod tempfile_dir {
+            pub struct Dir(std::path::PathBuf);
+            impl Dir {
+                pub fn new() -> Self {
+                    let path =
+                        std::env::temp_dir().join(format!("sweatshop-e2e-{}", std::process::id()));
+                    std::fs::create_dir_all(&path).unwrap();
+                    Dir(path)
+                }
+                pub fn path(&self) -> &str {
+                    self.0.to_str().unwrap()
+                }
+            }
+            impl Drop for Dir {
+                fn drop(&mut self) {
+                    let _ = std::fs::remove_dir_all(&self.0);
+                }
+            }
+        }
+
+        fn report(log: &Log, start: Instant) -> String {
+            log.0
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(_, e)| {
+                    matches!(
+                        e,
+                        WorkEvent::Text { .. }
+                            | WorkEvent::CrewDone { .. }
+                            | WorkEvent::Hire { .. }
+                    )
+                })
+                .map(|(at, e)| format!("{:>6.1}s {e:?}", at.duration_since(start).as_secs_f32()))
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
+
+        #[tokio::test]
+        #[ignore]
+        async fn a_background_helper_finishes_and_the_foreman_answers_again() {
+            let (run, _dir) = run(
+                "Start ONE background helper using the Agent tool with run_in_background true; its job is to run the shell command \"sleep 25; echo helper-finished\" in the background and report the output. After starting it, give your reply \"started\" without waiting. When the helper reports back, tell me its output.",
+            );
+            let log = Log(Mutex::new(Vec::new()));
+            let (_tx, mut cancel) = tokio::sync::oneshot::channel();
+            let start = Instant::now();
+            let finish = execute(&run, &log, &mut cancel).await.unwrap();
+            println!("ended after {:?}\n{}", start.elapsed(), report(&log, start));
+            assert!(matches!(finish, Finish::Done));
+            let events = log.0.lock().unwrap();
+            let outcomes: Vec<_> = events
+                .iter()
+                .filter_map(|(_, e)| match e {
+                    WorkEvent::CrewDone { outcome, .. } => Some(*outcome),
+                    _ => None,
+                })
+                .collect();
+            assert!(!outcomes.is_empty() && outcomes.iter().all(|o| *o == CrewOutcome::Done));
+            let said: String = events
+                .iter()
+                .filter_map(|(_, e)| match e {
+                    WorkEvent::Text { text } => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect();
+            assert!(said.contains("helper-finished"), "{said}");
+        }
+
+        #[tokio::test]
+        #[ignore]
+        async fn an_order_without_helpers_ends_at_once() {
+            let (run, _dir) = run("Reply with the single word: pong");
+            let log = Log(Mutex::new(Vec::new()));
+            let (_tx, mut cancel) = tokio::sync::oneshot::channel();
+            let start = Instant::now();
+            let finish = execute(&run, &log, &mut cancel).await.unwrap();
+            let events = log.0.lock().unwrap();
+            let result_at = events
+                .iter()
+                .find(|(_, e)| matches!(e, WorkEvent::Usage { .. }))
+                .unwrap()
+                .0;
+            println!(
+                "result at {:?}, ended {:?} later",
+                result_at.duration_since(start),
+                result_at.elapsed()
+            );
+            assert!(matches!(finish, Finish::Done));
+        }
+
+        #[tokio::test]
+        #[ignore]
+        async fn a_stopped_order_dies_at_once() {
+            let (run, _dir) = run(
+                "Start ONE background helper using the Agent tool with run_in_background true that runs the shell command \"sleep 60\" and reply \"started\".",
+            );
+            let log = Log(Mutex::new(Vec::new()));
+            let (tx, mut cancel) = tokio::sync::oneshot::channel();
+            let stopper = tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_secs(12)).await;
+                let _ = tx.send(());
+                Instant::now()
+            });
+            let finish = execute(&run, &log, &mut cancel).await.unwrap();
+            let returned = Instant::now();
+            let sent = stopper.await.unwrap();
+            println!(
+                "stop sent, returned {:?} later",
+                returned.duration_since(sent)
+            );
+            assert!(matches!(finish, Finish::Cancelled));
+        }
     }
 
     fn args_has(run: &ClaudeRun, flag: &str) -> bool {

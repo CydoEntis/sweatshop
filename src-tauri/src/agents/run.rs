@@ -170,8 +170,10 @@ pub fn why_it_stopped(name: &str, status: &std::process::ExitStatus, errors: &st
     let title = program_title(name);
     let what = match (exit_signal(status), status.code()) {
         (Some(signal), _) => {
-            let label = signal_name(signal)
-                .map_or_else(|| format!("signal {signal}"), |n| format!("signal {signal} / {n}"));
+            let label = signal_name(signal).map_or_else(
+                || format!("signal {signal}"),
+                |n| format!("signal {signal} / {n}"),
+            );
             // A kill from outside is often the kernel or systemd freeing memory, but nothing
             // here proves it, so it is only offered as a guess.
             let hint = if signal == 9 {
@@ -420,6 +422,14 @@ impl Running {
         }
     }
 
+    /// Closes the program's input, which tells it nothing more is coming. Over ssh the input
+    /// is a file the job already read whole, so there is nothing to close.
+    pub fn close_input(&mut self) {
+        if let Running::Here(local) = self {
+            local.stdin = None;
+        }
+    }
+
     pub async fn next_line(&mut self) -> Result<Option<String>, String> {
         match self {
             Running::Here(local) => local
@@ -545,7 +555,10 @@ mod stop_tests {
             "Claude Code was stopped by the system (signal 9 / SIGKILL), often the system killing it when memory runs out"
         );
         let term = why_it_stopped("claude", &ExitStatus::from_raw(15), "");
-        assert_eq!(term, "Claude Code was stopped by the system (signal 15 / SIGTERM)");
+        assert_eq!(
+            term,
+            "Claude Code was stopped by the system (signal 15 / SIGTERM)"
+        );
         assert!(!term.contains("memory"));
     }
 
@@ -556,6 +569,9 @@ mod stop_tests {
             why_it_stopped("codex", &status, "boom\n"),
             "Codex exited with code 1: boom"
         );
-        assert_eq!(why_it_stopped("codex", &status, ""), "Codex exited with code 1");
+        assert_eq!(
+            why_it_stopped("codex", &status, ""),
+            "Codex exited with code 1"
+        );
     }
 }
