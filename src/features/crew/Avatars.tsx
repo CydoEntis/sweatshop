@@ -2,7 +2,7 @@ import { BotPortrait } from "../bots/BotPortrait";
 import type { BotLook } from "../bots/bots";
 import { pickByName } from "../../shared/format";
 import type { HelperStatus } from "../../shared/types";
-import { AngryFlame, Flame, Glyph, GreyFlame } from "../../shared/ui/Icons";
+import { AngryFlame, FLAME, Flame, Glyph, GreyFlame } from "../../shared/ui/Icons";
 import { STATUS_COLOR } from "./crew";
 
 const STILL_PATH: Partial<Record<HelperStatus, string>> = {
@@ -52,6 +52,24 @@ export function HelperAvatar({ badge, status, rage, size = 18, look }: { badge: 
         </svg>
       )}
       <span className="presence" style={{ width: ring, height: ring, background: dot, color: dot }} />
+    </span>
+  );
+}
+
+/** A helper's face in the session: a bot's portrait, or the flame on its own tile. */
+export function HelperTile({ look, size = 30 }: { look?: BotLook; size?: number }) {
+  if (look) {
+    return (
+      <span className="avatar bot" style={{ width: size, height: size }} aria-hidden>
+        <BotPortrait look={look} size={size} />
+      </span>
+    );
+  }
+  return (
+    <span className="helper-tile" style={{ width: size, height: size }} aria-hidden>
+      <svg width={Math.round(size * 0.58)} height={Math.round(size * 0.58)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round">
+        <path d={FLAME} />
+      </svg>
     </span>
   );
 }

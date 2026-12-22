@@ -155,8 +155,12 @@ pub fn finish(sink: &dyn Sink, outcome: Result<Finish, String>) -> Result<(), St
 }
 
 const DETAIL_MAX_CHARS: usize = 90;
-/// A diff or output shown in the helper's session keeps at most this many lines.
-pub const MAX_BLOCK_LINES: usize = 14;
+/// A command is kept longer than other details: the session shows it whole when opened.
+const COMMAND_MAX_CHARS: usize = 600;
+/// A helper's edit keeps at most this many changed lines.
+pub const MAX_DIFF_LINES: usize = 120;
+/// A command's output keeps its last this many lines.
+pub const MAX_OUTPUT_LINES: usize = 40;
 const MAX_LINE_CHARS: usize = 200;
 
 /// The last lines of a tool's output, each cut to a sensible width.
@@ -165,7 +169,7 @@ pub fn output_tail(text: &str) -> Option<String> {
     if lines.is_empty() {
         return None;
     }
-    let start = lines.len().saturating_sub(MAX_BLOCK_LINES);
+    let start = lines.len().saturating_sub(MAX_OUTPUT_LINES);
     Some(
         lines[start..]
             .iter()
@@ -189,17 +193,26 @@ pub fn change_line(sign: &str, line: &str) -> String {
 pub fn diff_lines(removed: &str, added: &str) -> Vec<String> {
     let mut lines: Vec<String> = removed.lines().map(|l| change_line("-", l)).collect();
     lines.extend(added.lines().map(|l| change_line("+", l)));
-    lines.truncate(MAX_BLOCK_LINES);
+    lines.truncate(MAX_DIFF_LINES);
     lines
 }
 
 /// One line, cut to fit a work log entry.
 pub fn shorten(text: &str) -> String {
+    shorten_to(text, DETAIL_MAX_CHARS)
+}
+
+/// A shell command as one line, kept long enough to show what really ran.
+pub fn shorten_command(text: &str) -> String {
+    shorten_to(text, COMMAND_MAX_CHARS)
+}
+
+fn shorten_to(text: &str, max: usize) -> String {
     let one_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if one_line.chars().count() <= DETAIL_MAX_CHARS {
+    if one_line.chars().count() <= max {
         return one_line;
     }
-    let cut: String = one_line.chars().take(DETAIL_MAX_CHARS).collect();
+    let cut: String = one_line.chars().take(max).collect();
     format!("{cut}…")
 }
 
@@ -215,10 +228,10 @@ mod tests {
 
     #[test]
     fn output_keeps_the_last_lines() {
-        let text: String = (1..=20).map(|n| format!("line {n}\n")).collect();
+        let text: String = (1..=60).map(|n| format!("line {n}\n")).collect();
         let tail = output_tail(&text).unwrap();
-        assert!(tail.starts_with("line 7"));
-        assert!(tail.ends_with("line 20"));
+        assert!(tail.starts_with("line 21"));
+        assert!(tail.ends_with("line 60"));
         assert_eq!(output_tail("  \n"), None);
     }
 
