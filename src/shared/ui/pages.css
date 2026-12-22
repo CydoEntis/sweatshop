@@ -470,30 +470,12 @@
 
 /* ——— Tickets ——— */
 
-.tk-cols {
-  grid-template-columns: 26px 112px minmax(0, 1fr) minmax(0, 170px) 112px 96px 24px 40px 64px;
-}
-.pg-row.picked {
-  background: color-mix(in srgb, var(--pg-amber) 6%, transparent);
-}
-.tk-add,
-.tk-num,
-.tk-lock {
+.tk-num {
   display: grid;
   place-items: center;
   width: 24px;
   height: 24px;
   border-radius: 7px;
-}
-.tk-add {
-  color: var(--dim);
-  background: var(--panel2);
-}
-.tk-add:hover {
-  color: var(--ink);
-  background: var(--raise);
-}
-.tk-num {
   font-size: 12px;
   font-weight: 800;
   color: #1a1612;
@@ -505,17 +487,6 @@
   border-radius: 5px;
   font-size: 10.5px;
 }
-.tk-lock {
-  color: var(--dim2);
-}
-.tk-id {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  color: var(--dim);
-  white-space: nowrap;
-}
 .tk-tile {
   flex: none;
   display: inline-grid;
@@ -523,16 +494,6 @@
   width: 16px;
   height: 16px;
   color: var(--dim);
-}
-.tk-title-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.tk-title {
-  font-weight: 650;
-  color: var(--ink);
 }
 .tk-line {
   flex: none;
@@ -629,14 +590,6 @@
 .tk-bars i.on {
   background: var(--pc);
 }
-.tk-group {
-  margin: 10px 10px 2px;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--ink2);
-}
 .tk-batch {
   flex: none;
   display: flex;
@@ -728,17 +681,6 @@
   gap: 18px;
 }
 
-@container page (max-width: 1000px) {
-  .tk-cols {
-    grid-template-columns: 26px 96px minmax(0, 1fr) 104px 40px 24px 40px 64px;
-  }
-  .tk-cols > .tk-wide {
-    display: none;
-  }
-  .tk-cols .tk-prio-word {
-    display: none;
-  }
-}
 @container host (max-width: 860px) {
   .pg.with-side {
     grid-template-columns: minmax(0, 1fr);

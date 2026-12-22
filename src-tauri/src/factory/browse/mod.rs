@@ -50,6 +50,8 @@ pub struct Listed {
     pub title: String,
     /// The tracker's own state name, where it has more than open.
     pub status: Option<String>,
+    /// The state's kind where the tracker has one: Linear's `type`, Plane's `group`.
+    pub status_type: Option<String>,
     pub priority: Option<String>,
     pub labels: Vec<Label>,
     pub assignees: Vec<String>,

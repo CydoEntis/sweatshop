@@ -193,6 +193,7 @@ fn listed_of(v: &Value, place: &Place) -> Option<Listed> {
         source: "plane",
         title: v["name"].as_str()?.to_owned(),
         status: v["state"]["name"].as_str().map(str::to_owned),
+        status_type: v["state"]["group"].as_str().map(str::to_owned),
         priority: v["priority"]
             .as_str()
             .filter(|p| *p != "none")

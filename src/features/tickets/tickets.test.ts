@@ -234,7 +234,7 @@ describe("tickets", () => {
     expect(
       groupTickets(rows, "status").map((g) => [g.name, g.rows.length]),
     ).toEqual([
-      ["In progress", 1],
+      ["In Progress", 1],
       ["Todo", 2],
     ]);
   });

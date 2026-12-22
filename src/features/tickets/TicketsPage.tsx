@@ -10,13 +10,23 @@ import { ErrorNote } from "../../shared/ui/ErrorNote";
 import { Modal } from "../../shared/ui/Dialogs";
 import { Experimental } from "../../shared/ui/Experimental";
 import { ICON, Stroke } from "../../shared/ui/Icons";
-import { Age, Initials, Labels } from "../../shared/ui/PageBits";
 import { Select } from "../../shared/ui/Select";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import { TrackerLogo } from "../../shared/ui/TrackerLogo";
 import { ConnectAccount } from "../accounts/ConnectAccount";
 import type { ConnectTracker } from "../accounts/connections";
 import { TicketPage } from "./TicketPage";
+import { GroupHeader, NeedsYouLine, TicketRow, type NeedsAction } from "./TicketRows";
+import {
+  DEFAULT_PREFS,
+  defaultGroup,
+  hiddenFacets,
+  needsYou,
+  readPrefs,
+  statusSummary,
+  writePrefs,
+  type ListPrefs,
+} from "./ticketList";
 import {
   GROUPS,
   groupTickets,
@@ -32,12 +42,10 @@ import {
   viewCounts,
   VIEWS,
   type Filters,
-  type Group,
   type OnLine,
   type Priority,
   type Row,
   type StatusTone,
-  type TicketSort,
 } from "./tickets";
 import type { Tickets } from "./useTickets";
 
@@ -85,13 +93,22 @@ export function TicketsPage({
   now: number;
   act: TicketActions;
 }) {
-  const [sort, setSort] = useState<TicketSort>("updated");
-  const [up, setUp] = useState(false);
-  const [group, setGroup] = useState<Group>("none");
   const [open, setOpen] = useState<string>();
   const [result, setResult] = useState<string>();
   const set = (patch: Partial<Filters>) => onFilters({ ...filters, ...patch });
   const { line, mine, spot, load } = tickets;
+  const placeId = tickets.item?.id ?? "";
+  const [saved, setSaved] = useState(readPrefs);
+  const prefs: ListPrefs = { ...DEFAULT_PREFS, ...saved[placeId] };
+  const { sort, up } = prefs;
+  const group = prefs.group ?? defaultGroup(spot?.tracker, tickets.rows);
+  /** The list's grouping, sort and folded groups, kept for this place alone. */
+  const remember = (patch: Partial<ListPrefs>) => {
+    if (!placeId) return;
+    const next = { ...saved, [placeId]: { ...prefs, ...patch } };
+    setSaved(next);
+    writePrefs(next);
+  };
   const shown = sortTickets(
     tickets.rows.filter((t) => keepTicket(t, filters, line, mine)),
     sort,
@@ -99,6 +116,8 @@ export function TicketsPage({
   );
   const groups = groupTickets(shown, group);
   const flat = groups.flatMap((g) => g.rows);
+  const hidden = hiddenFacets(shown, mine);
+  const needs = needsYou(shown, now);
   const labels = useMemo(
     () =>
       [
@@ -116,6 +135,13 @@ export function TicketsPage({
   const repoName = tickets.targetPlace?.name ?? "";
   const target = tickets.target;
   const work = target ? (t: Row) => act.onWork(target, t) : undefined;
+
+  const needsAction = (a: NeedsAction) => {
+    if (a === "urgent") set({ priority: "urgent" });
+    else if (a === "security") set({ label: needs.securityLabel });
+    else if (a === "stale") remember({ sort: "updated", up: true, group: "none" });
+    else remember({ group: "assignee" });
+  };
 
   const send = async (list: Row[]) => {
     setResult(undefined);
@@ -231,7 +257,7 @@ export function TicketsPage({
                 value: g.id,
                 name: g.id === "none" ? "Group" : `Group: ${g.name}`,
               }))}
-              onChange={setGroup}
+              onChange={(g) => remember({ group: g })}
             />
             <Select
               label="Sort"
@@ -240,13 +266,13 @@ export function TicketsPage({
                 value: s.id,
                 name: `Sort: ${s.name}`,
               }))}
-              onChange={setSort}
+              onChange={(v) => remember({ sort: v })}
             />
             <button
               type="button"
               className="icon-btn"
               aria-label={up ? "Oldest first" : "Newest first"}
-              onClick={() => setUp(!up)}
+              onClick={() => remember({ up: !up })}
             >
               <Stroke d={up ? ICON.up : ICON.down} size={13} width={2.4} />
             </button>
@@ -295,22 +321,13 @@ export function TicketsPage({
           )}
           {result && <p className="pg-note small">{result}</p>}
 
-          <div
-            className="pg-table scrolly"
-            role="table"
-            aria-label="Tickets"
-          >
-            <div className="pg-row pg-th tk-cols" role="row">
-              <span />
-              <span>Id</span>
-              <span>Title</span>
-              <span className="tk-wide">Labels</span>
-              <span>Status</span>
-              <span>Priority</span>
-              <span />
-              <span>Age</span>
-              <span />
-            </div>
+          <NeedsYouLine
+            needs={needs}
+            notes={hidden.notes}
+            capped={Boolean(load?.more)}
+            onPick={needsAction}
+          />
+          <div className="pg-table scrolly" role="table" aria-label="Tickets">
             {note ?? (tickets.loading && tickets.rows.length === 0 ? (
               <Skeleton rows={7} label="Loading tickets" icon />
             ) : flat.length === 0 ? (
@@ -318,30 +335,57 @@ export function TicketsPage({
                 Nothing matches. Clear the search or a filter.
               </p>
             ) : (
-              groups.map((g) => (
-                <div key={g.id} className="col gap2" role="rowgroup">
-                  {g.name && (
-                    <span className="tk-group">
-                      {g.name} <span className="dim">{g.rows.length}</span>
-                    </span>
-                  )}
-                  {g.rows.map((t) => (
-                    <TicketRow
-                      key={ticketId(t)}
-                      t={t}
-                      now={now}
-                      place={batchIndex(t)}
-                      pickable={pickable}
-                      onLine={line.get(ticketId(t))}
-                      onOpen={() => setOpen(ticketId(t))}
-                      onBatch={() => tickets.toggle(t)}
-                      onSend={() => void send([t])}
-                      onWork={work && (() => work(t))}
-                      onOpenJob={act.onOpenJob}
-                    />
-                  ))}
-                </div>
-              ))
+              groups.map((g) => {
+                const fold = `${group}:${g.id}`;
+                const folded = prefs.folded.includes(fold);
+                return (
+                  <div key={g.id} className="tl-group-box" role="rowgroup">
+                    {g.name && (
+                      <GroupHeader
+                        name={g.name}
+                        count={g.rows.length}
+                        summary={group === "status" ? undefined : statusSummary(g.rows)}
+                        priority={group === "priority" ? (g.id as Priority) : undefined}
+                        folded={folded}
+                        onToggle={() =>
+                          remember({
+                            folded: folded
+                              ? prefs.folded.filter((f) => f !== fold)
+                              : [...prefs.folded, fold],
+                          })
+                        }
+                      />
+                    )}
+                    {!folded &&
+                      g.rows.map((t) => (
+                        <TicketRow
+                          key={ticketId(t)}
+                          t={t}
+                          idText={ticketLabel(t)}
+                          now={now}
+                          place={batchIndex(t)}
+                          pickable={pickable}
+                          onLine={line.get(ticketId(t))}
+                          chip={
+                            line.has(ticketId(t)) && (
+                              <OnLineChip
+                                at={line.get(ticketId(t)) as OnLine}
+                                onOpen={act.onOpenJob}
+                              />
+                            )
+                          }
+                          hidden={hidden}
+                          showStatus={!hidden.status && group !== "status"}
+                          showAssignee={!hidden.assignee && group !== "assignee"}
+                          onOpen={() => setOpen(ticketId(t))}
+                          onBatch={() => tickets.toggle(t)}
+                          onSend={() => void send([t])}
+                          onWork={work && (() => work(t))}
+                        />
+                      ))}
+                  </div>
+                );
+              })
             ))}
           </div>
         </div>
@@ -581,119 +625,6 @@ export function PriorityMark({ t, word = true }: { t: Row; word?: boolean }) {
         <span className="tk-prio-word">{p === "none" ? "None" : cap(p)}</span>
       )}
     </span>
-  );
-}
-
-function TicketRow({
-  t,
-  now,
-  place,
-  pickable,
-  onLine,
-  onOpen,
-  onBatch,
-  onSend,
-  onWork,
-  onOpenJob,
-}: {
-  t: Row;
-  now: number;
-  place: number;
-  pickable: boolean;
-  onLine?: OnLine;
-  onOpen: () => void;
-  onBatch: () => void;
-  onSend: () => void;
-  /** None until it's known which repo the ticket goes to. */
-  onWork?: () => void;
-  onOpenJob: (dir: string) => void;
-}) {
-  const stop = (fn: () => void) => (e: React.MouseEvent) => {
-    e.stopPropagation();
-    fn();
-  };
-  return (
-    <div
-      className={`pg-row tk-cols${place >= 0 ? " picked" : ""}`}
-      role="row"
-      tabIndex={0}
-      onClick={onOpen}
-      onKeyDown={(e) => {
-        if (e.target !== e.currentTarget) return;
-        if (e.key === "Enter") onOpen();
-        else if (e.key.toLowerCase() === "x" && !onLine && pickable) onBatch();
-        else if (e.key.toLowerCase() === "f" && !onLine && pickable) onSend();
-      }}
-    >
-      {!pickable ? (
-        <span />
-      ) : onLine ? (
-        <span className="tk-lock" title="Already on the line">
-          <Stroke d={ICON.lock} size={12} />
-        </span>
-      ) : place >= 0 ? (
-        <button
-          type="button"
-          className="tk-num"
-          title="Take it out of the batch"
-          aria-label={`Number ${place + 1} in the batch: take it out`}
-          onClick={stop(onBatch)}
-        >
-          {place + 1}
-        </button>
-      ) : (
-        <button
-          type="button"
-          className="tk-add"
-          title="Add to the batch (X)"
-          aria-label="Add to the batch"
-          onClick={stop(onBatch)}
-        >
-          <Stroke d={ICON.plus} size={12} width={2.4} />
-        </button>
-      )}
-      <span className="tk-id mono">
-        <SourceTile source={t.source} />
-        {ticketLabel(t)}
-      </span>
-      <span className="tk-title-line">
-        <span className="tk-title ellipsis">{t.title}</span>
-        {onLine && <OnLineChip at={onLine} onOpen={onOpenJob} />}
-      </span>
-      <span className="tk-wide">
-        <Labels labels={t.labels} max={2} />
-      </span>
-      <StatusPill status={t.status} />
-      <PriorityMark t={t} />
-      <span>{t.assignees[0] ? <Initials name={t.assignees[0]} /> : null}</span>
-      <Age at={t.updated} now={now} />
-      <span className="pg-actions">
-        {pickable && (
-          <button
-            type="button"
-            className="icon-btn"
-            title="Send to the factory now (F)"
-            aria-label="Send to the factory now"
-            disabled={Boolean(onLine)}
-            onClick={stop(onSend)}
-          >
-            <Stroke d={ICON.factory} size={13} />
-          </button>
-        )}
-        <button
-          type="button"
-          className="icon-btn"
-          title={
-            onWork ? "Work on it in a chat" : "Pick which repo it goes to first"
-          }
-          aria-label="Work on it in a chat"
-          disabled={!onWork}
-          onClick={onWork && stop(onWork)}
-        >
-          <Stroke d={ICON.chat} size={13} />
-        </button>
-      </span>
-    </div>
   );
 }
 

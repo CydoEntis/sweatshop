@@ -97,7 +97,7 @@ const LIST: &str = "query($filter: IssueFilter, $first: Int) {
   issues(filter: $filter, first: $first, orderBy: updatedAt) {
     nodes {
       identifier title url updatedAt priority priorityLabel
-      state { name }
+      state { name type }
       labels { nodes { name color } }
       assignee { displayName }
       creator { displayName }
@@ -121,6 +121,7 @@ fn listed_of(v: &Value) -> Option<Listed> {
         key: v["identifier"].as_str()?.to_owned(),
         title: v["title"].as_str()?.to_owned(),
         status: v["state"]["name"].as_str().map(str::to_owned),
+        status_type: v["state"]["type"].as_str().map(str::to_owned),
         // Linear's 0 is "No priority".
         priority: (v["priority"].as_u64() != Some(0))
             .then(|| v["priorityLabel"].as_str().map(str::to_owned))

@@ -250,6 +250,8 @@ export type ListedTicket = {
   key: string;
   title: string;
   status: string | null;
+  /** The tracker's kind of state (Linear's `type`, Plane's `group`), where it has one. */
+  statusType?: string | null;
   priority: string | null;
   labels: { name: string; color: string | null }[];
   assignees: string[];

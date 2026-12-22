@@ -279,8 +279,25 @@ export type View = (typeof VIEWS)[number]["id"];
 
 /** Status as one of a few colours, whatever words the tracker uses. */
 export type StatusTone = "todo" | "backlog" | "progress" | "review" | "done";
-export function statusTone(status: string | null): StatusTone {
+export function statusTone(
+  status: string | null,
+  type?: string | null,
+): StatusTone {
   const s = (status ?? "open").toLowerCase();
+  // The tracker's own kind of state beats its wording; Linear files review under started.
+  switch (type?.toLowerCase()) {
+    case "backlog":
+    case "triage":
+      return "backlog";
+    case "unstarted":
+      return "todo";
+    case "started":
+      return /review|qa|verify/.test(s) ? "review" : "progress";
+    case "completed":
+    case "cancelled":
+    case "canceled":
+      return "done";
+  }
   if (/done|closed|complete|merged|cancel/.test(s)) return "done";
   if (/review|qa|verify/.test(s)) return "review";
   if (/progress|started|doing|active/.test(s)) return "progress";
@@ -338,7 +355,7 @@ export function keepTicket(
   if (f.view === "off" && line.has(id)) return false;
   if (f.view === "urgent" && !["urgent", "high"].includes(priorityOf(t)))
     return false;
-  if (f.status && statusTone(t.status) !== f.status) return false;
+  if (f.status && statusTone(t.status, t.statusType) !== f.status) return false;
   if (f.label && !t.labels.some((l) => l.name === f.label)) return false;
   if (f.priority && priorityOf(t) !== f.priority) return false;
   const q = f.search.trim().toLowerCase().replace(/^#/, "");
@@ -387,17 +404,18 @@ export const GROUPS = [
   { id: "none", name: "No grouping" },
   { id: "status", name: "Status" },
   { id: "priority", name: "Priority" },
+  { id: "assignee", name: "Assignee" },
 ] as const;
 export type Group = (typeof GROUPS)[number]["id"];
 
-const STATUS_NAMES: Record<StatusTone, string> = {
-  progress: "In progress",
-  review: "In review",
+export const STATUS_NAMES: Record<StatusTone, string> = {
+  progress: "In Progress",
+  review: "In Review",
   todo: "Todo",
   backlog: "Backlog",
   done: "Done",
 };
-const STATUS_ORDER: StatusTone[] = [
+export const STATUS_ORDER: StatusTone[] = [
   "progress",
   "review",
   "todo",
@@ -406,13 +424,25 @@ const STATUS_ORDER: StatusTone[] = [
 ];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+function byAssignee(rows: Row[]) {
+  const names = [...new Set(rows.flatMap((t) => t.assignees.slice(0, 1)))].sort();
+  return [...names, ""]
+    .map((n) => ({
+      id: `assignee:${n}`,
+      name: n || "Unassigned",
+      rows: rows.filter((t) => (t.assignees[0] ?? "") === n),
+    }))
+    .filter((g) => g.rows.length);
+}
+
 export function groupTickets(
   rows: Row[],
   group: Group,
 ): { id: string; name: string; rows: Row[] }[] {
   if (group === "none") return [{ id: "all", name: "", rows }];
+  if (group === "assignee") return byAssignee(rows);
   const keyOf = (t: Row) =>
-    group === "status" ? statusTone(t.status) : priorityOf(t);
+    group === "status" ? statusTone(t.status, t.statusType) : priorityOf(t);
   const order: readonly string[] =
     group === "status" ? STATUS_ORDER : PRIORITIES;
   const nameOf = (k: string) =>
