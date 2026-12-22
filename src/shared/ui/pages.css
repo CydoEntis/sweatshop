@@ -111,19 +111,41 @@
   background: var(--c-0d0b0a, #0d0b0a);
 }
 .pg-filter.bad .pg-count {
-  color: #fff;
+  color: var(--on-bad);
   background: var(--pg-red);
 }
-.pg-search {
+.search-field {
+  position: relative;
   flex: 1 1 260px;
   max-width: 420px;
   display: flex;
   align-items: center;
-  gap: 8px;
   color: var(--dim2);
 }
-.pg-search .field {
+.search-field > svg {
+  position: absolute;
+  left: 11px;
+  pointer-events: none;
+}
+.search-field .field {
   flex: 1;
+  padding-left: 32px;
+}
+/* Fields and dropdowns on a page are filled, with no rule under them. */
+.pg-host :is(.field, .select-btn) {
+  border-bottom: 0;
+  box-shadow: none;
+  border-radius: 8px;
+  background: var(--panel2);
+}
+.pg-host :is(.field, .select-btn):hover:not(:disabled) {
+  background: var(--raise);
+  box-shadow: none;
+}
+.pg-host .field:focus,
+.pg-host .select-btn.open {
+  background: var(--raise);
+  box-shadow: none;
 }
 .pg-switch {
   display: inline-flex;

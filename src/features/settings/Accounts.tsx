@@ -1,4 +1,5 @@
 import type { Account, Accounts as Found } from "../../shared/api";
+import { IconButton } from "../../shared/ui/IconButton";
 import type { Provider } from "../../shared/types";
 import { AccountPill, InstallLine, useAccounts } from "../models/AccountBits";
 import { accountState, HOW_TO } from "../models/accounts";
@@ -17,9 +18,7 @@ export function Accounts({ agent, onAgent }: { agent: Provider; onAgent: (agent:
     <div className="col gap10">
       <div className="row-between">
         <p className="dim small">Sweatshop runs your own programs with your own logins.</p>
-        <button type="button" className="btn-quiet small-btn" disabled={checking} onClick={recheck}>
-          Check again
-        </button>
+        <IconButton icon="retry" label="Check again" disabled={checking} onClick={recheck} />
       </div>
       {problem && <ErrorNote className="small" text={problem} />}
       {(Object.keys(HOW_TO) as (keyof Found)[]).map((id) => (

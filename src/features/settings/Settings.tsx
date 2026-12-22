@@ -150,7 +150,8 @@ function MachinesTab({ machines, onMachines }: { machines: Settings["machines"];
     return (
       <div className="col gap14">
         <button type="button" className="cn-back" onClick={() => setFlow(undefined)}>
-          ← Machines &amp; accounts
+          <Stroke d={GLYPHS.left} size={14} width={2.5} />
+          Machines &amp; accounts
         </button>
         <ConnectAccount tracker={flow.tracker} connected={flow.connected} onDone={() => setFlow(undefined)} />
       </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SHADES, THEMES, accentOf, themeShades, twinOf } from "./theme";
+import { SHADES, THEMES, accentOf, onAccent, themeShades, twinOf } from "./theme";
 
 const lightCss = import.meta.glob("./light.css", { query: "?raw", import: "default", eager: true });
 const luminance = (hex: string) => {
@@ -68,6 +68,21 @@ describe("themes", () => {
       const steps = SURFACES.map((hex) => lightness(shades[hex]!));
       for (let i = 1; i < steps.length; i++) expect(Math.abs(steps[i]! - steps[i - 1]!), `${id}: surface ${i}`).toBeGreaterThanOrEqual(0.02);
       expect(Math.abs(steps[2]! - steps[0]!), `${id}: page to raised`).toBeGreaterThanOrEqual(0.05);
+    }
+  });
+
+  it("set the sidebar apart from the page by at least four points of lightness, with no border", () => {
+    for (const { id } of THEMES) {
+      const shades = themeShades(id);
+      const gap = Math.abs(lightness(shades["1a1612"]!) - lightness(shades["0a0908"]!));
+      expect(gap, `${id}: sidebar against page`).toBeGreaterThanOrEqual(0.04);
+    }
+  });
+
+  it("read the text on every accent fill at AA", () => {
+    for (const theme of THEMES.filter((t) => t.accent)) {
+      const fill = accentOf(theme)!.fill;
+      expect(contrast(onAccent(fill), fill), `${theme.id}: text on accent`).toBeGreaterThanOrEqual(4.5);
     }
   });
 

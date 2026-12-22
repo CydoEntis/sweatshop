@@ -3,7 +3,7 @@
 .scrim {
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--c-050403, #050403) 85%, transparent);
+  background: var(--scrim);
   display: grid;
   place-items: center;
   z-index: 50;
@@ -19,7 +19,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  box-shadow: 0 30px 90px #000c;
+  box-shadow: var(--pop-shadow-lg);
   animation: msgin 0.2s ease-out;
 }
 .modal-title {
@@ -56,7 +56,7 @@
   color: var(--ink);
 }
 .btn-quiet:hover {
-  border-color: var(--dim);
+  background: var(--c-2a231d, #2a231d);
 }
 .btn-light {
   background: var(--ink);
@@ -81,8 +81,8 @@
   color: var(--ink2);
 }
 .tabs button.on {
-  background: var(--c-fff8ee, #fff8ee);
-  color: var(--c-0a0908, #0a0908);
+  background: var(--c-332c25, #332c25);
+  color: var(--ink);
 }
 
 .perm-set {
@@ -105,16 +105,13 @@
   cursor: pointer;
 }
 .perm input {
-  accent-color: var(--orange);
-  margin-top: 3px;
+  margin-top: 2px;
 }
 .perm.on {
-  border-color: var(--orange);
-  background: #ff9f1c0d;
+  background: color-mix(in srgb, var(--accent) 14%, var(--c-1c1814, #1c1814));
 }
 .perm.danger.on {
-  border-color: var(--bad);
-  background: #ff6b5712;
+  background: color-mix(in srgb, var(--bad) 16%, var(--c-1c1814, #1c1814));
 }
 
 .lead {
@@ -158,8 +155,7 @@
   font-weight: 700;
 }
 .stat.bad {
-  background: #1e0c0c;
-  border: 1px solid #ff3d3d55;
+  background: #2a1214;
 }
 .stat.bad > .small {
   color: #ff8c7d;
@@ -258,7 +254,7 @@ button.trow:hover {
   position: fixed;
   inset: 0;
   z-index: 90;
-  background: #000000e6;
+  background: var(--scrim);
 }
 .zoom-close {
   width: 100%;
@@ -273,4 +269,8 @@ button.trow:hover {
   max-height: calc(100vh - 64px);
   object-fit: contain;
   border-radius: 8px;
+}
+
+.icon-btn.danger:hover {
+  color: var(--bad);
 }

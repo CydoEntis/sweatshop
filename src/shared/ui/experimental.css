@@ -6,7 +6,6 @@
   align-self: center;
   padding: 1px 7px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--orange) 40%, transparent);
   background: color-mix(in srgb, var(--orange) 12%, transparent);
   color: var(--orange);
   font-family: var(--font-ui, "Inter Variable", Inter, system-ui, sans-serif);

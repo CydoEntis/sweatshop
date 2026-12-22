@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { IconButton } from "../../shared/ui/IconButton";
 import { errorText, githubRepos, type GhRepos } from "../../shared/api";
 import { ICON, Stroke } from "../../shared/ui/Icons";
 import { Skeleton } from "../../shared/ui/Skeleton";
@@ -57,9 +58,7 @@ export function GithubList({ query, into, onClone, onChangeInto }: { query: stri
       {gh?.state === "missing" && (
         <span className="dim small pad">
           Install the GitHub CLI (<span className="mono">gh</span>) and run <span className="mono">gh auth login</span> to see your repos here. Pasting a link above still works.{" "}
-          <button type="button" className="link-btn" onClick={retry}>
-            Check again
-          </button>
+          <IconButton icon="retry" label="Check again" onClick={retry} />
         </span>
       )}
       {gh?.state === "signedOut" && (

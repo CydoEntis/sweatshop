@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { IconButton } from "../../shared/ui/IconButton";
 import type { Bot } from "../bots/bots";
 import { botModelName } from "../bots/botModel";
 import { MAX_TEAM, type Team } from "../bots/team";
@@ -51,9 +52,7 @@ export function CrewDialog({ bots, current, started, onApply, onClose }: { bots:
       <div className="builder-foot">
         {started && <span className="tiny dim2">The new crew gets a recap of this chat with your next order.</span>}
         <span className="grow" />
-        <button type="button" className="link" onClick={onClose}>
-          Cancel
-        </button>
+        <IconButton icon="close" label="Cancel" onClick={onClose} />
         <button type="button" className="btn-cream" disabled={!ready} onClick={() => onApply({ pm, bots: members })}>
           Put the team on it
         </button>

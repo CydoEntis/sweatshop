@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { SearchField } from "../../shared/ui/SearchField";
 import { errorText, openWeb, pullDetail, remoteOf, type PullDetail, type PullState } from "../../shared/api";
 import { reportError } from "../../shared/problems";
 import { folderColor, plural } from "../../shared/format";
@@ -105,10 +106,7 @@ export function PullsPage({
             ))}
           </div>
           <div className="pg-tools">
-            <label className="pg-search">
-              <Stroke d={ICON.search} size={13} />
-              <input className="field" placeholder="Search #, title, branch, label, job" value={search} onChange={(e) => setSearch(e.target.value)} />
-            </label>
+            <SearchField value={search} onChange={setSearch} placeholder="Search #, title, branch, label, job" />
             <span className="pg-switch">
               <Switch on={pulls.query.mine} label="Mine" onChange={() => pulls.setQuery({ ...pulls.query, mine: !pulls.query.mine })} />
               Mine

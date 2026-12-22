@@ -15,11 +15,10 @@
   font-size: 12.5px;
 }
 .crew-pick:hover {
-  border-color: var(--dim2);
+  background: var(--c-2a231d, #2a231d);
 }
 .crew-pick.on {
-  border-color: var(--orange);
-  background: #ff9f1c14;
+  background: color-mix(in srgb, var(--accent) 16%, var(--c-1c1814, #1c1814));
 }
 .md-assign {
   display: flex;
@@ -27,8 +26,7 @@
   align-items: baseline;
   padding: 8px 12px;
   border-radius: 10px;
-  border: 1px dashed #ff9f1c66;
-  background: #ff9f1c0d;
+  background: #ff9f1c1a;
   font-size: 13.5px;
 }
 .md-assign b {

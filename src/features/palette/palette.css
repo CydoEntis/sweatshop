@@ -17,9 +17,7 @@
   flex-direction: column;
   border-radius: 14px;
   background: var(--c-171411, #171411);
-  box-shadow:
-    0 0 0 1px var(--c-2a231d, #2a231d),
-    var(--pop-shadow-lg);
+  box-shadow: var(--pop-shadow-lg);
   overflow: hidden;
 }
 .palette-field {
@@ -30,7 +28,7 @@
   height: 52px;
   flex: none;
   color: var(--dim);
-  border-bottom: 1px solid var(--c-26211c, #26211c);
+  background: var(--c-1c1814, #1c1814);
 }
 .palette-field input {
   flex: 1;
@@ -92,7 +90,7 @@
   gap: 16px;
   flex: none;
   padding: 8px 14px;
-  border-top: 1px solid var(--c-26211c, #26211c);
+  background: var(--c-1c1814, #1c1814);
   color: var(--dim2);
   font-size: 11.5px;
 }
@@ -114,12 +112,11 @@
   gap: 8px;
   padding: 0 6px 0 10px;
   border-radius: 8px;
-  background: var(--c-15110e, #15110e);
-  box-shadow: inset 0 0 0 1px var(--c-221c17, #221c17);
+  background: var(--c-1c1814, #1c1814);
   color: var(--dim2);
   font-size: 12.5px;
 }
 .palette-open:hover {
   color: var(--dim);
-  box-shadow: inset 0 0 0 1px var(--c-3a322a, #3a322a);
+  background: var(--c-2a231d, #2a231d);
 }

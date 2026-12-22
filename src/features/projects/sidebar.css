@@ -3,7 +3,9 @@
 .side {
   width: var(--side);
   flex: none;
-  background: var(--c-0c0a09, #0c0a09);
+  background: var(--side-bg);
+  --raise: var(--c-2a231d, #2a231d);
+  --panel2: var(--c-221d18, #221d18);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -37,7 +39,7 @@
   display: grid;
   place-items: center;
   border-radius: 8px;
-  background: var(--c-1f1a15, #1f1a15);
+  background: var(--c-332c25, #332c25);
   color: var(--ink);
 }
 .side-icon {
@@ -56,7 +58,7 @@
 }
 .side-icon:hover,
 .side-machine:hover {
-  background: var(--c-17130f, #17130f);
+  background: var(--c-2a231d, #2a231d);
   color: var(--ink);
 }
 .side-scroll {
@@ -102,10 +104,10 @@
     opacity 0.2s;
 }
 .side-card.on {
-  background: var(--c-1c1814, #1c1814);
+  background: var(--c-332c25, #332c25);
 }
 .side-card:not(.on):hover {
-  background: var(--c-15110e, #15110e);
+  background: var(--c-2a231d, #2a231d);
 }
 .side-card.idle {
   opacity: 0.5;
@@ -228,7 +230,7 @@
   width: 320px;
   pointer-events: none;
   border-radius: 12px;
-  background: var(--c-141110, #141110);
+  background: var(--c-2a231d, #2a231d);
   box-shadow: var(--pop-shadow-lg);
   animation: msgin 0.14s ease-out;
 }
@@ -293,7 +295,7 @@
   flex-direction: column;
   gap: 2px;
   padding: 8px 8px 10px;
-  background: var(--c-0b0908, #0b0908);
+  background: var(--c-0f0c0a, #0f0c0a);
 }
 .side-machine {
   display: flex;
@@ -305,7 +307,7 @@
   color: var(--ink);
 }
 .side-machine.on {
-  background: var(--c-1c1814, #1c1814);
+  background: var(--c-332c25, #332c25);
 }
 .side-machine.faded {
   opacity: 0.55;
@@ -318,7 +320,7 @@
   display: grid;
   place-items: center;
   border-radius: 7px;
-  background: var(--c-17130f, #17130f);
+  background: var(--c-2a231d, #2a231d);
   color: var(--c-b3a899, #b3a899);
 }
 .sm-dot {
@@ -328,7 +330,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  border: 2px solid var(--c-0b0908, #0b0908);
+  border: 2px solid var(--c-0f0c0a, #0f0c0a);
 }
 .sm-text {
   flex: 1;
@@ -391,10 +393,10 @@
   font-size: 13px;
 }
 .bot-row:hover {
-  background: var(--c-17130f, #17130f);
+  background: var(--c-2a231d, #2a231d);
 }
 .bot-row.on {
-  background: var(--c-1f1a15, #1f1a15);
+  background: var(--c-332c25, #332c25);
 }
 .bot-row.fired {
   opacity: 0.55;
@@ -415,7 +417,7 @@
   height: 10px;
   border-radius: 50%;
   background: var(--orange);
-  border: 2px solid var(--c-0c0a09, #0c0a09);
+  border: 2px solid var(--side-bg);
   animation: pulse 1.2s ease-in-out infinite;
 }
 
@@ -444,7 +446,7 @@
 
 /* ——— The sidebar's nav, and the lists the Tickets and Pull requests sections show ——— */
 .side-new:hover {
-  background: var(--c-2a231d, #2a231d);
+  background: var(--c-332c25, #332c25);
   color: var(--orange);
 }
 .side-list {
@@ -472,11 +474,11 @@
   color: var(--ink2);
 }
 .side-item:hover {
-  background: var(--c-15120f, #15120f);
+  background: var(--c-2a231d, #2a231d);
 }
 .side-item.on {
   color: var(--ink);
-  background: var(--c-1f1a15, #1f1a15);
+  background: var(--c-332c25, #332c25);
 }
 .side-item > svg {
   flex: none;
@@ -494,11 +496,11 @@
   color: var(--dim2);
 }
 .side-item-count.red {
-  color: #fff;
+  color: var(--on-bad);
   background: var(--bad);
 }
 .side-item-count.copper {
-  color: var(--c-0a0908, #0a0908);
+  color: var(--on-accent);
   background: var(--orange);
 }
 .side-item-count.amber {
@@ -527,13 +529,13 @@
   font-size: 11px;
   font-weight: 700;
   color: var(--dim);
-  background: var(--c-221d18, #221d18);
+  background: var(--c-2a231d, #2a231d);
 }
 .sc-prs:hover {
   color: var(--ink);
 }
 .sc-prs.bad {
-  color: #fff;
+  color: var(--on-bad);
   background: var(--bad);
 }
 
@@ -554,7 +556,7 @@
   height: 42px;
   padding: 0 12px;
   border-radius: 10px;
-  background: var(--c-1a1612, #1a1612);
+  background: var(--c-2a231d, #2a231d);
   color: var(--ink);
 }
 .sec-btn svg {
@@ -562,7 +564,7 @@
 }
 .sec-btn:hover,
 .sec-btn.open {
-  background: var(--c-221d18, #221d18);
+  background: var(--c-2a231d, #2a231d);
 }
 .sec-name {
   font-size: 17px;
@@ -611,10 +613,10 @@
   text-align: left;
 }
 .sec-item:hover {
-  background: var(--c-1e1a16, #1e1a16);
+  background: var(--c-332c25, #332c25);
 }
 .sec-item.on {
-  background: var(--c-2a231d, #2a231d);
+  background: var(--c-332c25, #332c25);
 }
 .sec-icon {
   flex: none;
@@ -623,7 +625,7 @@
   width: 26px;
   height: 26px;
   border-radius: 8px;
-  background: var(--c-221d18, #221d18);
+  background: var(--c-2a231d, #2a231d);
   color: var(--dim);
 }
 .sec-item.on .sec-icon {
@@ -652,7 +654,7 @@
 }
 .sec-badge.needs {
   background: var(--bad);
-  color: #fff;
+  color: var(--on-bad);
 }
 .sec-badge.copper {
   background: var(--orange);
@@ -661,7 +663,7 @@
   background: var(--yellow);
 }
 .sec-badge.quiet {
-  background: var(--c-2a231d, #2a231d);
+  background: var(--c-332c25, #332c25);
   color: var(--dim);
 }
 .side-item-off {
@@ -681,5 +683,5 @@
 }
 .side-add-row:hover {
   color: var(--ink);
-  background: var(--c-15120f, #15120f);
+  background: var(--c-2a231d, #2a231d);
 }
