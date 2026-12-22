@@ -15,7 +15,7 @@
   color: var(--c-14100c, #14100c);
   font-size: 13px;
   line-height: 1.4;
-  box-shadow: 0 10px 30px #0009;
+  box-shadow: var(--pop-shadow);
   animation: tip-in 0.25s ease-out 0.4s both;
 }
 .tip p {

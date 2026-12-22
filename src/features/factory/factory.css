@@ -9,6 +9,9 @@
   --fx-red: #ff3d3d;
   --fx-amber: #f5c542;
   --fx-green: #6fd6a8;
+  --fx-blue: #5aaaf0;
+  --fx-violet: #a08ae6;
+  --fx-cyan: #4cc9d2;
 }
 
 .icon-btn {
@@ -140,31 +143,61 @@
   color: var(--ink);
 }
 
-/* ——— Lanes ——— */
+/* ——— Lanes: seven equal columns, each its own tinted surface; a narrow window scrolls sideways ——— */
 .fx-lanes {
   flex: 1;
   min-height: 0;
   display: grid;
-  gap: 8px;
+  grid-auto-flow: column;
+  grid-template-columns: repeat(7, minmax(232px, 1fr));
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 6px;
 }
 .fx-lane {
+  --tint: var(--dim2);
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
   border-radius: 12px;
-  background: var(--c-110f0d, #110f0d);
+  background: color-mix(in srgb, var(--tint) 7%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--tint) 24%, var(--line2));
+  box-shadow: inset 0 3px 0 var(--tint);
+}
+.fx-lane.intake {
+  --tint: var(--fx-blue);
+}
+.fx-lane.spec {
+  --tint: var(--fx-violet);
+}
+.fx-lane.build {
+  --tint: var(--fx-amber);
+}
+.fx-lane.review {
+  --tint: var(--fx-cyan);
+}
+.fx-lane.approve {
+  --tint: var(--fx-green);
+}
+.fx-lane.needs-human {
+  --tint: var(--copper);
+}
+.fx-lane.done {
+  --tint: var(--fx-green);
 }
 .fx-lane > header {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 10px 10px 8px;
-  font-size: 11.5px;
+  gap: 8px;
+  padding: 14px 10px 10px 12px;
+  font-size: 13px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--dim);
+  color: var(--ink);
+}
+.fx-lane-n {
+  font-size: 11px;
+  color: var(--tint);
 }
 .fx-lane-name {
   white-space: nowrap;
@@ -173,42 +206,38 @@
 }
 .fx-lane-count {
   margin-left: auto;
-  min-width: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
-  background: var(--c-221e1a, #221e1a);
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--tint) 18%, var(--panel2));
   color: var(--ink);
+  font-size: 11.5px;
   text-align: center;
-  line-height: 18px;
+  line-height: 20px;
 }
-.fx-lane.needs-human.busy {
-  background: color-mix(in srgb, var(--copper) 7%, var(--c-110f0d, #110f0d));
-}
-.fx-lane.needs-human.busy > header {
-  color: var(--copper);
-}
-.fx-lane.done.busy > header {
-  color: var(--fx-green);
+.fx-lane:not(.busy) .fx-lane-count {
+  background: transparent;
+  color: var(--dim2);
+  box-shadow: inset 0 0 0 1px var(--line2);
 }
 /* The gear on a station's lane opens that station in the settings. */
 .fx-lane-gear {
-  margin-left: auto;
-  width: 22px;
-  height: 22px;
-  color: var(--dim2);
-}
-.fx-lane-count ~ .fx-lane-gear {
-  margin-left: 0;
-}
-.fx-lane:hover .fx-lane-gear {
+  width: 24px;
+  height: 24px;
   color: var(--dim);
 }
-.fx-lane .fx-lane-gear:hover {
+.fx-lane-gear:hover {
   color: var(--orange);
 }
-.fx-lane.empty .fx-lane-gear {
-  margin-left: 0;
-  margin-top: 4px;
+.fx-lane-empty {
+  margin: 0;
+  padding: 18px 12px;
+  border: 1.5px dashed var(--line2);
+  border-radius: 10px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--dim2);
 }
 /* A clear floor's Intake lane: the way to put the first tickets on the line. */
 .fx-lane-add {
@@ -216,8 +245,8 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 64px;
-  border: 1.5px dashed var(--c-332c25, #332c25);
+  height: 52px;
+  border: 1.5px dashed var(--line2);
   border-radius: 10px;
   font-size: 12.5px;
   font-weight: 700;
@@ -227,44 +256,40 @@
   border-color: var(--orange);
   color: var(--ink);
 }
-/* An empty lane is a strip with its name turned on its side. */
-.fx-lane.empty > header {
-  writing-mode: vertical-rl;
-  padding: 10px 0;
-  align-self: center;
-}
 .fx-lane-body {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 0 8px 8px;
+  gap: 10px;
+  padding: 0 10px 10px;
 }
 
-/* ——— Cards ——— */
+/* ——— Cards: the same parts in the same places, so a lane reads as a column ——— */
 .fx-card {
+  --edge: var(--line2);
+  --card: var(--raise);
   position: relative;
   text-align: left;
   display: flex;
   flex-direction: column;
   gap: 7px;
-  padding: 10px 11px;
+  padding: 10px 12px 9px;
   border-radius: 10px;
-  background: var(--c-1a1612, #1a1612);
+  background: var(--card);
+  border: 1px solid var(--line2);
+  box-shadow:
+    inset 3px 0 0 var(--edge),
+    var(--pop-shadow);
   overflow: hidden;
   flex: none;
 }
-.fx-card.dense {
-  gap: 5px;
-  padding: 8px 9px;
-}
 .fx-card-top {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 6px;
+  gap: 6px;
   min-width: 0;
+  height: 16px;
 }
 .fx-card > * {
   min-width: 0;
@@ -274,7 +299,7 @@
   white-space: nowrap;
   font-size: 11.5px;
   font-weight: 700;
-  color: var(--ink2, var(--ink));
+  color: var(--dim);
 }
 .fx-repo {
   flex: 0 1 auto;
@@ -292,21 +317,6 @@
   border-radius: 50%;
   flex: none;
 }
-.fx-risk {
-  padding: 1px 6px;
-  border-radius: 5px;
-  font-size: 10.5px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-.risk-mid {
-  color: var(--fx-amber);
-  background: color-mix(in srgb, var(--fx-amber) 13%, transparent);
-}
-.risk-high {
-  color: var(--fx-red);
-  background: color-mix(in srgb, var(--fx-red) 14%, transparent);
-}
 .fx-flag {
   display: inline-grid;
   place-items: center;
@@ -317,6 +327,7 @@
   font-size: 13.5px;
   font-weight: 650;
   line-height: 1.3;
+  min-height: 2.6em;
   color: var(--ink);
 }
 button.fx-title:hover {
@@ -327,15 +338,88 @@ button.fx-title:hover {
   color: var(--dim);
   font-style: italic;
 }
-.fx-doing {
-  font-size: 12px;
+.fx-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+}
+.fx-state,
+.fx-risk {
+  padding: 0 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.fx-state {
+  --tone: var(--dim);
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 40%, transparent);
+}
+.fx-state::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--tone);
+  vertical-align: 1px;
+}
+.fx-state.running {
+  --tone: var(--fx-amber);
+}
+.fx-state.waiting {
+  --tone: var(--copper);
+}
+.fx-state.sent {
+  --tone: var(--fx-red);
+}
+.fx-state.stalled {
+  --tone: var(--fx-red);
+}
+.fx-state.shipped {
+  --tone: var(--fx-green);
+}
+.fx-state.queued,
+.fx-state.closed {
+  --tone: var(--dim);
+}
+.fx-state.queued::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--tone);
+}
+.fx-risk {
+  border-radius: 5px;
+}
+.risk-mid {
   color: var(--fx-amber);
+  background: color-mix(in srgb, var(--fx-amber) 14%, transparent);
+}
+.risk-high {
+  color: var(--fx-red);
+  background: color-mix(in srgb, var(--fx-red) 14%, transparent);
+}
+.fx-sum {
+  height: 16px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fx-sum.mono {
+  font-size: 11px;
 }
 .fx-bar {
-  position: relative;
+  position: absolute;
+  inset: auto 0 0 0;
   height: 3px;
-  border-radius: 2px;
-  background: var(--c-2a231d, #2a231d);
+  background: color-mix(in srgb, var(--fx-amber) 18%, transparent);
   overflow: hidden;
 }
 .fx-bar i {
@@ -343,7 +427,6 @@ button.fx-title:hover {
   inset: 0 auto 0 0;
   width: 35%;
   background: var(--fx-amber);
-  border-radius: 2px;
   animation: fx-sweep 1.6s ease-in-out infinite;
 }
 @keyframes fx-sweep {
@@ -358,6 +441,9 @@ button.fx-title:hover {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-height: 28px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
   font-size: 11px;
 }
 .fx-crew {
@@ -366,19 +452,19 @@ button.fx-title:hover {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: var(--c-221e1a, #221e1a);
+  background: var(--panel2);
 }
 .fx-jump {
   display: inline-grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 6px;
   color: var(--dim);
 }
 .fx-jump:hover {
   color: var(--ink);
-  background: var(--c-2a231d, #2a231d);
+  background: var(--panel2);
 }
 
 .fx-rounds {
@@ -419,35 +505,53 @@ button.fx-title:hover {
   background: color-mix(in srgb, var(--fx-red) 13%, transparent);
 }
 
-/* Waiting: a copper wash, the reason, and the go-ahead or send-back. */
+/* The card's colour by state: an edge down the left, and a wash for the ones that need a look. */
+.fx-card.is-running,
+.fx-card.is-working,
+.fx-card.is-reading {
+  --edge: var(--fx-amber);
+}
 .fx-card.is-waiting,
 .fx-card.is-unread {
-  background: color-mix(in srgb, var(--copper) 13%, var(--c-1a1612, #1a1612));
-  box-shadow: inset 3px 0 0 var(--copper);
+  --edge: var(--copper);
+  background: color-mix(in srgb, var(--copper) 11%, var(--card));
 }
-.fx-wait {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 2px 8px;
+.fx-card.is-sentBack {
+  --edge: var(--fx-red);
+  background: color-mix(in srgb, var(--fx-red) 10%, var(--card));
+  animation: fx-jolt 0.4s ease-out;
 }
-.fx-wait strong {
-  color: var(--copper);
-  font-size: 12.5px;
+.fx-card.is-stalled {
+  --edge: var(--fx-red);
+  background: color-mix(in srgb, var(--fx-red) 10%, var(--card));
 }
-.fx-wait .tiny {
-  grid-column: 1;
+.fx-card.is-shipped {
+  --edge: var(--fx-green);
 }
+.fx-card.is-broken,
+.fx-card.is-closed {
+  opacity: 0.75;
+}
+@keyframes fx-jolt {
+  25% {
+    transform: translateX(-4px);
+  }
+  50% {
+    transform: translateX(3px);
+  }
+  75% {
+    transform: translateX(-1px);
+  }
+}
+
+/* Buttons on a card: approve and send back on a waiting one, retry and paste on the others. */
 .fx-quick {
-  grid-column: 2;
-  grid-row: 1 / span 2;
   display: inline-flex;
-  gap: 4px;
+  gap: 6px;
 }
 .fx-approve,
-.fx-back,
-.fx-retry {
-  width: 28px;
+.fx-back {
+  width: 30px;
   height: 28px;
   display: inline-grid;
   place-items: center;
@@ -455,17 +559,39 @@ button.fx-title:hover {
 }
 .fx-approve {
   background: var(--copper);
-  color: #1a0f05;
+  color: #fff;
 }
 .fx-approve:hover {
-  background: #ffa25a;
+  filter: brightness(1.12);
 }
 .fx-back {
   color: var(--ink);
-  background: var(--c-2a231d, #2a231d);
+  background: var(--panel2);
+  box-shadow: inset 0 0 0 1px var(--line2);
 }
 .fx-back:hover {
-  background: color-mix(in srgb, var(--fx-red) 30%, var(--c-2a231d, #2a231d));
+  background: color-mix(in srgb, var(--fx-red) 22%, var(--panel2));
+}
+.fx-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--panel2);
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+.fx-act.primary {
+  background: var(--copper);
+  color: #fff;
+  box-shadow: none;
+}
+.fx-act.primary:hover {
+  filter: brightness(1.12);
 }
 .fx-paste {
   display: flex;
@@ -483,94 +609,11 @@ button.fx-title:hover {
   font-size: 12px;
   line-height: 1.4;
 }
-.fx-paste-open {
-  align-self: flex-start;
-  height: 28px;
-}
-
-/* Sent back: a red wash, for a few seconds after a review fails. */
-.fx-card.is-sentBack {
-  background: color-mix(in srgb, var(--fx-red) 13%, var(--c-1a1612, #1a1612));
-  box-shadow: inset 3px 0 0 var(--fx-red);
-  animation: fx-jolt 0.4s ease-out;
-}
-.fx-sent {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--fx-red);
-  font-size: 11.5px;
-  font-weight: 700;
-}
-@keyframes fx-jolt {
-  25% {
-    transform: translateX(-4px);
-  }
-  50% {
-    transform: translateX(3px);
-  }
-  75% {
-    transform: translateX(-1px);
-  }
-}
-
-/* Stalled: hazard stripes and the reason in mono. */
-.fx-card.is-stalled {
-  background:
-    repeating-linear-gradient(135deg, #f5c54212 0 10px, transparent 10px 20px),
-    var(--c-1a1612, #1a1612);
-  box-shadow: inset 3px 0 0 var(--fx-amber);
-}
-.fx-stall {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.fx-stall strong {
-  color: var(--fx-amber);
-  font-size: 11.5px;
-  letter-spacing: 0.08em;
-}
-.fx-stall .mono {
-  color: var(--dim);
-}
-.fx-retry {
-  color: var(--fx-amber);
-  background: color-mix(in srgb, var(--fx-amber) 14%, transparent);
-}
-.fx-card.is-broken {
-  opacity: 0.7;
-}
-
-/* Shipped: a compact row each. */
-.fx-shipped {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 8px 9px;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--fx-green) 6%, var(--c-1a1612, #1a1612));
-  color: var(--fx-green);
-  cursor: pointer;
-  flex: none;
-}
-.fx-shipped:hover {
-  background: color-mix(in srgb, var(--fx-green) 11%, var(--c-1a1612, #1a1612));
-}
-.fx-shipped .fx-title {
-  font-size: 12px;
-  font-weight: 600;
-}
-.fx-shipped.closed {
-  color: var(--dim2);
-  background: var(--c-161310, #161310);
-}
 .fx-pr {
-  align-self: flex-start;
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
   color: var(--fx-green);
   text-decoration: none;
@@ -579,7 +622,6 @@ button.fx-title:hover {
   text-decoration: underline;
 }
 
-/* ——— The floor's header buttons: each says what it does ——— */
 .fx-head-btn {
   height: 30px;
   padding: 0 10px;
@@ -887,32 +929,6 @@ button.fx-title:hover {
   animation: fx-breathe 2.4s ease-in-out infinite;
 }
 
-/* Narrow floors stack the lanes, with Waiting on you first and its cards two across. */
-@container floor (max-width: 1180px) {
-  .fx-lanes {
-    display: flex;
-    flex-direction: column;
-    overflow-y: auto;
-  }
-  .fx-lane {
-    flex: none;
-    min-height: auto;
-  }
-  .fx-lane.empty {
-    display: none;
-  }
-  .fx-lane.needs-human {
-    order: -1;
-  }
-  .fx-lane.needs-human .fx-lane-body {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-  }
-  .fx-lane-body {
-    overflow: visible;
-  }
-}
-
 /* Effects off or reduced: no shakes, smoulders or sweeps. */
 .app.still .fx-smoulder,
 .app.still .fx-copper-dot,
@@ -947,7 +963,7 @@ button.fx-title:hover {
 }
 .fx-skel-card {
   flex: none;
-  height: 92px;
+  height: 128px;
   border-radius: 10px;
 }
 .fx-down {
@@ -1119,7 +1135,8 @@ button.fx-title:hover {
   gap: 14px;
   padding: 12px 16px;
   border-radius: 10px;
-  background: var(--c-171411, #171411);
+  background: var(--panel2);
+  border: 1px solid var(--line2);
   text-align: left;
   color: var(--dim);
 }
@@ -1128,10 +1145,11 @@ button.fx-title:hover {
 }
 .wz-repo.on {
   background: var(--c-2a231d, #2a231d);
+  border-color: var(--orange);
   color: var(--ink);
 }
 .wz-repo:disabled {
-  opacity: 0.55;
+  opacity: 0.72;
   cursor: default;
 }
 .wz-repo .strong {

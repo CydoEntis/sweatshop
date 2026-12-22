@@ -1,7 +1,6 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { compactNumber, folderColor, minSec, shortAgo } from "../../shared/format";
 import { AgentLogo, ICON, Stroke } from "../../shared/ui/Icons";
-import { Dots } from "../../shared/ui/Dots";
 import { approveTo, cardState, chipName, GATE, jobLabel, prLink, sendBackTo, type CardState, type FloorJob } from "./line";
 import type { FactoryAct } from "../../shared/api";
 import { SENT_BACK_MS } from "./useFactory";
@@ -21,10 +20,9 @@ const FLAG: Record<string, { d: string; title: string }> = {
   security: { d: ICON.shield, title: "Touches security: a security reviewer reads it too" },
 };
 
-/** The id, repo, risk and flags along a card's top. */
+/** The id, repo and flags along a card's top. */
 function CardTop({ job, many }: { job: FloorJob; many: boolean }) {
   const j = job.view.job;
-  const risk = j?.risk ? RISK[j.risk] : undefined;
   return (
     <div className="fx-card-top">
       <span className="mono fx-id">{jobLabel(job.view)}</span>
@@ -35,7 +33,6 @@ function CardTop({ job, many }: { job: FloorJob; many: boolean }) {
         </span>
       )}
       <span className="grow" />
-      {risk && <span className={`fx-risk ${risk.cls}`}>{risk.name}</span>}
       {j?.flags.map((f) =>
         FLAG[f] ? (
           <span key={f} className="fx-flag" title={FLAG[f].title}>
@@ -45,6 +42,42 @@ function CardTop({ job, many }: { job: FloorJob; many: boolean }) {
       )}
     </div>
   );
+}
+
+type Chip = { tone: string; name: string };
+
+const CHIPS: Record<string, Chip> = {
+  working: { tone: "running", name: "Running" },
+  reading: { tone: "running", name: "Reading" },
+  queued: { tone: "queued", name: "Queued" },
+  waiting: { tone: "waiting", name: "Waiting" },
+  unread: { tone: "waiting", name: "Needs ticket" },
+  sentBack: { tone: "sent", name: "Sent back" },
+  stalled: { tone: "stalled", name: "Stalled" },
+  shipped: { tone: "shipped", name: "Shipped" },
+  closed: { tone: "closed", name: "Closed" },
+  broken: { tone: "closed", name: "Broken" },
+};
+
+/** The state chip: its colour is the first thing to read on a card. */
+const stateChip = (kind: string): Chip => CHIPS[kind] ?? { tone: "closed", name: "Broken" };
+
+/** The one line under the title; the whole text is in the job's drawer. */
+function summaryOf(state: CardState, rounds: number): string {
+  switch (state.kind) {
+    case "reading":
+      return "Reading the ticket";
+    case "working":
+      return state.doing;
+    case "sentBack":
+      return `Round ${rounds}: fixing what review found`;
+    case "waiting":
+      return state.note ? `${state.reason} · ${state.note}` : state.reason;
+    case "shipped":
+      return "";
+    default:
+      return state.why;
+  }
 }
 
 /** Pass and fail chips for each round's reviewers; older rounds fade. */
@@ -72,7 +105,7 @@ export function Rounds({ job, all = false }: { job: FloorJob; all?: boolean }) {
 }
 
 /** Tokens, time and the jump to the job's details along a card's foot. */
-function CardFoot({ job, state, now, acts }: { job: FloorJob; state: CardState; now: number; acts: CardActs }) {
+function CardFoot({ job, state, now, acts, children }: { job: FloorJob; state: CardState; now: number; acts: CardActs; children?: ReactNode }) {
   const j = job.view.job;
   const since = state.kind === "working" ? state.since : null;
   return (
@@ -83,6 +116,7 @@ function CardFoot({ job, state, now, acts }: { job: FloorJob; state: CardState; 
       <span className="mono dim">{compactNumber(j?.tokens ?? 0)}</span>
       {since && <span className="mono dim fx-time">{minSec(now - since)}</span>}
       <span className="grow" />
+      {children}
       <button type="button" className="fx-jump" title="Open the job" aria-label="Open the job" onClick={() => acts.open(job.view.dir)}>
         <Stroke d={ICON.out} size={13} width={2.2} />
       </button>
@@ -130,88 +164,77 @@ function QuickDecide({ job, acts }: { job: FloorJob; acts: CardActs }) {
 export function ShippedRow({ job, now, acts }: { job: FloorJob; now: number; acts: CardActs }) {
   const j = job.view.job;
   const state = cardState(job.view, false, undefined);
+  const chip = stateChip(state.kind);
   const link = prLink(job.repo, j?.pr ?? null);
   const finished = job.view.notes.finished;
   return (
-    <div className={`fx-shipped${state.kind === "closed" ? " closed" : ""}`} onClick={() => acts.open(job.view.dir)}>
-      <div className="row gap6">
-        <Stroke d={state.kind === "closed" ? ICON.close : ICON.tick} size={12} width={2.8} />
+    <article className={`fx-card is-${state.kind}`} aria-label={`${jobLabel(job.view)}: ${j?.title ?? ""}`}>
+      <div className="fx-card-top">
         <span className="mono fx-id">{jobLabel(job.view)}</span>
         <span className="grow" />
-        {finished && <span className="tiny faint">{shortAgo(now - finished * 1000)}</span>}
+        {finished && <span className="tiny dim">{shortAgo(now - finished * 1000)}</span>}
       </div>
-      <span className="fx-title clamp2">{j?.title}</span>
-      {state.kind === "closed" && <span className="tiny dim">{state.why}</span>}
-      {link && j?.pr && (
-        <a className="fx-pr mono" href={link} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
-          PR #{j.pr} <Stroke d={ICON.out} size={10} width={2.4} />
-        </a>
-      )}
-    </div>
+      <button type="button" className="fx-title clamp2" onClick={() => acts.open(job.view.dir)}>
+        {j?.title}
+      </button>
+      <div className="fx-chips">
+        <span className={`fx-state ${chip.tone}`}>{chip.name}</span>
+      </div>
+      <span className="fx-sum" title={state.kind === "closed" ? state.why : ""}>
+        {state.kind === "closed" ? state.why : "Pull request out"}
+      </span>
+      <div className="fx-card-foot">
+        {link && j?.pr && (
+          <a className="fx-pr mono" href={link} target="_blank" rel="noreferrer">
+            PR #{j.pr} <Stroke d={ICON.out} size={10} width={2.4} />
+          </a>
+        )}
+        <span className="grow" />
+        <button type="button" className="fx-jump" title="Open the job" aria-label="Open the job" onClick={() => acts.open(job.view.dir)}>
+          <Stroke d={ICON.out} size={13} width={2.2} />
+        </button>
+      </div>
+    </article>
   );
 }
 
-/** One job on the line, drawn for what it's doing now. */
-export function JobCard({ job, active, held, many, dense, now, sentBackAt, acts }: { job: FloorJob; active: boolean; held?: string; many: boolean; dense: boolean; now: number; sentBackAt?: number; acts: CardActs }) {
+/** One job on the line, drawn for what it's doing now: always the same parts, so the cards line up. */
+export function JobCard({ job, active, held, many, now, sentBackAt, acts }: { job: FloorJob; active: boolean; held?: string; many: boolean; now: number; sentBackAt?: number; acts: CardActs }) {
   const state = cardState(job.view, active, held);
   const j = job.view.job;
   const fresh = sentBackAt !== undefined && now - sentBackAt < SENT_BACK_MS;
   const kind = fresh ? "sentBack" : state.kind;
   const title = state.kind === "reading" ? `Reading ${jobLabel(job.view)}…` : state.kind === "unread" ? "Couldn't read the ticket" : (j?.title ?? "A broken job");
+  const chip = stateChip(kind);
+  const risk = j?.risk ? RISK[j.risk] : undefined;
+  const summary = summaryOf(state, j?.rounds.length ?? 1);
   return (
-    <article className={`fx-card is-${kind}${dense ? " dense" : ""}`} aria-label={`${jobLabel(job.view)}: ${title}`}>
+    <article className={`fx-card is-${kind}`} aria-label={`${jobLabel(job.view)}: ${title}`}>
       <CardTop job={job} many={many} />
       <button type="button" className={`fx-title clamp2${state.kind === "reading" ? " muted" : ""}`} onClick={() => acts.open(job.view.dir)}>
         {title}
       </button>
-      {state.kind === "reading" && (
-        <span className="fx-doing row gap6">
-          <Dots color="var(--dim2)" small /> Reading the ticket
-        </span>
-      )}
-      {state.kind === "working" && (
-        <>
-          <span className="fx-doing">{state.doing}</span>
-          <span className="fx-bar" aria-hidden>
-            <i />
-          </span>
-        </>
-      )}
-      {state.kind === "queued" && <span className="fx-doing faint">{state.why}</span>}
-      {(kind === "sentBack" || state.kind === "sentBack") && (
-        <span className="fx-sent">
-          <Stroke d={ICON.back} size={12} width={2.4} /> Sent back · round {j?.rounds.length ?? 1}
-        </span>
-      )}
-      {state.kind === "unread" &&
-        (dense ? (
-          <button type="button" className="btn-hot fx-paste-open" onClick={() => acts.open(job.view.dir)}>
+      <div className="fx-chips">
+        <span className={`fx-state ${chip.tone}`}>{chip.name}</span>
+        {risk && <span className={`fx-risk ${risk.cls}`}>{risk.name}</span>}
+      </div>
+      <span className={`fx-sum${state.kind === "stalled" || state.kind === "broken" ? " mono" : ""}`} title={summary}>
+        {summary}
+      </span>
+      <CardFoot job={job} state={state} now={now} acts={acts}>
+        {state.kind === "unread" && (
+          <button type="button" className="fx-act primary" onClick={() => acts.open(job.view.dir)}>
             Paste text
           </button>
-        ) : (
-          <PasteBox job={job} acts={acts} why={state.why} />
-        ))}
-      {state.kind === "waiting" && (
-        <div className="fx-wait">
-          <strong className="clamp2">{state.reason}</strong>
-          {!dense && state.note && <span className="tiny dim clamp2">{state.note}</span>}
-          <QuickDecide job={job} acts={acts} />
-        </div>
-      )}
-      {state.kind === "stalled" && (
-        <div className="fx-stall">
-          <span className="col grow minw0">
-            <strong>STALLED</strong>
-            {!dense && <span className="mono tiny clamp2">{state.why}</span>}
-          </span>
-          <button type="button" className="fx-retry" title="Try it again" aria-label="Try it again" onClick={() => acts.act({ do: "retry", job: job.view.dir })}>
-            <Stroke d={ICON.retry} size={14} width={2.4} />
+        )}
+        {state.kind === "stalled" && (
+          <button type="button" className="fx-act primary" title="Try it again" onClick={() => acts.act({ do: "retry", job: job.view.dir })}>
+            <Stroke d={ICON.retry} size={13} width={2.4} />
+            Retry
           </button>
-        </div>
-      )}
-      {state.kind === "broken" && <span className="mono tiny dim clamp2">{state.why}</span>}
-      {!dense && <Rounds job={job} />}
-      <CardFoot job={job} state={state} now={now} acts={acts} />
+        )}
+        {state.kind === "waiting" && <QuickDecide job={job} acts={acts} />}
+      </CardFoot>
     </article>
   );
 }

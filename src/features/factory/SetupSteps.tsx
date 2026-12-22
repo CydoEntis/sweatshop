@@ -53,7 +53,7 @@ export function RepoStep({ form, paths, repos, onPick, onChoose }: { form: Form;
           const f = facts[path];
           const has = repos.some((r) => r.settings.path === path && r.config);
           const why = has ? "Has a factory" : !f ? "Reading…" : "problem" in f ? f.problem : !f.repo ? "Not a git repo" : undefined;
-          const where = f && !("problem" in f) && f.repo ? `${f.github ?? "No GitHub remote"} · ${f.branch ?? "no branch"}` : why;
+          const where = !has && f && !("problem" in f) && f.repo ? `${f.github ?? "No GitHub remote"} · ${f.branch ?? "no branch"}` : why;
           const blocked = has || (f !== undefined && ("problem" in f || !f.repo));
           const on = form.repo === path;
           return (

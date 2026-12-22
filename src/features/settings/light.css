@@ -2,6 +2,8 @@
    The shades flip through their variables (theme.ts). This darkens the colours written for a dark
    page, so they still read on a light one. */
 :root[data-mode="light"] {
+  --pop-shadow: 0 2px 10px #2a1c0e14;
+  --pop-shadow-lg: 0 4px 18px #2a1c0e1a;
   --yellow: #7d5c00;
   --orange: #9a4c00;
   --red: #c4001f;
@@ -23,6 +25,14 @@
   --fx-red: #c4001f;
   --fx-amber: #7d5c00;
   --fx-green: #0f6e45;
+  --fx-blue: #1d5fc4;
+  --fx-violet: #6a45b8;
+  --fx-cyan: #0b6f8f;
+}
+
+/* A factory card stands out from its lane. */
+:root[data-mode="light"] .fx-card {
+  --card: #fffefb;
 }
 
 /* Code */
@@ -81,7 +91,7 @@
 :root[data-mode="light"] :is(.mach-pill.online, .chip-good, .room-mark.ok, .trophy-when) {
   color: #0f6e45;
 }
-:root[data-mode="light"] :is(.mach-pill.online.warn, .ach-kicker, .btw-tag, .skill-opt svg, .set-trophies) {
+:root[data-mode="light"] :is(.mach-pill.online.warn, .ach-kicker, .skill-opt svg, .set-trophies) {
   color: #7a5a00;
 }
 /* Heat colours set from the app: the same hues, deeper. */

@@ -1,6 +1,8 @@
 /* Sweatshop: a dark factory floor that gets hotter as the boss gets angrier. */
 
 :root {
+  --pop-shadow: 0 6px 20px #00000059;
+  --pop-shadow-lg: 0 10px 32px #00000066;
   --bg: var(--c-0a0908, #0a0908);
   --panel: var(--c-110f0d, #110f0d);
   --panel2: var(--c-161310, #161310);
