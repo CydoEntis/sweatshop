@@ -1,8 +1,8 @@
-import { CHAT_SIZES, CHAT_WIDTHS,FONTS, THEMES, UI_SCALES, themeShades, twinOf, type ThemeId } from "./theme";
+import { CHAT_SIZES, CHAT_WIDTHS,FONTS, THEMES, UI_SCALES, themeShades, type ThemeId } from "./theme";
 import type { Settings } from "../../shared/types";
 import { EFFECT_LEVELS } from "../rage/effects";
 import { Select } from "../../shared/ui/Select";
-import { Row, Seg } from "./controls";
+import { Row } from "./controls";
 
 export const EFFECTS = EFFECT_LEVELS;
 
@@ -40,34 +40,37 @@ export function LookControls({ look, onChange, reducedBySystem }: { look: Look; 
   );
 }
 
-const MODES = [
-  { id: "dark", name: "Dark" },
-  { id: "light", name: "Light" },
-] as const;
+const GROUPS = [
+  { name: "Dark", has: (t: (typeof THEMES)[number]) => !t.light && !t.mid },
+  { name: "Mid", has: (t: (typeof THEMES)[number]) => Boolean(t.mid) },
+  { name: "Light", has: (t: (typeof THEMES)[number]) => Boolean(t.light) },
+];
 
 function ThemePicks({ theme, onPick }: { theme: ThemeId; onPick: (theme: ThemeId) => void }) {
-  const light = Boolean(THEMES.find((t) => t.id === theme)?.light);
   return (
-    <div className="col gap6">
+    <div className="col gap10">
       <span className="strong">Theme</span>
-      {/* Switching keeps the same look, on the other side. */}
-      <Seg label="Light or dark" value={light ? "light" : "dark"} options={MODES} onPick={(mode) => (mode === "light") !== light && onPick(twinOf(theme))} />
-      <div className="themes" role="radiogroup" aria-label="Theme">
-        {THEMES.filter((t) => Boolean(t.light) === light).map((t) => {
-          const shades = themeShades(t.id);
-          return (
-            <button key={t.id} type="button" role="radio" aria-checked={theme === t.id} className={`theme-pick${theme === t.id ? " on" : ""}`} onClick={() => onPick(t.id)}>
-              <span className="theme-swatch" style={{ backgroundColor: shades[SWATCH[0]] }} aria-hidden>
-                <span style={{ background: shades[SWATCH[1]] }} />
-                <span style={{ background: shades[SWATCH[2]] }} />
-                <span className="theme-hot" />
-              </span>
-              <span className="strong small">{t.name}</span>
-              <span className="tiny dim">{t.desc}</span>
-            </button>
-          );
-        })}
-      </div>
+      {GROUPS.map((g) => (
+        <div key={g.name} className="col gap6">
+          <span className="tiny dim">{g.name}</span>
+          <div className="themes" role="radiogroup" aria-label={`${g.name} themes`}>
+            {THEMES.filter(g.has).map((t) => {
+              const shades = themeShades(t.id);
+              return (
+                <button key={t.id} type="button" role="radio" aria-checked={theme === t.id} className={`theme-pick${theme === t.id ? " on" : ""}`} onClick={() => onPick(t.id)}>
+                  <span className="theme-swatch" style={{ backgroundColor: shades[SWATCH[0]] }} aria-hidden>
+                    <span style={{ background: shades[SWATCH[1]] }} />
+                    <span style={{ background: shades[SWATCH[2]] }} />
+                    <span className="theme-hot" style={t.accent ? { background: t.accent } : undefined} />
+                  </span>
+                  <span className="strong small">{t.name}</span>
+                  <span className="tiny dim">{t.desc}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

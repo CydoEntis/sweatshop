@@ -81,12 +81,12 @@ const TOAST_MS = 2600;
 /** Calm, Stern, Livid, UNHINGED, and boiling over. */
 const MAIN_BG = [
   "var(--bg)",
-  "linear-gradient(to top, #FF9F1C14, transparent 35%), var(--bg)",
+  "linear-gradient(to top, color-mix(in srgb, var(--accent) 8%, transparent), transparent 35%), var(--bg)",
   "linear-gradient(to top, #FF5A1F2E, transparent 45%), radial-gradient(ellipse 120% 70% at 50% 100%, #FF5A1F24, var(--bg) 78%)",
   "linear-gradient(to top, #FF1F3D44, transparent 55%), radial-gradient(ellipse 120% 70% at 50% 100%, #FF1F3D4D, var(--bg) 78%)",
   "linear-gradient(to top, #FF1F3D66, transparent 65%), radial-gradient(ellipse 120% 80% at 50% 100%, #FF1F3D66, var(--bg) 80%)",
 ] as const;
-const VIGNETTE = ["none", "inset 0 0 0 1px #FF9F1C14", "inset 0 0 80px #FF5A1F26", "inset 0 0 140px #FF1F3D40", "inset 0 0 180px #FF1F3D66"] as const;
+const VIGNETTE = ["none", "inset 0 0 0 1px color-mix(in srgb, var(--accent) 8%, transparent)", "inset 0 0 80px #FF5A1F26", "inset 0 0 140px #FF1F3D40", "inset 0 0 180px #FF1F3D66"] as const;
 const TOP_BAR = ["3px", "4px", "6px", "8px", "8px"] as const;
 
 type ModalId = "fire" | "clean" | "scrap" | "settings" | "tokens" | "hall" | "crew" | "trophies";

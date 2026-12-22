@@ -19,14 +19,14 @@
   --pg-green: #0f6e45;
   --pg-red: #b3261e;
   --pg-purple: #6a45b8;
-  --pg-blue: #1d5fc4;
+  --pg-blue: #1a5ab8;
 }
 :root[data-mode="light"] :is(.fx-floor, .fx-scrim, .side, .modal) {
   --copper: #944a00;
   --fx-red: #c4001f;
   --fx-amber: #7d5c00;
   --fx-green: #0f6e45;
-  --fx-blue: #1d5fc4;
+  --fx-blue: #1a5ab8;
   --fx-violet: #6a45b8;
   --fx-cyan: #0b6f8f;
 }
@@ -81,7 +81,7 @@
 
 /* Small coloured labels */
 :root[data-mode="light"] :is(.md-link, .machine-name, .sc-machine, .st-home, .stopped-note) {
-  color: #1d5fc4;
+  color: #1a5ab8;
 }
 :root[data-mode="light"] :is(.handover-head, .dept, .sc-branch.wt, .wt-branch) {
   color: #6a45b8;
