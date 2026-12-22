@@ -100,7 +100,7 @@ function itemFor(spot: TicketSpot): SpotItem {
     spot.tracker === "linear"
       ? spot.team
         ? `Team ${spot.team}`
-        : "All teams"
+        : "All open"
       : spot.tracker === "plane"
         ? spot.project
         : folderName(spot.repo);
@@ -162,7 +162,7 @@ export function useTickets({
     base?.tracker === "linear" && project ? { ...base, project } : base;
   const id = item?.id ?? "";
 
-  /** The Linear projects to narrow by: the team's, or every team's for All teams. */
+  /** The Linear projects to narrow by: the team's, or every team's for All open. */
   const projectChoices = useMemo(() => {
     if (base?.tracker !== "linear") return [];
     const from = base.team

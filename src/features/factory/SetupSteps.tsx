@@ -255,7 +255,7 @@ export function TicketsStep({ form, set, reach, onCheck, head, foot, onConnectin
               Reads one Markdown file per ticket from <code>.factory/tickets/</code> in the repo, named by its id.
             </p>
           )}
-          {form.tracker === "linear" && chips && <Chips label="Which team" chips={[{ id: "", code: "ALL", name: "All teams" }, ...chips]} value={form.project.trim()} onPick={pick} />}
+          {form.tracker === "linear" && chips && <Chips label="Which team" chips={[{ id: "", code: "ALL", name: "All open" }, ...chips]} value={form.project.trim()} onPick={pick} />}
           {form.tracker === "plane" && chips && (chips.length ? <Chips label="Which project" chips={chips} value={form.project.trim()} onPick={pick} /> : <p className="small dim">No Plane projects to read. Manage the connection in Settings.</p>)}
           <ReachBar reach={reach} onCheck={onCheck} />
         </>
