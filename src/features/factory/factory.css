@@ -9,9 +9,6 @@
   --fx-red: #ff3d3d;
   --fx-amber: #f5c542;
   --fx-green: #6fd6a8;
-  --fx-blue: #5aaaf0;
-  --fx-violet: #a08ae6;
-  --fx-cyan: #4cc9d2;
 }
 
 .icon-btn {
@@ -160,44 +157,43 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--tint) 7%, var(--panel));
-  border: 1px solid color-mix(in srgb, var(--tint) 24%, var(--line2));
-  box-shadow: inset 0 3px 0 var(--tint);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--tint) 11%, var(--panel));
 }
 .fx-lane.intake {
-  --tint: var(--fx-blue);
+  --tint: var(--ph-intake);
 }
 .fx-lane.spec {
-  --tint: var(--fx-violet);
+  --tint: var(--ph-spec);
 }
 .fx-lane.build {
-  --tint: var(--fx-amber);
+  --tint: var(--ph-build);
 }
 .fx-lane.review {
-  --tint: var(--fx-cyan);
+  --tint: var(--ph-review);
 }
 .fx-lane.approve {
-  --tint: var(--fx-green);
+  --tint: var(--ph-approve);
 }
 .fx-lane.needs-human {
-  --tint: var(--copper);
+  --tint: var(--ph-needs-human);
 }
 .fx-lane.done {
-  --tint: var(--fx-green);
+  --tint: var(--ph-done);
 }
 .fx-lane > header {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 14px 10px 10px 12px;
+  padding: 12px 10px 10px 12px;
   font-size: 13px;
   font-weight: 700;
   color: var(--ink);
 }
 .fx-lane-n {
   font-size: 11px;
-  color: var(--tint);
+  font-weight: 700;
+  color: color-mix(in srgb, var(--tint) 72%, var(--ink));
 }
 .fx-lane-name {
   white-space: nowrap;
@@ -209,16 +205,15 @@
   min-width: 22px;
   padding: 0 6px;
   border-radius: 11px;
-  background: color-mix(in srgb, var(--tint) 18%, var(--panel2));
-  color: var(--ink);
+  background: color-mix(in srgb, var(--tint) 24%, transparent);
+  color: color-mix(in srgb, var(--tint) 40%, var(--ink));
   font-size: 11.5px;
   text-align: center;
   line-height: 20px;
 }
 .fx-lane:not(.busy) .fx-lane-count {
-  background: transparent;
-  color: var(--dim2);
-  box-shadow: inset 0 0 0 1px var(--line2);
+  background: color-mix(in srgb, var(--tint) 10%, transparent);
+  color: var(--dim);
 }
 /* The gear on a station's lane opens that station in the settings. */
 .fx-lane-gear {
@@ -231,13 +226,14 @@
 }
 .fx-lane-empty {
   margin: 0;
-  padding: 18px 12px;
-  border: 1.5px dashed var(--line2);
-  border-radius: 10px;
-  text-align: center;
+  padding: 22px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
   font-size: 12px;
-  line-height: 1.4;
   color: var(--dim2);
+  opacity: 0.8;
 }
 /* A clear floor's Intake lane: the way to put the first tickets on the line. */
 .fx-lane-add {
@@ -267,7 +263,6 @@
 
 /* ——— Cards: the same parts in the same places, so a lane reads as a column ——— */
 .fx-card {
-  --edge: var(--line2);
   --card: var(--raise);
   position: relative;
   text-align: left;
@@ -275,12 +270,8 @@
   flex-direction: column;
   gap: 7px;
   padding: 10px 12px 9px;
-  border-radius: 10px;
+  border-radius: 6px;
   background: var(--card);
-  border: 1px solid var(--line2);
-  box-shadow:
-    inset 3px 0 0 var(--edge),
-    var(--pop-shadow);
   overflow: hidden;
   flex: none;
 }
@@ -443,7 +434,6 @@ button.fx-title:hover {
   gap: 8px;
   min-height: 28px;
   padding-top: 7px;
-  border-top: 1px solid var(--line);
   font-size: 11px;
 }
 .fx-crew {
@@ -505,28 +495,17 @@ button.fx-title:hover {
   background: color-mix(in srgb, var(--fx-red) 13%, transparent);
 }
 
-/* The card's colour by state: an edge down the left, and a wash for the ones that need a look. */
-.fx-card.is-running,
-.fx-card.is-working,
-.fx-card.is-reading {
-  --edge: var(--fx-amber);
-}
+/* The card's colour by state: a wash for the ones that need a look. */
 .fx-card.is-waiting,
 .fx-card.is-unread {
-  --edge: var(--copper);
   background: color-mix(in srgb, var(--copper) 11%, var(--card));
 }
 .fx-card.is-sentBack {
-  --edge: var(--fx-red);
   background: color-mix(in srgb, var(--fx-red) 10%, var(--card));
   animation: fx-jolt 0.4s ease-out;
 }
 .fx-card.is-stalled {
-  --edge: var(--fx-red);
   background: color-mix(in srgb, var(--fx-red) 10%, var(--card));
-}
-.fx-card.is-shipped {
-  --edge: var(--fx-green);
 }
 .fx-card.is-broken,
 .fx-card.is-closed {
@@ -1741,4 +1720,28 @@ button.fx-title:hover {
 }
 .fx-rev-area {
   width: 200px;
+}
+
+/* ——— Phase colours: one swatch row per phase in the factory settings ——— */
+.fx-phase-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.fx-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  background: var(--swatch);
+}
+.fx-swatch.default {
+  background: color-mix(in srgb, var(--swatch) 55%, transparent);
+}
+.fx-swatch[aria-pressed="true"] {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.fx-phase-actions {
+  margin-top: 14px;
 }

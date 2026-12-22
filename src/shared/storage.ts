@@ -63,6 +63,7 @@ const DEFAULT_SETTINGS: Settings = {
   chatWidth: "normal",
   sideView: DEFAULT_SIDE_VIEW,
   sandbox: "off",
+  phaseColors: {},
 };
 
 /** What each save holds, in the boss's words, for "Couldn't save your …". */
@@ -133,6 +134,7 @@ export function loadSettings(): Settings {
     voice: { ...DEFAULT_SETTINGS.voice, ...saved.voice },
     sideView: { ...DEFAULT_SIDE_VIEW, ...saved.sideView },
     machines: saved.machines ?? [],
+    phaseColors: saved.phaseColors && typeof saved.phaseColors === "object" ? saved.phaseColors : {},
     sandbox: sandboxMode(saved.sandbox),
     effects: effectsLevel(saved.effects),
   };

@@ -5,6 +5,8 @@ import { ICON, Stroke } from "../../shared/ui/Icons";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import { AgentSection, CheckTimeRow, LimitsSection, PullsSection } from "./EditorSections";
 import { LineEditor } from "./LineEditor";
+import { PALETTE, PhaseColorsSection } from "./PhaseColorsSection";
+import type { PhaseColors } from "./phaseColors";
 import { lineProblem, sameLine, type TileKey } from "./lineEdit";
 import { formOf, toSetup, type Form } from "./setupForm";
 import { CommandsStep, TicketsStep } from "./SetupSteps";
@@ -16,6 +18,7 @@ const SECTIONS = [
   { id: "limits", label: "Limits", icon: ICON.shield, sub: "How much it does at once, and when it asks you." },
   { id: "checks", label: "Commands & checks", icon: ICON.tick, sub: "What runs before each job, and what proves a change works." },
   { id: "tickets", label: "Tickets", icon: ICON.ticket, sub: "Where this factory's tickets come from. Sweatshop only reads them." },
+  { id: "phases", label: "Phase colours", icon: PALETTE, sub: "The colour of each phase on the floor. Default follows your theme." },
   { id: "prs", label: "Pull requests", icon: ICON.pull, sub: "What finished work looks like." },
 ] as const;
 type Section = (typeof SECTIONS)[number]["id"];
@@ -29,7 +32,7 @@ type Saving = { state: "idle" | "saving" | "saved" } | { state: "failed"; proble
  * made, so there's no Save button to forget. `station` opens The line on that station, for the
  * floor's Edit buttons.
  */
-export function FactorySettings({ repo, station, budget, onBudget, onBack }: { repo: RepoView; station?: TileKey; budget: number | null; onBudget: (tokens: number | null) => void; onBack: () => void }) {
+export function FactorySettings({ repo, station, budget, onBudget, phaseColors, onPhaseColors, onBack }: { repo: RepoView; station?: TileKey; budget: number | null; onBudget: (tokens: number | null) => void; phaseColors: PhaseColors; onPhaseColors: (next: PhaseColors) => void; onBack: () => void }) {
   const [form, setForm] = useState<Form>(() => formOf(repo));
   const [section, setSection] = useState<Section>("line");
   const [view, setView] = useState<LineView>();
@@ -124,6 +127,7 @@ export function FactorySettings({ repo, station, budget, onBudget, onBack }: { r
               </>
             )}
             {section === "tickets" && <TicketsStep form={form} set={set} reach={reach.reach} onCheck={reach.check} />}
+            {section === "phases" && <PhaseColorsSection colors={phaseColors} onChange={onPhaseColors} />}
             {section === "prs" && <PullsSection form={form} set={set} />}
           </div>
         </div>

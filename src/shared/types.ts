@@ -299,6 +299,8 @@ export type Settings = {
   sideView: SideView;
   /** How new sessions are fenced in, until changed in the new session's pickers. */
   sandbox: SandboxMode;
+  /** The factory floor's colour for each phase, as #rrggbb by phase id; a phase left out follows the theme. */
+  phaseColors: Record<string, string>;
 };
 
 /** Where notification cards sit: top or bottom, then left, middle or right. */
