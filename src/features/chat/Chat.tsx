@@ -137,6 +137,17 @@ function useFollowLatest(project: Project, stopAbove: number) {
   const lastOrderId = project.messages.findLast((m) => m.kind === "order")?.id;
   useLayoutEffect(() => {
     follow(true);
+    pin();
+    // The box shrinks once its words are sent and the reply starts below the order, a frame or two
+    // later: pin again then, so the order never ends up under the box.
+    let frames = 3;
+    let id = 0;
+    const again = () => {
+      if (stick.current) pin();
+      if (--frames > 0) id = requestAnimationFrame(again);
+    };
+    id = requestAnimationFrame(again);
+    return () => cancelAnimationFrame(id);
   }, [project.id, lastOrderId]);
   useLayoutEffect(() => {
     if (stick.current) pin();

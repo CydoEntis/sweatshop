@@ -31,6 +31,7 @@
 }
 .where .sub {
   display: flex;
+  white-space: nowrap;
   align-items: center;
   gap: 6px;
   color: var(--c-968c7f, #968c7f);

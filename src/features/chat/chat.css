@@ -4,6 +4,10 @@
 .convo {
   flex: 1;
   min-height: 0;
+  /* The chat pins itself to the newest text. The browser's own scroll anchoring would shift it up
+     when an older reply shrinks (its buttons go once it's no longer the last), which reads as the
+     boss scrolling away and leaves a just-sent order under "Back to the latest". */
+  overflow-anchor: none;
   --fade: 36px;
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade), #000 calc(100% - var(--fade)), transparent 100%);
   mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade), #000 calc(100% - var(--fade)), transparent 100%);

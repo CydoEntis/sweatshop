@@ -211,7 +211,7 @@ export function PaneHead(props: {
             {bucket !== "idle" && (
               <>
                 {" · "}
-                <span className={`state ${bucket}`}>{bucket === "working" ? "working" : "needs you"}</span>
+                <span className={`state${bucket === "working" ? "" : " needs"}`}>{bucket === "working" ? "working" : "needs you"}</span>
               </>
             )}
             {project.foreman && (
