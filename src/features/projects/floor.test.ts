@@ -226,3 +226,36 @@ describe("marking where tool calls fall in the text", () => {
     expect(r.marks).toEqual([8]);
   });
 });
+
+describe("a chat's context", () => {
+  const events = (list: WorkEvent[]) => {
+    const p = { ...freshProject(), fresh: false, foreman: { badge: "4120", sessionId: "s", shouts: 0 } };
+    let s = floorReducer({ projects: [] }, { type: "add", project: p });
+    s = floorReducer(s, { type: "order", projectId: p.id, order: order(), reply: { ...reply(), who: "4120", compact: true } });
+    for (const event of list) s = floorReducer(s, { type: "event", projectId: p.id, replyId: "r1", event, now: 1 });
+    return { s, id: p.id };
+  };
+
+  it("follows what the agent reports, keeping the window it gave earlier", () => {
+    const { s } = events([
+      { type: "context", tokens: 120_000, window: null },
+      { type: "context", tokens: null, window: 1_000_000 },
+    ]);
+    expect(s.projects[0]?.context).toEqual({ tokens: 120_000, window: 1_000_000 });
+  });
+
+  it("notes a compaction on the reply and drops the old size when the new one isn't known", () => {
+    const { s } = events([
+      { type: "context", tokens: 180_000, window: 200_000 },
+      { type: "compacted", before: 180_000, after: null },
+    ]);
+    expect(s.projects[0]?.context).toBeUndefined();
+    expect(s.projects[0]?.messages.find((m): m is Reply => m.kind === "reply")?.compacted).toEqual({ before: 180_000, after: undefined });
+  });
+
+  it("is forgotten with the session", () => {
+    const { s, id } = events([{ type: "context", tokens: 5000, window: null }]);
+    const gone = floorReducer(s, { type: "foreman", projectId: id, foreman: { badge: "4120", shouts: 0 } });
+    expect(gone.projects[0]?.context).toBeUndefined();
+  });
+});

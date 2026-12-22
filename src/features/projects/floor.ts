@@ -179,8 +179,11 @@ export function applyEvent(reply: Reply, event: WorkEvent, now: number): Reply {
       return { ...reply, done: true, cut: true, lost: event.lost || undefined, endedAt: now, crew: event.lost ? cutOff(reply.crew, now, LOST_REASON) : sendHome(reply.crew, now) };
     case "done":
       return { ...reply, done: true, endedAt: now, crew: cutOff(reply.crew, now, CUT_OFF_REASON) };
+    case "compacted":
+      return { ...reply, compacted: { before: event.before ?? undefined, after: event.after ?? undefined } };
     case "session":
     case "usage":
+    case "context":
       return reply;
   }
 }
@@ -194,6 +197,13 @@ function mapReplies(project: Project, change: (r: Reply) => Reply): Project {
 }
 
 const keepRecent = (messages: Message[]) => messages.slice(-MAX_MESSAGES_KEPT);
+
+/** The chat's context size, as this event leaves it. */
+function contextAfter(now: Project["context"], event: WorkEvent): Project["context"] {
+  if (event.type === "context") return { tokens: event.tokens ?? now?.tokens ?? 0, window: event.window ?? now?.window };
+  if (event.type === "compacted") return event.after == null ? undefined : { tokens: event.after, window: now?.window };
+  return now;
+}
 
 /** A work event lands on its reply, and on the project's session and spend. */
 function applyWork(p: Project, action: Extract<FloorAction, { type: "event" }>): Project {
@@ -209,6 +219,7 @@ function applyWork(p: Project, action: Extract<FloorAction, { type: "event" }>):
   return {
     ...next,
     foreman: ownsSession && p.foreman ? { ...p.foreman, sessionId: event.id } : p.foreman,
+    context: contextAfter(p.context, event),
     tokens: event.type === "usage" ? p.tokens + event.tokens : p.tokens,
     costUsd: event.type === "usage" && event.costUsd != null ? p.costUsd + event.costUsd : p.costUsd,
   };
@@ -241,7 +252,7 @@ export function floorReducer(state: FloorState, action: FloorAction): FloorState
     case "patch":
       return mapProject(state, action.projectId, (p) => ({ ...p, ...action.patch }));
     case "foreman":
-      return mapProject(state, action.projectId, (p) => ({ ...p, foreman: action.foreman }));
+      return mapProject(state, action.projectId, (p) => ({ ...p, foreman: action.foreman, context: action.foreman?.sessionId ? p.context : undefined }));
     case "say":
       return mapProject(state, action.projectId, (p) => ({ ...p, messages: keepRecent([...p.messages, action.message]) }));
     case "order":
@@ -359,12 +370,12 @@ export function recapOf(messages: readonly Message[]): string {
 
 function recapLine(m: Message): string | undefined {
   if (m.kind === "order" && !m.scrapped && m.words.trim()) return `Boss: ${m.words.trim()}`;
-  if (m.kind === "reply" && !m.scrapped && !m.handover && m.text.trim()) return `Foreman: ${m.text.trim()}`;
+  if (m.kind === "reply" && !m.scrapped && !m.handover && !m.compact && m.text.trim()) return `Foreman: ${m.text.trim()}`;
   if (m.kind === "handover") return `Handover note: ${m.text.trim()}`;
   return undefined;
 }
 
-export const shiftCount = (project: Project) => project.messages.filter((m) => m.kind === "reply" && !m.handover).length;
+export const shiftCount = (project: Project) => project.messages.filter((m) => m.kind === "reply" && !m.handover && !m.compact).length;
 
 /**
  * The floor as saved. Unfinished replies stay unfinished: the background service may still be

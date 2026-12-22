@@ -78,6 +78,8 @@ export type PaneActions = {
   sendQueuedNow: (projectId: string, index: number) => void;
   /** The foreman's question put away with Escape: the reply it came in. */
   putAskAway: (projectId: string, replyId: string) => void;
+  compact: (projectId: string, focus?: string) => void;
+  freshStart: (projectId: string) => void;
 };
 
 type Props = {
@@ -137,6 +139,8 @@ export function ProjectPane(props: Props) {
   const toast = useStableFn(act.toast);
   const quote = useStableFn((text: string) => act.toBox(text, "quote"));
   const edit = useStableFn((text: string) => act.toBox(text, "edit"));
+  const compact = useStableFn(() => act.compact(id));
+  const dismissRemind = useStableFn((replyId: string) => act.patch(id, { remindedAt: replyId }));
   const carryOn = useStableFn(() => void act.send({ words: CARRY_ON, keys: [], mods: NO_MODS, images: [] }));
 
   // The message box grows with the helpers bar and the draft; the chat keeps its last line above it.
@@ -168,6 +172,9 @@ export function ProjectPane(props: Props) {
             onQuote={quote}
             onEdit={edit}
             onCarryOn={carryOn}
+            remindAt={settings.compactRemind}
+            onCompact={compact}
+            onDismissRemind={dismissRemind}
             heat={level}
             face={lookOf(project.bot ?? project.team?.pm)}
           />
@@ -193,6 +200,8 @@ export function ProjectPane(props: Props) {
           onSkill={act.pickSkill}
           onMod={act.onMod}
           onStop={() => void act.shutUp(id)}
+          onCompact={(focus) => act.compact(id, focus)}
+          onFresh={() => act.freshStart(id)}
           onAngryKey={act.onAngryKey}
           onTyped={act.onTyped}
           onOpenHelper={openHelper}

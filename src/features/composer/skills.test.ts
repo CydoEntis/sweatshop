@@ -11,6 +11,11 @@ describe("skills", () => {
     expect(suggest("/swarm 6 add caching")).toEqual([]);
   });
 
+  it("lists /compact, and stops suggesting once its focus words start", () => {
+    expect(suggest("/comp").map((s) => s.id)).toContain("compact");
+    expect(suggest("/compact keep the API decisions")).toEqual([]);
+  });
+
   it("parses a command, its number and the order after it", () => {
     expect(parseCommand("/swarm 6 add caching")).toEqual({ skill: skill("swarm"), count: 6, rest: "add caching" });
     expect(parseCommand("/review")).toEqual({ skill: skill("review"), count: undefined, rest: "" });

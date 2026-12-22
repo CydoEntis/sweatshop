@@ -6,6 +6,7 @@
 @import "./features/projects/sidebar.css";
 @import "./features/chat/chat.css";
 @import "./features/composer/composer.css";
+@import "./features/context/context.css";
 @import "./features/crew/dock.css";
 @import "./features/crew/floor-drawer.css";
 @import "./features/crew/helper-session.css";

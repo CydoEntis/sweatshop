@@ -551,6 +551,10 @@ fn system_events(v: &Value) -> Vec<WorkEvent> {
             .map(|id| WorkEvent::Session { id })
             .into_iter()
             .collect(),
+        Some("compact_boundary") => vec![WorkEvent::Compacted {
+            before: v["compact_metadata"]["pre_tokens"].as_u64(),
+            after: v["compact_metadata"]["post_tokens"].as_u64(),
+        }],
         _ => task_event(v),
     }
 }
@@ -653,11 +657,38 @@ fn foreman_tools(v: &Value) -> Vec<WorkEvent> {
         .collect()
 }
 
+/// What one request carried in: its prompt and cached prompt, which is the conversation so far.
+fn context_tokens(usage: &Value) -> Option<u64> {
+    let sum: u64 = [
+        "input_tokens",
+        "cache_creation_input_tokens",
+        "cache_read_input_tokens",
+    ]
+    .iter()
+    .filter_map(|k| usage.get(k).and_then(Value::as_u64))
+    .sum();
+    (sum > 0).then_some(sum)
+}
+
+fn context_window(v: &Value) -> Option<u64> {
+    v["modelUsage"]
+        .as_object()?
+        .values()
+        .filter_map(|m| m["contextWindow"].as_u64())
+        .max()
+}
+
 fn result_events(v: &Value) -> Vec<WorkEvent> {
     let mut events = vec![WorkEvent::Usage {
         tokens: sum_tokens(&v["usage"]),
         cost_usd: v.get("total_cost_usd").and_then(Value::as_f64),
     }];
+    if let Some(window) = context_window(v) {
+        events.push(WorkEvent::Context {
+            tokens: None,
+            window: Some(window),
+        });
+    }
     if v.get("is_error").and_then(Value::as_bool) == Some(true) {
         let message = text(v, "result")
             .or_else(|| text(v, "subtype"))
@@ -680,7 +711,13 @@ fn parse_line(line: &str) -> Vec<WorkEvent> {
         (Some("assistant" | "user"), Some(helper)) => helper_message(&v, helper),
         (Some("user"), None) => helper_tokens(&v).into_iter().collect(),
         (Some("assistant"), None) if v["message"]["model"] == SYNTHETIC => synthetic_text(&v),
-        (Some("assistant"), None) => foreman_tools(&v),
+        (Some("assistant"), None) => {
+            let context = context_tokens(&v["message"]["usage"]).map(|tokens| WorkEvent::Context {
+                tokens: Some(tokens),
+                window: None,
+            });
+            context.into_iter().chain(foreman_tools(&v)).collect()
+        }
         (Some("result"), _) => result_events(&v),
         _ => Vec::new(),
     }
@@ -953,6 +990,32 @@ mod tests {
     fn background_shell_tasks_are_not_crew() {
         let line = r#"{"type":"system","subtype":"task_started","tool_use_id":"toolu_B","description":"npm run dev","task_type":"local_bash"}"#;
         assert!(parse_line(line).is_empty());
+    }
+
+    #[test]
+    fn compaction_and_context_are_reported() {
+        let boundary = r#"{"type":"system","subtype":"compact_boundary","compact_metadata":{"trigger":"manual","pre_tokens":182000}}"#;
+        assert_eq!(
+            parse_line(boundary),
+            vec![WorkEvent::Compacted {
+                before: Some(182000),
+                after: None
+            }]
+        );
+        let reply = r#"{"type":"assistant","message":{"model":"claude-x","content":[],"usage":{"input_tokens":5,"cache_read_input_tokens":1000,"cache_creation_input_tokens":20,"output_tokens":9}},"parent_tool_use_id":null}"#;
+        assert_eq!(
+            parse_line(reply),
+            vec![WorkEvent::Context {
+                tokens: Some(1025),
+                window: None
+            }]
+        );
+        let result =
+            r#"{"type":"result","usage":{},"modelUsage":{"claude-x":{"contextWindow":1000000}}}"#;
+        assert!(parse_line(result).contains(&WorkEvent::Context {
+            tokens: None,
+            window: Some(1000000)
+        }));
     }
 
     #[test]

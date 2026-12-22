@@ -12,6 +12,7 @@ import type { Bot, BotLook } from "../bots/bots";
 import { BotHello } from "./BotHello";
 import { Markdown } from "./Markdown";
 import { OrderBubble } from "./OrderBubble";
+import { meterFor, shouldRemind } from "../context/context";
 import { ReplyBlock } from "./ReplyBlock";
 import { sameRow } from "./rows";
 
@@ -41,6 +42,10 @@ type Props = {
   bot?: Bot;
   /** How hot the floor is, 0 to 3: the factory face reddens with it. */
   heat: number;
+  /** A reply that ends with the chat this full (percent) gets a note offering to compact; 0 never. */
+  remindAt: number;
+  onCompact: () => void;
+  onDismissRemind: (replyId: string) => void;
 };
 
 /** The conversation with the foreman: orders, replies with their crews, and floor events. */
@@ -49,8 +54,10 @@ export const Chat = memo(function Chat({
   shakeClass,
   stopAbove,
   bot,
+  remindAt,
   ...rest
 }: Props) {
+  const remindId = reminderFor(project, remindAt);
   const { scroller, away, missed, toBottom, onScroll } = useFollowLatest(
     project,
     stopAbove,
@@ -73,6 +80,7 @@ export const Chat = memo(function Chat({
               m={m}
               project={project}
               last={i === project.messages.length - 1}
+              remind={m.id === remindId}
               {...rest}
             />
           ))}
@@ -175,10 +183,18 @@ function useFollowLatest(project: Project, stopAbove: number) {
   return { scroller, away, missed, toBottom, onScroll };
 }
 
-type RowProps = { m: Message; last: boolean } & Omit<
+type RowProps = { m: Message; last: boolean; remind: boolean } & Omit<
   Props,
-  "shakeClass" | "stopAbove" | "bot"
+  "shakeClass" | "stopAbove" | "bot" | "remindAt"
 >;
+
+/** The reply to put the "nearly full" note under: the newest one, once it is done and the chat is that full. */
+function reminderFor(project: Project, remindAt: number): string | undefined {
+  const last = project.messages.at(-1);
+  const meter = meterFor(project);
+  if (last?.kind !== "reply" || !last.done || last.compact || last.cut || !meter) return undefined;
+  return shouldRemind(meter.percent, remindAt) && project.remindedAt !== last.id ? last.id : undefined;
+}
 
 /** One message in the chat; redrawn only when it, or something it shows, changed. */
 const MessageRow = memo(function MessageRow(props: RowProps) {
@@ -202,9 +218,12 @@ function MessageView({
   onCarryOn,
   face,
   heat,
-}: { m: Message; last: boolean } & Omit<
+  remind,
+  onCompact,
+  onDismissRemind,
+}: { m: Message; last: boolean; remind: boolean } & Omit<
   Props,
-  "shakeClass" | "stopAbove" | "bot"
+  "shakeClass" | "stopAbove" | "bot" | "remindAt"
 >) {
   switch (m.kind) {
     case "sys":
@@ -271,6 +290,8 @@ function MessageView({
           onCarryOn={last && m.lost ? onCarryOn : undefined}
           face={face}
           heat={heat}
+          onCompact={remind ? onCompact : undefined}
+          onDismissRemind={remind ? () => onDismissRemind(m.id) : undefined}
         />
       );
   }

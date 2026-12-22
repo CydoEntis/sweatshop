@@ -675,14 +675,22 @@ impl Translator {
             }
             "item/started" => foreman_item(item).into_iter().collect(),
             "turn/completed" => self.foreman_done(&params["turn"]),
-            "thread/tokenUsage/updated" => params["tokenUsage"]["last"]["totalTokens"]
-                .as_u64()
-                .map(|tokens| WorkEvent::Usage {
-                    tokens,
-                    cost_usd: None,
-                })
-                .into_iter()
-                .collect(),
+            "thread/tokenUsage/updated" => {
+                let usage = &params["tokenUsage"];
+                let context = WorkEvent::Context {
+                    tokens: usage["last"]["totalTokens"].as_u64(),
+                    window: usage["modelContextWindow"].as_u64(),
+                };
+                usage["last"]["totalTokens"]
+                    .as_u64()
+                    .map(|tokens| WorkEvent::Usage {
+                        tokens,
+                        cost_usd: None,
+                    })
+                    .into_iter()
+                    .chain([context])
+                    .collect()
+            }
             "error" if params["willRetry"] != true => {
                 let message = params["error"]["message"]
                     .as_str()
