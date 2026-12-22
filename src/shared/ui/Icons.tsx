@@ -17,7 +17,7 @@ export function Glyph({ size, className, style, children }: { size: number; clas
   );
 }
 
-const FLAME = "M12 2c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2.5-6 1 2 2 2.5 3 2.5 0-3.5-1-5.5.5-7.5z";
+export const FLAME = "M12 2c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2.5-6 1 2 2 2.5 3 2.5 0-3.5-1-5.5.5-7.5z";
 const CORE = "M12 11c.6 2 3 3 3 5.5a3 3 0 0 1-6 0c0-1.5 1-2 1.3-3 .5 1 .9 1.2 1.4 1.2 0-1.6-.4-2.6.3-3.7z";
 
 /** A working flame, flickering in the floor's rage colour. */

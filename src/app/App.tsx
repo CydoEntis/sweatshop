@@ -632,11 +632,14 @@ export default function App() {
             <HelperSession
               helper={sessionHelper.helper}
               folder={openSession.folder}
-              rage={accent}
               now={now}
               back={projectLabel(openSession)}
               onClose={() => setSession(undefined)}
               onSlip={() => crew.slip(openSession.id, [sessionHelper.helper.id])}
+              onAsk={(words) => {
+                setSession(undefined);
+                toBox(words, "edit");
+              }}
               onToast={showToast}
             />
           )}
