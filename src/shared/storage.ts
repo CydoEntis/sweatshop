@@ -75,7 +75,7 @@ const WHAT: Record<string, string> = {
   [BOTS_KEY]: "bots",
   [ACHIEVEMENTS_KEY]: "achievements",
 };
-const what = (key: string) => WHAT[key] ?? "recent picks";
+const what = (key: string) => WHAT[key] ?? (key.startsWith(FLOOR_KEY) ? WHAT[FLOOR_KEY] : "recent picks");
 
 function read<T>(key: string): T | undefined {
   const raw = readSave(key);
@@ -94,9 +94,12 @@ function keepBroken(key: string, raw: string) {
   writeSave(`${key}.broken`, raw, (error) => logLine(`couldn't keep the broken ${key}: ${errorText(error)}`));
 }
 
-function write(key: string, value: unknown) {
+function write(key: string, value: unknown, onFail?: () => void) {
   // The next save tries again; the card counts the repeats instead of stacking them.
-  writeSave(key, JSON.stringify(value), (error) => reportError(`Couldn't save your ${what(key)}`, error));
+  writeSave(key, JSON.stringify(value), (error) => {
+    onFail?.();
+    reportError(`Couldn't save your ${what(key)}`, error);
+  });
 }
 
 /** The roster; a first launch starts with the starter bots. */
@@ -112,16 +115,64 @@ export const saveProgress = (progress: Progress) => write(ACHIEVEMENTS_KEY, prog
 const looksLikeProject = (p: unknown): p is Project =>
   typeof p === "object" && p !== null && typeof (p as Project).id === "string" && Array.isArray((p as Project).messages);
 
+/**
+ * While one chat streams, only that project is written, in its own file beside the floor's. The floor's
+ * own save stays whole and readable by older versions; its `saveToken` says which project saves are
+ * newer than it, so a project save from before the last whole write is never read back over it.
+ */
+type FloorSave = FloorState & { saveToken?: string };
+type ProjectSave = { token: string; project: Project };
+const projectKey = (id: string) => `${FLOOR_KEY}.p.${id}`;
+/** Ids that can be a file's name; anything else makes the whole floor save instead. */
+const FILE_SAFE_ID = /^[A-Za-z0-9._-]{1,40}$/;
+
+/** What the last whole save held, and which project saves have been written since. */
+let written: { token: string; ids: string; selectedId?: string; projects: Map<string, Project> } | undefined;
+
+/** A write that failed is tried again, whole, by the next save. */
+const forgetWritten = () => {
+  written = undefined;
+};
+
 /** A damaged project is left out rather than taking the whole floor down with it. */
 export function loadFloor(): FloorState {
-  const saved = read<FloorState>(FLOOR_KEY);
+  const saved = read<FloorSave>(FLOOR_KEY);
   if (!saved || !Array.isArray(saved.projects)) return { projects: [] };
-  const projects = saved.projects.filter(looksLikeProject);
+  const projects = saved.projects.filter(looksLikeProject).map((p) => newerSave(p, saved.saveToken));
   const lost = saved.projects.length - projects.length;
   if (lost) reportError(`${lost === 1 ? "A saved project was" : `${lost} saved projects were`} damaged, so Sweatshop left ${lost === 1 ? "it" : "them"} out`);
-  return { ...saved, projects };
+  const { saveToken: _, ...floor } = saved;
+  return { ...floor, projects };
 }
-export const saveFloor = (state: FloorState) => write(FLOOR_KEY, state);
+
+function newerSave(project: Project, token: string | undefined): Project {
+  const raw = token ? readSave(projectKey(project.id)) : null;
+  if (!raw) return project;
+  try {
+    const own = JSON.parse(raw) as ProjectSave;
+    return own.token === token && looksLikeProject(own.project) && own.project.id === project.id ? own.project : project;
+  } catch {
+    return project;
+  }
+}
+
+/** `whole`: the window is closing, so the floor's own save is brought up to date for older versions too. */
+export function saveFloor(state: FloorState, whole = false) {
+  const ids = state.projects.map((p) => p.id).join("\n");
+  const same = written?.ids === ids && written.selectedId === state.selectedId;
+  if (whole || !written || !same || !state.projects.every((p) => FILE_SAFE_ID.test(p.id))) {
+    const saveToken = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    written = { token: saveToken, ids, selectedId: state.selectedId, projects: new Map(state.projects.map((p) => [p.id, p])) };
+    write(FLOOR_KEY, { ...state, saveToken }, forgetWritten);
+    return;
+  }
+  const since = written;
+  for (const project of state.projects) {
+    if (since.projects.get(project.id) === project) continue;
+    since.projects.set(project.id, project);
+    write(projectKey(project.id), { token: since.token, project } satisfies ProjectSave, forgetWritten);
+  }
+}
 
 /** Saves from before a setting existed get its default. */
 export function loadSettings(): Settings {

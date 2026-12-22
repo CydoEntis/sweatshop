@@ -29,7 +29,7 @@ export function useFloor() {
     }, floor.projects.some(isBusy) ? BUSY_SAVE_DELAY_MS : SAVE_DELAY_MS);
   }, [floor]);
   useEffect(() => {
-    const now = () => saveFloor(floorRef.current);
+    const now = () => saveFloor(floorRef.current, true);
     window.addEventListener("pagehide", now);
     return () => window.removeEventListener("pagehide", now);
   }, []);
