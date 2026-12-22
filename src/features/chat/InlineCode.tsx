@@ -1,4 +1,4 @@
-import { commandParts, codeKind, tokenizeLog } from "./inlineCode";
+import { commandParts, codeKind, tokenizeLog } from "./codeKinds";
 import { splitPath } from "./fileKind";
 
 /** Inline code with its parts coloured by what they are: a path's folder quiet and its file bright, a command's program and flags, a link, a constant. */

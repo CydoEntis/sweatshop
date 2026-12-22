@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codeKind, commandParts, tokenizeLog } from "./inlineCode";
+import { codeKind, commandParts, tokenizeLog } from "./codeKinds";
 
 describe("codeKind", () => {
   it("tells paths, links, constants and commands apart", () => {
