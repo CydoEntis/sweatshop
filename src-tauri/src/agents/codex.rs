@@ -2,7 +2,7 @@
 //! which (unlike `codex exec`) reports every helper agent the foreman hires and what each does.
 
 use std::collections::{HashMap, HashSet};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -11,6 +11,7 @@ use crate::agents::events::{
     CrewOutcome, Finish, MAX_DIFF_LINES, PermissionMode, Sink, Step, WorkEvent, change_line,
     output_tail, shorten, shorten_command,
 };
+use crate::agents::hold::IDLE_CAP;
 use crate::agents::images;
 use crate::agents::run::{Order, Probe, Program, Running, items, stderr_tail};
 use crate::projects::place::Place;
@@ -449,21 +450,45 @@ async fn follow_turn(
     turn_id: &str,
     cancel: &mut tokio::sync::oneshot::Receiver<()>,
 ) -> Result<Finish, String> {
+    let mut last_event = Instant::now();
     loop {
-        if let Some(ended) = listener.crew.ended.take() {
-            return ended.map(|()| Finish::Done);
+        // The server is let go only when the foreman is done and no helper is left; killing
+        // it sooner would cut the helpers off mid-work.
+        match &listener.crew.ended {
+            Some(Err(e)) => return Err(e.clone()),
+            Some(Ok(())) if listener.crew.outstanding() == 0 => return Ok(Finish::Done),
+            _ => {}
+        }
+        let left = IDLE_CAP.saturating_sub(last_event.elapsed());
+        if left.is_zero() {
+            send_home(listener, "Codex went quiet for 3 hours, so this order was closed")?;
+            return Ok(Finish::Done);
         }
         tokio::select! {
             _ = &mut *cancel => {
-                interrupt(rpc, listener, thread, turn_id).await?;
+                if listener.crew.ended.is_some() {
+                    send_home(listener, "stopped by the boss")?;
+                } else {
+                    interrupt(rpc, listener, thread, turn_id).await?;
+                }
                 return Ok(Finish::Cancelled);
             }
             message = rpc.read() => {
+                last_event = Instant::now();
                 if let Some(reply) = listener.hear(message?)? {
                     rpc.write(reply).await?;
                 }
             }
+            () = tokio::time::sleep(left) => {}
         }
+    }
+}
+
+fn send_home(listener: &mut Listener<'_>, reason: &str) -> Result<(), String> {
+    let events = listener.crew.send_home(reason);
+    match listener.sink {
+        Some(sink) => events.into_iter().try_for_each(|e| sink.emit(e)),
+        None => Ok(()),
     }
 }
 
@@ -498,6 +523,8 @@ struct Translator {
     crew: HashSet<String>,
     finished: HashSet<String>,
     last_words: HashMap<String, String>,
+    /// Helpers whose thread has worked; going idle again is how a helper's end shows.
+    active: HashSet<String>,
     ended: Option<Result<(), String>>,
 }
 
@@ -673,6 +700,11 @@ impl Translator {
             "item/started" | "item/completed" if item["type"] == "subAgentActivity" => {
                 self.crew_activity(item).into_iter().collect()
             }
+            "item/completed" if item["type"] == "collabAgentToolCall" => self.spawned(item),
+            "turn/started" => {
+                self.ended = None;
+                Vec::new()
+            }
             "item/started" => foreman_item(item).into_iter().collect(),
             "turn/completed" => self.foreman_done(&params["turn"]),
             "thread/tokenUsage/updated" => {
@@ -726,6 +758,7 @@ impl Translator {
                     });
                 self.crew_done(thread, crew_turn_outcome(turn), reason)
             }
+            "thread/status/changed" => self.crew_status(thread, &params["status"]),
             "thread/tokenUsage/updated" => params["tokenUsage"]["total"]["totalTokens"]
                 .as_u64()
                 .map(|tokens| WorkEvent::CrewTokens {
@@ -735,6 +768,48 @@ impl Translator {
             _ => None,
         };
         event.into_iter().collect()
+    }
+
+    /// The helpers a `spawnAgent` call started; Codex reports them by thread.
+    fn spawned(&mut self, item: &Value) -> Vec<WorkEvent> {
+        if item["tool"] != "spawnAgent" {
+            return Vec::new();
+        }
+        let task = shorten(text_of(item, "prompt"));
+        items(&item["receiverThreadIds"])
+            .filter_map(Value::as_str)
+            .filter(|id| self.crew.insert((*id).to_owned()))
+            .map(|id| WorkEvent::Hire {
+                id: id.to_owned(),
+                task: task.clone(),
+            })
+            .collect()
+    }
+
+    /// A helper's thread working, then going idle: that is the helper being done, since Codex
+    /// sends no turn end for a helper that finishes by itself.
+    fn crew_status(&mut self, thread: &str, status: &Value) -> Option<WorkEvent> {
+        match status["type"].as_str()? {
+            "active" => {
+                self.active.insert(thread.to_owned());
+                None
+            }
+            "idle" if self.active.remove(thread) => self.crew_done(thread, CrewOutcome::Done, None),
+            _ => None,
+        }
+    }
+
+    /// How many hired helpers haven't finished.
+    fn outstanding(&self) -> usize {
+        self.crew.difference(&self.finished).count()
+    }
+
+    /// Sends every helper still on the clock home, for the reason given.
+    fn send_home(&mut self, reason: &str) -> Vec<WorkEvent> {
+        let open: Vec<String> = self.crew.difference(&self.finished).cloned().collect();
+        open.iter()
+            .filter_map(|id| self.crew_done(id, CrewOutcome::Stopped, Some(reason.to_owned())))
+            .collect()
     }
 
     /// A helper the foreman hired starting, finishing or being stopped.
@@ -779,25 +854,23 @@ impl Translator {
         })
     }
 
-    /// The foreman's turn ended; anyone still on the clock has been sent home.
+    /// The foreman's turn ended. Helpers still working are left to finish after a normal end
+    /// (the order stays open for them); a failed or interrupted turn sends them home.
     fn foreman_done(&mut self, turn: &Value) -> Vec<WorkEvent> {
-        self.ended = Some(match turn["status"].as_str() {
-            Some("failed") => Err(turn["error"]["message"]
+        let status = turn["status"].as_str().unwrap_or("completed");
+        self.ended = Some(match status {
+            "failed" => Err(turn["error"]["message"]
                 .as_str()
                 .unwrap_or("Codex couldn't finish the order")
                 .to_owned()),
             _ => Ok(()),
         });
-        let open: Vec<String> = self.crew.difference(&self.finished).cloned().collect();
-        open.iter()
-            .filter_map(|id| {
-                let reason = format!(
-                    "still working when the foreman's turn ended ({})",
-                    turn["status"].as_str().unwrap_or("completed")
-                );
-                self.crew_done(id, CrewOutcome::Stopped, Some(reason))
-            })
-            .collect()
+        if status == "completed" {
+            return Vec::new();
+        }
+        self.send_home(&format!(
+            "still working when the foreman's turn ended ({status})"
+        ))
     }
 }
 
@@ -988,6 +1061,107 @@ mod tests {
             )
             .is_empty()
         );
+    }
+
+    /// A real run against the installed `codex` (a few cents): `cargo test --offline
+    /// real_codex -- --ignored --nocapture`.
+    mod real_codex {
+        use super::*;
+        use std::sync::Mutex;
+
+        struct Log(Mutex<Vec<WorkEvent>>);
+
+        impl Sink for Log {
+            fn emit(&self, event: WorkEvent) -> Result<(), String> {
+                self.0.lock().unwrap().push(event);
+                Ok(())
+            }
+        }
+
+        #[tokio::test]
+        #[ignore]
+        async fn a_background_helper_finishes_after_the_foreman_replies() {
+            let dir = std::env::temp_dir().join(format!("sweatshop-codex-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let run: CodexRun = serde_json::from_value(json!({
+                "jobId": "e2e-codex", "folder": dir.to_str().unwrap(), "model": "gpt-5.6-luna",
+                "permissionMode": "bypassPermissions",
+                "prompt": "Use your spawn_agent tool to start ONE sub-agent whose task is to run the shell command \"sleep 30; echo helper-finished\" and report its output. After spawning it, do NOT call wait_agent; just reply with the single word started and end your turn.",
+            }))
+            .unwrap();
+            let log = Log(Mutex::new(Vec::new()));
+            let (_tx, mut cancel) = tokio::sync::oneshot::channel();
+            let start = Instant::now();
+            let finish = execute(&run, &log, &mut cancel).await.unwrap();
+            println!("ended after {:?}", start.elapsed());
+            let _ = std::fs::remove_dir_all(&dir);
+            assert!(matches!(finish, Finish::Done));
+            assert!(start.elapsed() >= Duration::from_secs(25));
+            let events = log.0.lock().unwrap();
+            let outcomes: Vec<_> = events
+                .iter()
+                .filter_map(|e| match e {
+                    WorkEvent::CrewDone { outcome, .. } => Some(*outcome),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(outcomes, [CrewOutcome::Done]);
+        }
+    }
+
+    const OUTLIVES: &str = include_str!("fixtures/codex_helper_outlives_turn.jsonl");
+
+    /// Feeds a recording through a translator, returning the events and how many helpers were
+    /// still outstanding right after the foreman's turn ended.
+    fn replay() -> (Translator, Vec<WorkEvent>, usize) {
+        let mut t = Translator::default();
+        t.main = Some("main-thread".into());
+        let (mut events, mut left_at_end) = (Vec::new(), usize::MAX);
+        for line in OUTLIVES.lines() {
+            let m: Value = serde_json::from_str(line).unwrap();
+            events.extend(t.handle(m["method"].as_str().unwrap(), &m["params"]));
+            if m["method"] == "turn/completed" && m["params"]["threadId"] == "main-thread" {
+                left_at_end = t.outstanding();
+            }
+        }
+        (t, events, left_at_end)
+    }
+
+    #[test]
+    fn a_helper_outlives_the_foremans_turn_and_is_not_sent_home() {
+        let (t, events, left_at_end) = replay();
+        assert_eq!(left_at_end, 1);
+        assert_eq!(t.outstanding(), 0);
+        assert!(matches!(events[0], WorkEvent::Hire { .. }));
+        let done: Vec<_> = events
+            .iter()
+            .filter_map(|e| match e {
+                WorkEvent::CrewDone {
+                    outcome, summary, ..
+                } => Some((*outcome, summary.clone())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(done.len(), 1);
+        assert_eq!(done[0].0, CrewOutcome::Done);
+        assert!(done[0].1.as_deref().unwrap().contains("helper-finished"));
+    }
+
+    #[test]
+    fn a_helper_still_working_is_sent_home_for_the_reason_given() {
+        let mut t = foreman();
+        hire(&mut t);
+        t.handle(
+            "thread/status/changed",
+            &json!({ "threadId": HELPER, "status": { "type": "active" } }),
+        );
+        assert_eq!(t.outstanding(), 1);
+        let events = t.send_home("stopped by the boss");
+        assert!(matches!(
+            events.as_slice(),
+            [WorkEvent::CrewDone { outcome: CrewOutcome::Stopped, reason: Some(r), .. }] if r == "stopped by the boss"
+        ));
+        assert_eq!(t.outstanding(), 0);
     }
 
     #[test]
