@@ -69,6 +69,16 @@ pub enum WorkEvent {
         tokens: u64,
         cost_usd: Option<f64>,
     },
+    /// How full the conversation's context is: what the last request carried, and the model's window when known.
+    Context {
+        tokens: Option<u64>,
+        window: Option<u64>,
+    },
+    /// The agent shortened the conversation, with the context size before and after when it says.
+    Compacted {
+        before: Option<u64>,
+        after: Option<u64>,
+    },
     Error {
         message: String,
     },
