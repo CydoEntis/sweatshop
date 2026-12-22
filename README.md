@@ -146,35 +146,51 @@ let you down; rehire them if you're feeling generous.
 
 ![The factory floor](docs/img/factory.png)
 
-The factory turns tickets into **draft pull requests** with nobody typing. Hand it tickets and it
-works through them in the background, even with the window closed:
+*Experimental: it works, but its screens and settings may still change.*
 
-**intake → plan → build → checks → review → sign-off**
+The factory turns tickets into **draft pull requests** with nobody typing. Add tickets and it
+works through them in the background, even with the window closed. Each ticket goes down the line:
 
-- **Intake** accepts, rejects or asks about each ticket and rates its risk.
-- **Reviewers** check the work: always a code reviewer, plus UI or security reviewers when needed.
-- A failed check or review sends the job back to the builder. After two tries it waits for you.
-- Risky jobs wait for you to approve the plan before anything is built.
-- The branch is pushed and a draft pull request opened with your own `gh` login. **Sweatshop never
+**Intake → Plan → Build → Review → Sign-off**, then **Waiting on you** if it needs you, or **Shipped**
+
+- **Intake** reads the ticket, accepts or turns it down, and rates its risk.
+- **Plan** writes how it'll be done. A high-risk plan waits for your OK before anything is built.
+- **Build** works in its own copy of the repo, runs your checks, then opens a draft pull request
+  with your own `gh` login.
+- **Review** always has a code reviewer, plus UI or security reviewers when Intake flags them. A
+  failed check or review sends the job back to Build, at most twice; then it waits for you.
+- **Sign-off** looks once more and marks the pull request ready. You merge: **Sweatshop never
   merges.**
+
+The floor always shows the line, with who works each station: Sweatshop's built-in agent, your own
+instructions, or an agent file from the repo's `.claude/agents/`. Press **Edit** on a station to
+change it. **Add tickets** picks them from your tracker, takes pasted ids or links, or a ticket
+you write. Setting a factory up is two steps: the repo, then where its tickets come from; the
+setup and check commands it finds in the repo go in for you. Everything else (the line, the agent,
+limits, commands, tickets, pull requests and a daily token budget) is in **Settings** on the
+floor, and you never have to edit files by hand.
+
 - **Tickets** come from GitHub issues, Linear, Plane, files in `.factory/tickets/`, or pasted text.
   Linear and Plane keys (Settings → Machines & accounts) are kept in your system's secure store (Credential Manager, the Keychain, or
   the desktop keyring), never in a file. Sweatshop only reads tickets; it never changes them.
-- **Change the line in the app:** who works each station, their instructions, extra reviewers, how
-  many tries a job gets, a daily token budget, and more. You never have to edit files by hand.
 - Each station gets only the tools its job needs, because nobody is watching to approve anything.
 
 ### Tickets
 
 ![The Tickets page](docs/img/tickets.png)
 
-The **Tickets** page shows one repo's open tickets at a time, with labels, status, priority and who
-has them. No factory needed: every repo shows its GitHub issues, Linear too once its key is saved,
-and a factory's own tracker (Linear, Plane or GitHub) comes first. Pick the repo in the sidebar and
-the tracker in the page's head. With a factory, search and filter them, press **+**
-(or X) to add tickets to a batch in the order you want them worked, then hand the batch to the
-factory. Open a ticket to read it in full, send it straight in (F), or put it in a chat on its repo
-as an order to edit and send. Tickets already on the line show where they are.
+*Experimental, like the factory.*
+
+The **Tickets** page browses your trackers, with labels, status, priority and who has each ticket.
+The sidebar lists them tracker by tracker: **GitHub** issues by repo, **Linear**'s whole workspace
+and each of its teams (pick a project in the page's head to narrow a team down), **Plane**'s
+projects in the workspaces your factories use, and ticket files. No factory needed. Tickets go to
+the repo shown at the foot of the page: the one whose factory is set to that team or project, or
+any repo you pick, so a ticket from any Linear team can go to any factory. With a factory there,
+search and filter them, press **+** (or X) to add tickets to a batch in the order you want them
+worked, then hand the batch in. Open a ticket to read it in full, send it straight in (F), or put
+it in a chat on that repo as an order to edit and send. Tickets already on the line show where they
+are.
 
 ### Pull requests
 
@@ -211,8 +227,8 @@ Every new session picks how its agent is fenced in, from the shield above the me
 | **Docker box** | The agent runs in a container that sees only the project and its own login. It can't read the rest of your computer, your ssh keys or your `gh` login. The internet stays open. | Docker or Podman, on this computer |
 
 Build the Docker box once in Settings → Permissions. It takes a few minutes and about 1.5 GB.
-**Rebuild** brings the agents inside up to date. The factory picks its own sandbox from the shield
-on its floor.
+**Rebuild** brings the agents inside up to date. The factory picks its own sandbox from the
+Sandbox button on its floor.
 
 ### Other computers
 
