@@ -7,16 +7,17 @@ import { ErrorNote } from "../../shared/ui/ErrorNote";
 import { Experimental } from "../../shared/ui/Experimental";
 import { ICON, Stroke } from "../../shared/ui/Icons";
 import { blankForm, toSetup, type Form } from "./setupForm";
-import { CommandsStep, RepoStep, ReviewStep, StepHead, TicketsStep } from "./SetupSteps";
+import { RepoStep, StartSummary, StepHead, TicketsStep } from "./SetupSteps";
 import { useTicketReach } from "./ticketReach";
 
-const STEPS = ["Repo", "Tickets", "Commands", "Start"] as const;
+const STEPS = ["Repo", "Tickets and start"] as const;
 const LAST = STEPS.length - 1;
 
 /**
- * A new factory in four steps: the repo, where its tickets come from (checked live), the
- * commands it runs, then a last look. Everything else starts from a default and is changed later
- * in Factory settings.
+ * A new factory in two steps: the repo, then where its tickets come from (checked live) and
+ * Start. The setup and check commands found in the repo go in as they are, as clicking straight
+ * through the old Commands step did; they, and everything else, are changed later in Factory
+ * settings.
  */
 export function FactoryWizard({ repos, folders, start, agent, budget, onStarted, onClose }: { repos: RepoView[]; folders: string[]; start?: string; agent: Provider; budget: number | null; onStarted: (repo: string) => void; onClose: () => void }) {
   const [form, setForm] = useState<Form>(() => blankForm(start ?? "", agent));
@@ -25,6 +26,8 @@ export function FactoryWizard({ repos, folders, start, agent, budget, onStarted,
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [extra, setExtra] = useState<string[]>([]);
+  /** The repo whose commands have been looked for: Start waits for it, so they're not left out. */
+  const [suggested, setSuggested] = useState<string>();
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
   const reach = useTicketReach(form);
 
@@ -33,11 +36,13 @@ export function FactoryWizard({ repos, folders, start, agent, budget, onStarted,
     let live = true;
     factorySuggest(form.repo)
       .then((s) => live && setForm((f) => (f.repo === form.repo ? { ...f, checks: s.checks, prepare: s.prepare, checksOff: [], prepareOff: [], base: s.base } : f)))
-      .catch((e: unknown) => reportError("Couldn't read the repo for its commands", e));
+      .catch((e: unknown) => reportError("Couldn't read the repo for its commands", e))
+      .finally(() => live && setSuggested(form.repo));
     return () => {
       live = false;
     };
   }, [form.repo]);
+  const found = suggested === form.repo;
 
   const pick = (repo: string) => setForm((f) => ({ ...blankForm(repo, f.provider), tracker: f.tracker }));
   const choose = async () => {
@@ -63,7 +68,7 @@ export function FactoryWizard({ repos, folders, start, agent, budget, onStarted,
     }
   };
 
-  const ready = [Boolean(form.repo), reach.ok, true, !saving][step];
+  const ready = [Boolean(form.repo), reach.ok && found && !saving][step];
   const paths = [...new Set([...folders, ...repos.map((r) => r.settings.path), ...extra])];
   return (
     <div className="wz">
@@ -90,15 +95,9 @@ export function FactoryWizard({ repos, folders, start, agent, budget, onStarted,
             <>
               <StepHead title="Where do its tickets come from?" sub="Sweatshop only reads tickets. It never edits, comments on or moves them." />
               <TicketsStep form={form} set={set} reach={reach.reach} keyText={keyText} onKey={setKeyText} onCheck={() => reach.check(keyText)} />
+              <StartSummary form={form} daily={budget} found={found} />
             </>
           )}
-          {step === 2 && (
-            <>
-              <StepHead title="Commands it found" sub="Turn off any you don't want; add your own." />
-              <CommandsStep form={form} set={set} />
-            </>
-          )}
-          {step === 3 && <ReviewStep form={form} daily={budget} model={form.model || "default model"} onEdit={setStep} />}
           {problem && <ErrorNote className="small" lead="Couldn't start the factory" text={problem} />}
         </div>
       </div>
@@ -114,12 +113,12 @@ export function FactoryWizard({ repos, folders, start, agent, budget, onStarted,
           Step {step + 1} of {STEPS.length}
         </span>
         {step < LAST ? (
-          <button type="button" className="btn-cream" disabled={!ready} title={step === 1 && !reach.ok ? "Next needs a passing check" : undefined} onClick={() => setStep(step + 1)}>
-            {step === LAST - 1 ? "Review" : "Next"}
+          <button type="button" className="btn-cream" disabled={!ready} onClick={() => setStep(step + 1)}>
+            Next
             <Stroke d={ICON.chevron} size={11} width={2.8} />
           </button>
         ) : (
-          <button type="button" className="btn-hot" disabled={!ready} onClick={() => void startIt()}>
+          <button type="button" className="btn-hot" disabled={!ready} title={!reach.ok ? "Start needs a passing check" : !found ? "Still looking for the repo's commands" : undefined} onClick={() => void startIt()}>
             <Stroke d={ICON.factory} size={14} width={2} />
             {saving ? "Starting…" : "Start the factory"}
           </button>
