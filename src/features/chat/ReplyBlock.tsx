@@ -127,7 +127,7 @@ export function ReplyBlock({
             {onCarryOn && (
               <>
                 <span className="small dim">
-                  Sweatshop stopped before this finished.
+                  Sweatshop&apos;s background service stopped while this was running, so the work was cut off. Everything the agent committed is still on its branch.
                 </span>
                 <button
                   type="button"

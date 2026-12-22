@@ -20,7 +20,7 @@ tauri-plugin-notification = "2.8.1"
 tauri-plugin-updater = "2.14.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "process", "io-util", "time", "net"] }
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "process", "io-util", "time", "net", "signal"] }
 # The token that keeps other programs on this computer away from the background service.
 getrandom = "0.3"
 # Reading Linear and Plane tickets. The same client and TLS the updater already uses.

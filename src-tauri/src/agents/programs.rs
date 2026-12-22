@@ -146,14 +146,10 @@ pub fn appimage_env_edits(
     vars: impl IntoIterator<Item = (String, String)>,
 ) -> Vec<(String, Option<String>)> {
     let vars: Vec<(String, String)> = vars.into_iter().collect();
-    let Some(mount) = vars
-        .iter()
-        .find(|(name, _)| name == "APPDIR")
-        .map(|(_, value)| value.trim_end_matches('/'))
-        .filter(|mount| !mount.is_empty())
-    else {
+    let Some(mount) = appimage_mount(&vars) else {
         return Vec::new();
     };
+    let mount = mount.as_str();
     vars.iter()
         .filter(|(_, value)| value.contains(mount))
         .map(|(name, value)| {
@@ -165,6 +161,25 @@ pub fn appimage_env_edits(
             (name.clone(), rest)
         })
         .collect()
+}
+
+/// Where the AppImage is mounted: `APPDIR`, or failing that the `/tmp/.mount_*` folder its
+/// libraries are being loaded from (some launches leave `APPDIR` unset, and git then warns
+/// about the bundled libpcre2 on every call).
+fn appimage_mount(vars: &[(String, String)]) -> Option<String> {
+    let appdir = vars
+        .iter()
+        .find(|(name, _)| name == "APPDIR")
+        .map(|(_, value)| value.trim_end_matches('/'))
+        .filter(|mount| !mount.is_empty());
+    if let Some(mount) = appdir {
+        return Some(mount.to_owned());
+    }
+    let (_, value) = vars.iter().find(|(name, _)| name == "LD_LIBRARY_PATH")?;
+    value
+        .split(':')
+        .find(|part| part.starts_with("/tmp/.mount_"))
+        .map(|part| format!("/tmp/{}", part["/tmp/".len()..].split('/').next().unwrap_or("")))
 }
 
 /// Whether `part` is the mount or something under it, not just a path that starts with its text.
@@ -293,6 +308,18 @@ mod tests {
         assert_eq!(get("PYTHONPATH"), Some(None));
         assert_eq!(get("APPDIR"), Some(None));
         assert_eq!(get("HOME"), None);
+    }
+
+    #[test]
+    fn a_mount_in_the_library_path_is_found_without_appdir() {
+        let vars = env(&[
+            ("LD_LIBRARY_PATH", "/tmp/.mount_SweatsX/usr/lib:/opt/lib"),
+            ("HOME", "/home/me"),
+        ]);
+        assert_eq!(
+            appimage_env_edits(vars),
+            vec![("LD_LIBRARY_PATH".to_owned(), Some("/opt/lib".to_owned()))]
+        );
     }
 
     #[test]

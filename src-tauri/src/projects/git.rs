@@ -303,7 +303,47 @@ async fn index_path(folder: &Place) -> Result<String, String> {
 /// without touching the user's staging area.
 async fn snapshot(folder: &Place) -> Result<String, String> {
     let index = index_path(folder).await?;
-    let index = Some(index.as_str());
+    if let Place::Here(_) = folder {
+        clear_stale_lock(Path::new(&index), STALE_LOCK);
+    }
+    match snapshot_with(folder, &index).await {
+        Err(e) if matches!(folder, Place::Here(_)) && e.contains(LOCK_FILE) => {
+            // A git of ours may still be working; give it a moment, then take the lock if it is
+            // an old one, and try once more.
+            tokio::time::sleep(LOCK_WAIT).await;
+            clear_stale_lock(Path::new(&index), STALE_LOCK);
+            snapshot_with(folder, &index).await
+        }
+        done => done,
+    }
+}
+
+/// A checkpoint index lock older than this was left by a git that was killed: no git holds a
+/// lock for minutes.
+const STALE_LOCK: Duration = Duration::from_secs(120);
+const LOCK_WAIT: Duration = Duration::from_secs(2);
+const LOCK_FILE: &str = "sweatshop-checkpoint-index.lock";
+
+/// Deletes the checkpoint index's own lock when it is older than `max_age`. Only that file:
+/// the repository's `index.lock` and every other lock are left alone.
+fn clear_stale_lock(index: &Path, max_age: Duration) {
+    let lock = PathBuf::from(format!("{}.lock", index.display()));
+    if lock.file_name().is_none_or(|n| n != LOCK_FILE) {
+        return;
+    }
+    let old = lock
+        .metadata()
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .is_some_and(|age| age >= max_age);
+    if old {
+        let _ = std::fs::remove_file(lock);
+    }
+}
+
+async fn snapshot_with(folder: &Place, index: &str) -> Result<String, String> {
+    let index = Some(index);
     // Starting from HEAD makes `add` quick; a repository without commits starts empty.
     if git(folder, &["read-tree", "HEAD"], index).await.is_err() {
         git(folder, &["read-tree", "--empty"], index).await?;
@@ -602,6 +642,30 @@ pub async fn git_file_diff(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_old_checkpoint_lock_is_cleared() {
+        let dir = std::env::temp_dir().join(format!("sweat-lock-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let index = dir.join(CHECKPOINT_INDEX);
+        let lock = dir.join(LOCK_FILE);
+        let real = dir.join("index.lock");
+        std::fs::write(&lock, "").unwrap();
+        std::fs::write(&real, "").unwrap();
+
+        clear_stale_lock(&index, Duration::from_secs(3600));
+        assert!(lock.exists(), "a fresh lock may belong to a running git");
+
+        clear_stale_lock(&index, Duration::ZERO);
+        assert!(!lock.exists());
+        assert!(real.exists(), "index.lock is never touched");
+
+        let other = dir.join("some-other-index");
+        std::fs::write(dir.join("some-other-index.lock"), "").unwrap();
+        clear_stale_lock(&other, Duration::ZERO);
+        assert!(dir.join("some-other-index.lock").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn branch_names_reject_flags_and_spaces() {

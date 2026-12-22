@@ -123,6 +123,70 @@ pub fn stderr_tail(text: &str) -> String {
     programs::tail(text.trim(), STDERR_TAIL_CHARS)
 }
 
+fn program_title(name: &str) -> &str {
+    match name {
+        "claude" => "Claude Code",
+        "codex" => "Codex",
+        other => other,
+    }
+}
+
+/// The name of a signal that usually ends a program, as a shell would show it.
+pub fn signal_name(signal: i32) -> Option<&'static str> {
+    Some(match signal {
+        1 => "SIGHUP",
+        2 => "SIGINT",
+        6 => "SIGABRT",
+        9 => "SIGKILL",
+        11 => "SIGSEGV",
+        13 => "SIGPIPE",
+        15 => "SIGTERM",
+        _ => return None,
+    })
+}
+
+fn with_errors(what: String, errors: &str) -> String {
+    let tail = stderr_tail(errors);
+    if tail.is_empty() {
+        what
+    } else {
+        format!("{what}: {tail}")
+    }
+}
+
+#[cfg(unix)]
+fn exit_signal(status: &std::process::ExitStatus) -> Option<i32> {
+    std::os::unix::process::ExitStatusExt::signal(status)
+}
+
+#[cfg(not(unix))]
+fn exit_signal(_: &std::process::ExitStatus) -> Option<i32> {
+    None
+}
+
+/// Why a program that failed stopped, in words the boss can read: a code, or the signal that
+/// ended it.
+pub fn why_it_stopped(name: &str, status: &std::process::ExitStatus, errors: &str) -> String {
+    let title = program_title(name);
+    let what = match (exit_signal(status), status.code()) {
+        (Some(signal), _) => {
+            let label = signal_name(signal)
+                .map_or_else(|| format!("signal {signal}"), |n| format!("signal {signal} / {n}"));
+            // A kill from outside is often the kernel or systemd freeing memory, but nothing
+            // here proves it, so it is only offered as a guess.
+            let hint = if signal == 9 {
+                ", often the system killing it when memory runs out"
+            } else {
+                ""
+            };
+            format!("{title} was stopped by the system ({label}){hint}")
+        }
+        (None, Some(code)) => format!("{title} exited with code {code}"),
+        (None, None) => format!("{title} stopped: {status}"),
+    };
+    with_errors(what, errors)
+}
+
 /// The items of a JSON list; anything else has none.
 pub fn items(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
@@ -403,24 +467,17 @@ impl Running {
                     .await
                     .map_err(|e| format!("{} didn't exit cleanly: {e}", local.name))?;
                 let errors = local.error_output().await;
-                Ok((!status.success()).then(|| {
-                    format!(
-                        "{} exited with {status}: {}",
-                        local.name,
-                        stderr_tail(&errors)
-                    )
-                }))
+                Ok((!status.success()).then(|| why_it_stopped(local.name, &status, &errors)))
             }
             Running::There { name, host, job } => {
                 let ended = job.ended().await?;
                 Ok((ended.code != Some(0)).then(|| {
-                    let code = ended
-                        .code
-                        .map_or_else(|| "no exit code".to_owned(), |c| c.to_string());
-                    format!(
-                        "{name} on {host} exited with {code}: {}",
-                        stderr_tail(&ended.stderr)
-                    )
+                    let title = program_title(name);
+                    let what = match ended.code {
+                        Some(code) => format!("{title} on {host} exited with code {code}"),
+                        None => format!("{title} on {host} stopped without an exit code"),
+                    };
+                    with_errors(what, &ended.stderr)
                 }))
             }
         }
@@ -462,5 +519,43 @@ impl Probe {
         if let Some((machine, probe_id)) = &self.far {
             remote::stop_agent(machine, probe_id).await;
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod stop_tests {
+    use super::*;
+    use std::os::unix::process::ExitStatusExt;
+    use std::process::ExitStatus;
+
+    #[test]
+    fn signals_have_names() {
+        assert_eq!(signal_name(9), Some("SIGKILL"));
+        assert_eq!(signal_name(15), Some("SIGTERM"));
+        assert_eq!(signal_name(1), Some("SIGHUP"));
+        assert_eq!(signal_name(11), Some("SIGSEGV"));
+        assert_eq!(signal_name(40), None);
+    }
+
+    #[test]
+    fn a_kill_says_who_and_only_guesses_why() {
+        let text = why_it_stopped("claude", &ExitStatus::from_raw(9), "");
+        assert_eq!(
+            text,
+            "Claude Code was stopped by the system (signal 9 / SIGKILL), often the system killing it when memory runs out"
+        );
+        let term = why_it_stopped("claude", &ExitStatus::from_raw(15), "");
+        assert_eq!(term, "Claude Code was stopped by the system (signal 15 / SIGTERM)");
+        assert!(!term.contains("memory"));
+    }
+
+    #[test]
+    fn an_exit_code_comes_with_the_end_of_stderr() {
+        let status = ExitStatus::from_raw(1 << 8);
+        assert_eq!(
+            why_it_stopped("codex", &status, "boom\n"),
+            "Codex exited with code 1: boom"
+        );
+        assert_eq!(why_it_stopped("codex", &status, ""), "Codex exited with code 1");
     }
 }

@@ -17,6 +17,9 @@
 pub mod client;
 mod floor;
 pub mod jobs;
+mod log;
+
+pub use log::note;
 
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
@@ -370,18 +373,6 @@ impl Sink for RecordSink {
     }
 }
 
-pub fn note(dir: &Path, message: &str) {
-    let when = since_epoch().as_secs();
-    if let Ok(mut log) = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(dir.join("service.log"))
-    {
-        // Nowhere left to report a failure to write the log itself.
-        let _ = writeln!(log, "{when} {message}");
-    }
-}
-
 fn random_token() -> Result<String, String> {
     let mut bytes = [0u8; TOKEN_BYTES];
     getrandom::fill(&mut bytes).map_err(|e| format!("couldn't make a token: {e}"))?;
@@ -458,6 +449,7 @@ pub fn main(dir: PathBuf, build: Option<String>) -> Result<(), String> {
         let _ = BUILD.set(build);
     }
     make_folder(&records_dir(&dir))?;
+    log::note_panics(dir.clone());
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -494,6 +486,7 @@ async fn serve(dir: PathBuf) -> Result<(), String> {
         return Ok(());
     }
     clear_old_records(&dir);
+    log::note_previous_service(&dir);
     let (listener, token) = announce(&dir).await?;
     let shared = Arc::new(Shared::new(dir.clone()));
     let factory = Factory::new(
@@ -509,10 +502,32 @@ async fn serve(dir: PathBuf) -> Result<(), String> {
     let quit = Arc::new(quit_tx);
     tokio::select! {
         () = idle(&shared) => note(&dir, "quitting: nothing to do"),
+        signal = terminated() => note(&dir, &format!("quitting: the system sent {signal}")),
         _ = quit_rx.wait_for(|q| *q) => note(&dir, "quitting: asked to"),
         () = take_connections(&listener, &shared, &token, &quit) => {}
     }
     Ok(())
+}
+
+/// Returns the name of the signal once the system asks the service to end.
+#[cfg(unix)]
+async fn terminated() -> &'static str {
+    use tokio::signal::unix::{SignalKind, signal};
+    let (Ok(mut term), Ok(mut hup)) = (
+        signal(SignalKind::terminate()),
+        signal(SignalKind::hangup()),
+    ) else {
+        return std::future::pending().await;
+    };
+    tokio::select! {
+        _ = term.recv() => "SIGTERM",
+        _ = hup.recv() => "SIGHUP",
+    }
+}
+
+#[cfg(not(unix))]
+async fn terminated() -> &'static str {
+    std::future::pending().await
 }
 
 /// Returns once nothing has run and no window has been open for long enough.
@@ -731,14 +746,25 @@ fn start(shared: &Arc<Shared>, provider: Provider, run: Value) -> Result<String,
         shared: shared.clone(),
         job_id: job_id.clone(),
     };
+    shared.note(&format!("job {job_id} started"));
     tokio::spawn(async move {
         let outcome = order.execute(&sink, &mut cancel).await;
+        sink.shared.note(&ending(&sink.job_id, &outcome));
         sink.shared.cancels.finish(&sink.job_id);
         // Recording into memory can't fail; the window reads the outcome from the events.
         let _ = finish(&sink, outcome);
         sink.shared.end(&sink.job_id);
     });
     Ok(job_id)
+}
+
+/// The log line for how a job ended.
+fn ending(job_id: &str, outcome: &Result<Finish, String>) -> String {
+    match outcome {
+        Ok(Finish::Done) => format!("job {job_id} finished"),
+        Ok(Finish::Cancelled) => format!("job {job_id} cancelled by the boss"),
+        Err(reason) => format!("job {job_id} failed: {reason}"),
+    }
 }
 
 /// Sends a job's events from `from` on, then follows it live until it finishes.
@@ -782,6 +808,20 @@ mod tests {
         let a = random_token().unwrap();
         assert_eq!(a.len(), TOKEN_BYTES * 2);
         assert_ne!(a, random_token().unwrap());
+    }
+
+    #[test]
+    fn each_ending_is_told_in_the_log() {
+        assert_eq!(ending("r1", &Ok(Finish::Done)), "job r1 finished");
+        assert_eq!(
+            ending("r1", &Ok(Finish::Cancelled)),
+            "job r1 cancelled by the boss"
+        );
+        let killed = Err("Claude Code was stopped by the system (signal 15 / SIGTERM)".to_owned());
+        assert_eq!(
+            ending("r1", &killed),
+            "job r1 failed: Claude Code was stopped by the system (signal 15 / SIGTERM)"
+        );
     }
 
     #[test]
