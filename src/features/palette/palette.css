@@ -19,7 +19,7 @@
   background: var(--c-171411, #171411);
   box-shadow:
     0 0 0 1px var(--c-2a231d, #2a231d),
-    0 24px 60px #000c;
+    var(--pop-shadow-lg);
   overflow: hidden;
 }
 .palette-field {

@@ -2,8 +2,11 @@
    The shades flip through their variables (theme.ts). This darkens the colours written for a dark
    page, so they still read on a light one. */
 :root[data-mode="light"] {
+  --pop-shadow: 0 2px 10px #2a1c0e14;
+  --pop-shadow-lg: 0 4px 18px #2a1c0e1a;
   --yellow: #7d5c00;
   --orange: #9a4c00;
+  --accent: #c4520a;
   --red: #c4001f;
   --bad: #b3261e;
   --good: #0f6e45;
@@ -81,7 +84,7 @@
 :root[data-mode="light"] :is(.mach-pill.online, .chip-good, .room-mark.ok, .trophy-when) {
   color: #0f6e45;
 }
-:root[data-mode="light"] :is(.mach-pill.online.warn, .ach-kicker, .btw-tag, .skill-opt svg, .set-trophies) {
+:root[data-mode="light"] :is(.mach-pill.online.warn, .ach-kicker, .skill-opt svg, .set-trophies) {
   color: #7a5a00;
 }
 /* Heat colours set from the app: the same hues, deeper. */
@@ -119,4 +122,63 @@
 }
 :root[data-mode="light"] .banner-sub {
   color: #d3c9bc;
+}
+
+/* Chips tinted from a colour: their text is that colour, deepened. */
+:root[data-mode="light"] .pg-label {
+  color: color-mix(in srgb, var(--lc) 65%, #000);
+}
+
+/* Primary actions are coloured, not black. */
+:root[data-mode="light"] :is(.btn-light, .btn-cream, .btn-hot, .pg-btn.primary) {
+  color: #fff;
+  background: var(--accent);
+  box-shadow: var(--pop-shadow);
+}
+:root[data-mode="light"] :is(.btn-light, .btn-cream, .btn-hot, .pg-btn.primary):hover:not(:disabled) {
+  color: #fff;
+  background: color-mix(in srgb, var(--accent) 86%, #fff);
+}
+:root[data-mode="light"] :is(.btn-light, .btn-cream, .btn-hot, .pg-btn.primary):disabled {
+  color: var(--dim);
+  background: var(--raise);
+  box-shadow: none;
+  opacity: 1;
+}
+/* Cards sitting on a tinted surface are lifted off it. */
+:root[data-mode="light"] .account {
+  background: color-mix(in srgb, #fff 80%, var(--c-15110e));
+  box-shadow: 0 0 0 1px var(--line2);
+}
+:root[data-mode="light"] .account .pill {
+  filter: brightness(0.55) saturate(1.3);
+}
+:root[data-mode="light"] .btn-quiet {
+  background: var(--raise);
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+
+/* Factory setup: choices are lifted cards, the picked one ringed in the accent. */
+:root[data-mode="light"] :is(.wz-repo, .wz-tile) {
+  background: color-mix(in srgb, #fff 85%, var(--bg));
+  box-shadow: 0 0 0 1px var(--line2);
+}
+:root[data-mode="light"] :is(.wz-repo, .wz-tile):hover:not(:disabled) {
+  background: var(--raise);
+}
+:root[data-mode="light"] :is(.wz-repo.on, .wz-tile.on) {
+  background: color-mix(in srgb, var(--accent) 10%, #fff);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+:root[data-mode="light"] .wz-foot {
+  background: var(--raise);
+  box-shadow: 0 -1px 0 var(--line2);
+}
+
+/* Tracker marks drawn in pale colours for a dark page. */
+:root[data-mode="light"] .tracker-logo[fill="#f5efe6"] {
+  fill: #1f2328;
+}
+:root[data-mode="light"] .tracker-logo:not([fill="#f5efe6"]) {
+  filter: brightness(0.78) saturate(1.2);
 }

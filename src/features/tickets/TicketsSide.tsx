@@ -1,72 +1,114 @@
+import { useState } from "react";
 import { ICON, Stroke } from "../../shared/ui/Icons";
-import { SideItem, SideList } from "../../shared/ui/SideList";
 import { SourceTile } from "./TicketsPage";
-import type { SpotItem } from "./tickets";
+import type { SpotGroup, SpotItem } from "./tickets";
 import type { Tickets } from "./useTickets";
 
-/** What the list says under an entry: its own line, or for the open one, its open count. */
-function itemLine(
-  item: SpotItem,
-  tickets: Tickets,
-): { text?: string; off?: boolean } {
-  if (item.id !== tickets.item?.id || !tickets.load || tickets.load.loading)
-    return { text: item.sub };
-  if (tickets.load.error) return { text: "Not connected", off: true };
-  const n = `${tickets.load.rows.length}${tickets.load.more ? "+" : ""} open`;
-  return { text: item.sub ? `${item.sub} · ${n}` : n };
+const FILTER_FROM = 8;
+
+/** What the open entry says at its right edge: its open count, or that it isn't connected. */
+function openNote(item: SpotItem, tickets: Tickets): { text: string; off?: boolean } | undefined {
+  if (item.id !== tickets.item?.id || !tickets.load || tickets.load.loading) return undefined;
+  if (tickets.load.error) return { text: "Off", off: true };
+  return { text: `${tickets.load.rows.length}${tickets.load.more ? "+" : ""}` };
+}
+
+function Row({
+  item,
+  tracker,
+  tickets,
+  action,
+}: {
+  item: SpotItem;
+  tracker: SpotGroup["tracker"];
+  tickets: Tickets;
+  action?: string;
+}) {
+  const here = item.id === tickets.item?.id;
+  const note = openNote(item, tickets);
+  const picked = here && tickets.batch.length ? tickets.batch.length : undefined;
+  return (
+    <button
+      type="button"
+      className={`tks-row${here ? " on" : ""}`}
+      aria-pressed={here}
+      title={[item.name, item.sub].filter(Boolean).join(" · ")}
+      onClick={() => tickets.pick(item.spot)}
+    >
+      <SourceTile source={tracker} />
+      <span className="tks-name ellipsis">{item.name}</span>
+      {action ? (
+        <span className="tks-action">{action}</span>
+      ) : (
+        <>
+          {picked !== undefined && (
+            <span className="tks-picked" title="Picked for the batch">
+              {picked}
+            </span>
+          )}
+          {note && <span className={`tks-count${note.off ? " off" : ""}`}>{note.text}</span>}
+        </>
+      )}
+    </button>
+  );
+}
+
+function Group({ group, tickets }: { group: SpotGroup; tickets: Tickets }) {
+  const [shut, setShut] = useState(false);
+  const [find, setFind] = useState("");
+  const n = group.items.length;
+  const q = find.trim().toLowerCase();
+  const items = q ? group.items.filter((i) => `${i.name} ${i.sub ?? ""}`.toLowerCase().includes(q)) : group.items;
+  const here = group.items.some((i) => i.id === tickets.item?.id) || group.connect?.id === tickets.item?.id;
+  return (
+    <section className="tks-group" aria-label={group.title}>
+      <button type="button" className="tks-head" aria-expanded={!shut} onClick={() => setShut(!shut)}>
+        <span className={`tks-chev${shut ? " shut" : ""}`}>
+          <Stroke d={ICON.down} size={11} width={2.6} />
+        </span>
+        <span className="tks-title">{group.title}</span>
+        <span className={`tks-total${here ? " here" : ""}`}>{n}</span>
+      </button>
+      {!shut && (
+        <>
+          {n > FILTER_FROM && (
+            <input
+              className="tks-find"
+              placeholder={`Find in ${group.title}`}
+              aria-label={`Find in ${group.title}`}
+              value={find}
+              onChange={(e) => setFind(e.target.value)}
+            />
+          )}
+          {items.map((item) => (
+            <Row key={item.id} item={item} tracker={group.tracker} tickets={tickets} />
+          ))}
+          {q && items.length === 0 && <p className="side-empty">Nothing called that.</p>}
+          {group.connect && <Row item={group.connect} tracker={group.tracker} tickets={tickets} action="Connect" />}
+          {group.tracker === "linear" && tickets.teamsError && (
+            <p className="side-empty">Couldn't list the teams: {tickets.teamsError}</p>
+          )}
+          {group.tracker === "github" && n === 0 && <p className="side-empty">No repos yet. Open a project first.</p>}
+        </>
+      )}
+    </section>
+  );
 }
 
 /**
  * The Tickets section of the sidebar, tracker first: GitHub's repos, Linear's teams (or a way to
- * connect it), Plane's projects and ticket files, then a way to set up another factory.
+ * connect it), Plane's projects and ticket files. The list scrolls on its own, so setting up another
+ * factory stays in reach below it.
  */
-export function TicketsSide({
-  tickets,
-  onNewFactory,
-}: {
-  tickets: Tickets;
-  onNewFactory: () => void;
-}) {
+export function TicketsSide({ tickets, onNewFactory }: { tickets: Tickets; onNewFactory: () => void }) {
   return (
-    <div className="scrolly side-scroll">
-      {tickets.groups.map((g) => (
-        <SideList key={g.tracker} title={g.title}>
-          {g.items.map((item) => {
-            const line = itemLine(item, tickets);
-            const here = item.id === tickets.item?.id;
-            return (
-              <SideItem
-                key={item.id}
-                on={here}
-                icon={<SourceTile source={g.tracker} />}
-                label={item.name}
-                sub={line.text}
-                subTone={line.off ? "copper" : undefined}
-                count={here && tickets.batch.length ? tickets.batch.length : undefined}
-                tone="amber"
-                onClick={() => tickets.pick(item.spot)}
-              />
-            );
-          })}
-          {g.connect && (
-            <SideItem
-              on={g.connect.id === tickets.item?.id}
-              icon={<SourceTile source={g.tracker} />}
-              label={g.connect.name}
-              sub={g.connect.sub}
-              action="Connect"
-              onClick={() => g.connect && tickets.pick(g.connect.spot)}
-            />
-          )}
-          {g.tracker === "linear" && tickets.teamsError && (
-            <p className="side-empty">Couldn't list the teams: {tickets.teamsError}</p>
-          )}
-          {g.tracker === "github" && g.items.length === 0 && (
-            <p className="side-empty">No repos yet. Open a project first.</p>
-          )}
-        </SideList>
-      ))}
-      <button type="button" className="side-add-row" onClick={onNewFactory}>
+    <div className="tks">
+      <div className="tks-list scrolly">
+        {tickets.groups.map((g) => (
+          <Group key={g.tracker} group={g} tickets={tickets} />
+        ))}
+      </div>
+      <button type="button" className="tks-new" onClick={onNewFactory}>
         <Stroke d={ICON.plus} size={13} width={2.4} />
         New factory
       </button>

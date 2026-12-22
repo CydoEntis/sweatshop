@@ -21,7 +21,9 @@ ${FENCE}
 {"question": "Which database should the app use?", "options": [{"label": "Postgres", "description": "Best if it will grow"}, {"label": "SQLite", "description": "One file, nothing to run"}], "multiSelect": false}
 \`\`\`
 
-Give 2 to 4 options, the one you recommend first, with short labels. Don't add an "Other" option; typing their own is always offered. Set multiSelect to true when several can be picked. Ask only when you need a decision, one block per reply, at the very end. Don't use any other tool to ask questions.`;
+Give 2 to 4 options, the one you recommend first, with short labels. Don't add an "Other" option; typing their own is always offered. Set multiSelect to true when several can be picked. Ask only when you need a decision, one block per reply, at the very end. Don't use any other tool to ask questions.
+
+When the boss asks you a question, the first sentence of your reply is the answer. Say what you were in the middle of afterwards, never before it. Don't open with a status update on earlier work.`;
 
 const text = (v: unknown, max: number): string | undefined => (typeof v === "string" && v.trim() && v.length <= max ? v.trim() : undefined);
 

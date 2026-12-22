@@ -374,7 +374,7 @@ function PageHead({ tickets, ok }: { tickets?: Tickets; ok?: boolean }) {
   const spot = tickets?.spot;
   const choices = tickets?.projectChoices ?? [];
   return (
-    <header className="pg-head">
+    <header className="pg-head tk-page-head">
       <h1 className="disp it">Tickets</h1>
       <Experimental />
       {spot && tickets && (
