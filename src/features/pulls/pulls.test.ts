@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { JobView, Pull, PullPage, RepoView } from "../../shared/api";
 import type { Project } from "../../shared/types";
 import type { FloorJob } from "../factory/line";
-import { checkState, filterCounts, filterRows, inScope, jobFor, projectCounts, pullProblem, pullSources, rowsOf, searchRows, sortRows, type Loaded, type PullFilter } from "./pulls";
+import { checkState, filterCounts, filterRows, inScope, jobFor, projectCounts, pullSources, rowsOf, searchRows, sortRows, type Loaded, type PullFilter } from "./pulls";
 
 const pull = (number: number, more: Partial<Pull> = {}): Pull => ({
   number,
@@ -87,12 +87,5 @@ describe("pull requests", () => {
 
   it("give each project its open count, red when one fails", () => {
     expect(projectCounts(sources, loaded)).toEqual({ a: { open: 3, failing: true }, b: { open: 3, failing: true } });
-  });
-
-  it("say what went wrong in a way the page can act on", () => {
-    expect(pullProblem("this project's origin isn't on GitHub, so it has no pull requests to list")).toBe("notGithub");
-    expect(pullProblem("gh isn't installed or isn't on PATH")).toBe("noGh");
-    expect(pullProblem("To get started with GitHub CLI, please run:  gh auth login")).toBe("signedOut");
-    expect(pullProblem("error connecting to api.github.com")).toBe("offline");
   });
 });

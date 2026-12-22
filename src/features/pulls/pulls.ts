@@ -119,18 +119,6 @@ export function sortRows(rows: PullRow[], sort: PullSort, up: boolean): PullRow[
   return [...rows].sort((a, b) => (up ? 1 : -1) * (value(a.pull) - value(b.pull)));
 }
 
-/** What went wrong listing a folder's pull requests, so the page can say what to do. */
-export type PullProblem = "notGithub" | "signedOut" | "noGh" | "offline" | "other";
-
-export function pullProblem(error: string): PullProblem {
-  const e = error.toLowerCase();
-  if (e.includes("isn't on github")) return "notGithub";
-  if (e.includes("gh isn't installed")) return "noGh";
-  if (e.includes("gh auth login") || e.includes("not logged") || e.includes("authentication")) return "signedOut";
-  if (e.includes("could not resolve") || e.includes("connect") || e.includes("timed out") || e.includes("network")) return "offline";
-  return "other";
-}
-
 /** A project's open count for its badge, and whether any of them fail their checks. */
 export function projectCounts(sources: PullSource[], loaded: Record<string, Loaded>): Record<string, { open: number; failing: boolean }> {
   const out: Record<string, { open: number; failing: boolean }> = {};
