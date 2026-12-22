@@ -1,10 +1,11 @@
 /**
  * Bots: saved characters with a look, a personality and a record. A bot runs on Claude Code or
- * Codex like any foreman; its personality goes ahead of the first message of each session, and it
- * keeps its own notes file between chats. Pure data and text; no I/O.
+ * Codex like any foreman; its personality and how it works go ahead of the first message of each
+ * session, and it keeps its own notes file between chats. Pure data and text; no I/O.
  */
 
 import type { Effort, Provider } from "../../shared/types";
+import { FALLBACK_CHOICES, STRENGTH_RULE, withStrength } from "./strength";
 
 export const HEADS = ["Box", "Tall", "Old TV", "Factory roof", "Dome", "Bulb", "Oil can"] as const;
 export const EYES = ["Tired", "Dead inside", "Panicked", "Barely awake", "Flickering visor", "Cracked goggles", "Cracked glasses", "Monocle", "Twitching", "Pixel"] as const;
@@ -51,10 +52,13 @@ export type Bot = {
   line: string;
   /** How they talk and work, in their own words; goes to the agent. */
   personality: string;
+  /** Its strength: sets the model and reasoning when picked, and how it works (`strength.ts`). */
   tag: BotTag;
   provider: Provider;
   model: string;
   effort?: Effort;
+  /** Chaotic's dice: each new session rolls a model and reasoning instead of using the ones above. */
+  random?: boolean;
   look: BotLook;
   status: BotStatus;
   record: BotRecord;
@@ -65,7 +69,7 @@ export type Bot = {
 };
 
 export const TAG_COLOR: Record<BotTag, string> = { Fast: "#F5C542", Careful: "#6FD6A8", Cheap: "#7FB0FF", Chaotic: "#FF5A6B" };
-export const TAG_LINE: Record<BotTag, string> = { Fast: "Ships quick, cuts corners", Careful: "Slow, tests everything", Cheap: "Fewest tokens", Chaotic: "Who knows" };
+export const TAG_LINE: Record<BotTag, string> = { Fast: "Quick model, light thinking. Does the simplest thing.", Careful: "Strongest model, thinks hard. Runs the checks.", Cheap: "Smallest model, least thinking. Short replies.", Chaotic: "A new random model each session." };
 
 /** The parts of a look picked one at a time in the builder, in the order they're listed. */
 export const LOOK_PARTS = [
@@ -247,9 +251,10 @@ export function untouchedStarter(bot: Bot): boolean {
   return Boolean(template) && bot.name === template?.name && bot.record.orders === 0 && bot.record.fired === 0;
 }
 
-/** A new bot for the builder: a random look, no name yet. */
+/** A new bot for the builder: a random look, no name yet, Careful on Claude Code. */
 export function blankBot(id: string, random: () => number = Math.random): Bot {
-  return starter(id, "", "", "Careful", shuffleLook(random), "", { hired: "Reporting for duty.", fired: "Fine. I'll get my things.", rehired: "Back on the clock." });
+  const bot = starter(id, "", "", "Careful", shuffleLook(random), "", { hired: "Reporting for duty.", fired: "Fine. I'll get my things.", rehired: "Back on the clock." });
+  return withStrength(bot, bot.tag, FALLBACK_CHOICES);
 }
 
 const pick = <T>(list: readonly T[], random: () => number): T => list[Math.floor(random() * list.length) % list.length] as T;
@@ -274,14 +279,17 @@ export function readRoster(saved: unknown): Bot[] | undefined {
 }
 
 /**
- * What goes ahead of the first message of each session, so the agent plays the bot and keeps its
- * notes. The personality shapes the voice only: the work and its safety stay the same.
+ * What goes ahead of the first message of each session, so the agent plays the bot, works the way
+ * its strength says, and keeps its notes. The personality shapes the voice; the strength shapes how
+ * the work is done; neither lowers its honesty or safety.
  */
 export function botPreamble(bot: Bot, notesPath?: string): string {
   const personality = bot.personality.trim() || bot.line.trim() || "Be yourself.";
   return [
     `For this whole conversation you are ${bot.name}, a worker bot in Sweatshop. ${personality}`,
-    "Stay in character in how you talk. The character changes your voice and habits, never the quality, honesty or safety of your work.",
+    // Rosters saved by other builds may carry a strength this one doesn't know.
+    ...(STRENGTH_RULE[bot.tag] ? [STRENGTH_RULE[bot.tag]] : []),
+    "Stay in character in how you talk. Your character changes your voice, never the quality, honesty or safety of your work. Your way of working changes how you go about a task, not whether it's honest or safe: say what you did and what you didn't.",
     // A bot working on another machine can't reach its notes on this one.
     ...(notesPath
       ? [`Your memory is the file ${notesPath}. Read it before you answer. When you learn something worth keeping (about the boss, their projects, or how they like things done), add a short dated line to it. Keep it under 200 lines.`]

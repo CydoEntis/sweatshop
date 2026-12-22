@@ -1,14 +1,24 @@
 import { useEffect, useState } from "react";
 import { claudeModels, codexModels, errorText } from "../../shared/api";
+import type { Provider } from "../../shared/types";
+import { allChoices } from "./picker";
 
-type Once<T> = { get: () => Promise<T>; forget: () => void };
+/** `peek` is the answer if it's already in, without asking. */
+type Once<T> = { get: () => Promise<T>; peek: () => T | undefined; forget: () => void };
 
 function once<T>(load: () => Promise<T>): Once<T> {
   let pending: Promise<T> | undefined;
+  let got: T | undefined;
   return {
-    get: () => (pending ??= load()),
+    get: () =>
+      (pending ??= load().then((value) => {
+        got = value;
+        return value;
+      })),
+    peek: () => got,
     forget: () => {
       pending = undefined;
+      got = undefined;
     },
   };
 }
@@ -36,4 +46,15 @@ export function useAgentModels<T>(source: Once<T>) {
     };
   }, [source]);
   return { models, problem };
+}
+
+/**
+ * The models known right now, for code that can't wait on an agent to answer (a bot's session
+ * starting). Asks in the background so the next call has the full list; until then Claude's
+ * aliases and Codex's default stand in.
+ */
+export function knownChoices(provider: Provider) {
+  const source = ASK[provider];
+  if (!source.peek()) source.get().catch(() => source.forget());
+  return allChoices(ASK.codex.peek(), ASK.claude.peek()).filter((m) => m.provider === provider);
 }

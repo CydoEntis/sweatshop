@@ -1,8 +1,11 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { ICON, Stroke } from "../../shared/ui/Icons";
-import { Select } from "../../shared/ui/Select";
-import { AGENT_CHOICES, useModels } from "../models/useModels";
-import { Seg } from "../settings/controls";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { Effort } from "../../shared/types";
+import { AgentLogo, ICON, PROVIDERS, Stroke } from "../../shared/ui/Icons";
+import { useClickAway } from "../../shared/ui/useClickAway";
+import { EFFORTS, type ModelChoice } from "../models/models";
+import { ModelPicker } from "../models/ModelPicker";
+import { allChoices } from "../models/picker";
+import { ASK, useAgentModels } from "../models/useAgentModels";
 import { BotPortrait } from "./BotPortrait";
 import {
   BOT_TEMPLATES,
@@ -22,7 +25,9 @@ import {
   withTemplate,
   type Bot,
   type BotLook,
+  type BotTag,
 } from "./bots";
+import { customised, pickName, strengthLabel, withStrength } from "./strength";
 
 const LINE_FIELDS = [
   { key: "hired", label: "When hired" },
@@ -30,7 +35,11 @@ const LINE_FIELDS = [
   { key: "rehired", label: "When rehired" },
 ] as const satisfies readonly { key: keyof Bot["lines"]; label: string }[];
 
-/** Making a bot or changing one, all on one screen: name, look, then who it is and what it runs on. */
+/**
+ * Making a bot or changing one, all on one screen: who it is first (name, tagline, a template),
+ * then its face beside how it works (strength, agent, model and reasoning, personality). The look's
+ * parts and its lines fold away until asked for.
+ */
 export function BotBuilder({
   initial,
   isNew,
@@ -43,6 +52,10 @@ export function BotBuilder({
   onSave: (bot: Bot) => void;
 }) {
   const [bot, setBot] = useState(initial);
+  const [lookOpen, setLookOpen] = useState(false);
+  const codex = useAgentModels(ASK.codex);
+  const claude = useAgentModels(ASK.claude);
+  const choices = useMemo(() => allChoices(codex.models, claude.models), [codex.models, claude.models]);
   const set = (patch: Partial<Bot>) => setBot((b) => ({ ...b, ...patch }));
   const setLook = (look: BotLook) => set({ look });
   const ready = finishBot(bot);
@@ -50,13 +63,12 @@ export function BotBuilder({
   return (
     <div className="bb">
       <header className="bb-head">
-        <BotPortrait look={bot.look} size={40} />
         <span className="col grow">
           <span className="disp it bb-title">
             {isNew ? "Build a bot" : `Edit ${initial.name}`}
           </span>
           <span className="small dim">
-            Name, look and personality on one screen.{" "}
+            Who they are, how they work, what they look like.{" "}
             {isNew ? "Hire when it feels right." : "Save when it's right."}
           </span>
         </span>
@@ -101,85 +113,80 @@ export function BotBuilder({
           onChange={(e) => set({ line: e.target.value })}
         />
 
-        <div className="bb-start">
-          {isNew && (
-            <>
-              <span className="bb-label">Start from</span>
-              {BOT_TEMPLATES.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  className={`bb-template${bot.from === t.id ? " on" : ""}`}
-                  title={t.line}
-                  aria-pressed={bot.from === t.id}
-                  onClick={() => setBot(withTemplate(bot, t))}
-                >
-                  <BotPortrait look={t.look} size={28} />
-                  {shortName(t.name)}
-                </button>
-              ))}
-            </>
-          )}
-          <button
-            type="button"
-            className="pg-btn"
-            onClick={() => setLook(shuffleLook())}
-          >
-            <Stroke d={ICON.shuffle} size={13} />
-            Shuffle look
-          </button>
-        </div>
+        {isNew && (
+          <div className="bb-start">
+            <span className="bb-label">Start from</span>
+            {BOT_TEMPLATES.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={`bb-template${bot.from === t.id ? " on" : ""}`}
+                title={t.line}
+                aria-pressed={bot.from === t.id}
+                onClick={() => setBot(withStrength(withTemplate(bot, t), t.tag, choices))}
+              >
+                <BotPortrait look={t.look} size={28} />
+                {shortName(t.name)}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="bb-cols">
-          <div className="col gap10">
+          <div className="col gap8">
             <RageStage look={bot.look} />
-            <div className="bb-parts">
-              {LOOK_PARTS.map((part) => (
-                <PartStepper
-                  key={part.key}
-                  label={part.label}
-                  value={bot.look[part.key]}
-                  options={part.options}
-                  onStep={(by) => setLook(stepPart(bot.look, part, by))}
-                />
-              ))}
-              <div className="bb-part">
-                <span className="bb-part-label">Paint</span>
-                <div className="row gap6 wrap">
-                  {PAINTS.map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      className={`paint-dot${bot.look.paint === c ? " on" : ""}`}
-                      style={{ background: c }}
-                      aria-label={`Paint ${c}`}
-                      aria-pressed={bot.look.paint === c}
-                      onClick={() => setLook({ ...bot.look, paint: c })}
-                    />
-                  ))}
+            <div className="row gap6 bb-look-btns">
+              <button type="button" className="pg-btn grow" onClick={() => setLook(shuffleLook())}>
+                <Stroke d={ICON.shuffle} size={13} />
+                Shuffle look
+              </button>
+              <button
+                type="button"
+                className={`pg-btn grow bb-fold${lookOpen ? " open" : ""}`}
+                aria-expanded={lookOpen}
+                onClick={() => setLookOpen(!lookOpen)}
+              >
+                Change the look
+                <Stroke d={ICON.down} size={11} width={2.6} />
+              </button>
+            </div>
+            {lookOpen && (
+              <div className="bb-parts">
+                {LOOK_PARTS.map((part) => (
+                  <PartStepper
+                    key={part.key}
+                    label={part.label}
+                    value={bot.look[part.key]}
+                    options={part.options}
+                    onStep={(by) => setLook(stepPart(bot.look, part, by))}
+                  />
+                ))}
+                <div className="bb-part">
+                  <span className="bb-part-label">Paint</span>
+                  <div className="row gap6 wrap">
+                    {PAINTS.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        className={`paint-dot${bot.look.paint === c ? " on" : ""}`}
+                        style={{ background: c }}
+                        aria-label={`Paint ${c}`}
+                        aria-pressed={bot.look.paint === c}
+                        onClick={() => setLook({ ...bot.look, paint: c })}
+                      />
+                    ))}
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
           </div>
 
           <div className="col gap16 minw0">
-            <Block label="Strength">
-              <div className="bb-tags" role="radiogroup" aria-label="Strength">
-                {TAGS.map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    role="radio"
-                    aria-checked={bot.tag === t}
-                    className={`bb-tag${bot.tag === t ? " on" : ""}`}
-                    style={{ "--tag": TAG_COLOR[t] } as React.CSSProperties}
-                    onClick={() => set({ tag: t })}
-                  >
-                    <b>{t}</b>
-                    <span className="tiny">{TAG_LINE[t]}</span>
-                  </button>
-                ))}
-              </div>
+            <Block label="Strength" hint="Sets the model and reasoning, and how they work.">
+              <StrengthPick bot={bot} choices={choices} onPick={(tag) => setBot(withStrength(bot, tag, choices))} />
+            </Block>
+            <Block label="Agent · model · reasoning">
+              <AgentPick bot={bot} choices={choices} onChange={set} />
             </Block>
             <Block
               label="Personality"
@@ -194,10 +201,7 @@ export function BotBuilder({
                 onChange={(e) => set({ personality: e.target.value })}
               />
             </Block>
-            <Block label="Agent">
-              <AgentPick bot={bot} onChange={set} />
-            </Block>
-            <Block label="Lines" hint="What they say. In their voice.">
+            <Fold label="Their lines" hint="What they say when hired, fired and rehired.">
               <div className="bb-lines">
                 {LINE_FIELDS.map((f) => (
                   <label key={f.key} className="bb-line">
@@ -215,7 +219,7 @@ export function BotBuilder({
                   </label>
                 ))}
               </div>
-            </Block>
+            </Fold>
           </div>
         </div>
       </div>
@@ -241,6 +245,86 @@ export function BotBuilder({
         </button>
       </footer>
     </div>
+  );
+}
+
+/**
+ * The four strengths, each saying what it sets. The picked one says when the model or reasoning
+ * no longer match it; picking it again puts them back.
+ */
+function StrengthPick({ bot, choices, onPick }: { bot: Bot; choices: readonly ModelChoice[]; onPick: (tag: BotTag) => void }) {
+  const changed = customised(bot, choices);
+  return (
+    <div className="bb-tags" role="radiogroup" aria-label="Strength">
+      {TAGS.map((t) => {
+        const on = bot.tag === t;
+        const sets = strengthLabel(t, bot.provider, choices);
+        return (
+          <button
+            key={t}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            className={`bb-tag${on ? " on" : ""}`}
+            style={{ "--tag": TAG_COLOR[t] } as React.CSSProperties}
+            title={on && changed ? `${TAG_LINE[t]} You've changed the model or reasoning; pick ${t} again to go back to ${sets}.` : TAG_LINE[t]}
+            onClick={() => onPick(t)}
+          >
+            <span className="bb-tag-name">
+              <b>{t}</b>
+              {on && changed && <span className="bb-custom">Customised</span>}
+            </span>
+            <span className="tiny">{sets}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+const effortName = (effort: Effort | undefined) => EFFORTS.find((e) => e.id === effort)?.name ?? "Default";
+
+/** The same agent, model and reasoning picker as the message box, opening under its chip. */
+function AgentPick({ bot, choices, onChange }: { bot: Bot; choices: readonly ModelChoice[]; onChange: (patch: Partial<Bot>) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useClickAway(open, box, () => setOpen(false));
+  const label = bot.random ? "Random model · random reasoning" : `${pickName(bot, bot.provider, choices)} · ${effortName(bot.effort)} reasoning`;
+  return (
+    <div ref={box} className="bb-model">
+      <button type="button" className="bb-model-chip" aria-expanded={open} title="Agent, model and reasoning" onClick={() => setOpen(!open)}>
+        <AgentLogo provider={bot.provider} size={14} />
+        <span className="strong">{PROVIDERS[bot.provider].label}</span>
+        <span className="dim2">·</span>
+        {label}
+        <Stroke d={open ? ICON.up : ICON.down} size={10} width={2.5} />
+      </button>
+      {open && (
+        <ModelPicker
+          project={bot}
+          busy={false}
+          // Picking by hand ends a Chaotic bot's rolls: it runs on what was picked.
+          onPick={(provider, model) => onChange({ provider, model, random: undefined })}
+          onEffort={(effort) => onChange({ effort, random: undefined })}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** A section that stays shut until the boss opens it. */
+function Fold({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="col gap8" aria-label={label}>
+      <button type="button" className={`bb-fold-head${open ? " open" : ""}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Stroke d={ICON.chevron} size={11} width={2.6} />
+        <span className="bb-label">{label}</span>
+        {hint && <span className="tiny dim">{hint}</span>}
+      </button>
+      {open && children}
+    </section>
   );
 }
 
@@ -272,7 +356,7 @@ function RageStage({ look }: { look: BotLook }) {
         setToggled((t) => !t);
       }}
     >
-      <BotPortrait look={look} raging={raging} size={260} />
+      <BotPortrait look={look} raging={raging} size={190} />
       <span className="bb-stage-label">
         {raging ? "Raging" : "Hold to see them rage"}
       </span>
@@ -315,35 +399,6 @@ function PartStepper({
       >
         <Stroke d={ICON.chevron} size={13} width={2.4} />
       </button>
-    </div>
-  );
-}
-
-function AgentPick({
-  bot,
-  onChange,
-}: {
-  bot: Bot;
-  onChange: (patch: Partial<Bot>) => void;
-}) {
-  const models = useModels(bot.provider);
-  return (
-    <div className="row gap10 wrap">
-      <Seg
-        label="Agent"
-        value={bot.provider}
-        options={AGENT_CHOICES}
-        onPick={(provider) => onChange({ provider, model: "" })}
-      />
-      <Select
-        label="Model"
-        value={bot.model}
-        options={[
-          { value: "", name: "Default model" },
-          ...models.map((m) => ({ value: m.id, name: m.name })),
-        ]}
-        onChange={(model) => onChange({ model })}
-      />
     </div>
   );
 }

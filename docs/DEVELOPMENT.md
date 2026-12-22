@@ -126,10 +126,11 @@ The sidebar's section switch (Sessions, Bots, Factory, Tickets, Pull requests) p
 column lists, with a dot on the closed switch when another section needs you. **Bots** lists your bots (on the bench, idle, fired), with a dot on the ones working
 right now; right-click one to edit, bench, fire or rehire it. A bot is a saved character: a look, a
 personality, which agent it runs on, and a record (orders, tokens burned, times fired, its last 8
-jobs). **Build a bot** makes one on a single screen: a name (or a random one), a tagline, one of
-eight ready-made characters to start from, the look part by part with ◀ ▶, a strength, a
-personality, its agent and model, and what it says when hired, fired and rehired. Hover or hold
-the portrait to see it rage. The hard-hat button
+jobs). **Build a bot** makes one on a single screen: a name (or a random one) and a tagline at the
+top, then one of eight ready-made characters to start from; below, the portrait (Shuffle look, and
+**Change the look** opens the parts, each with ◀ ▶) beside the strength, the agent · model ·
+reasoning picker the message box uses, and the personality. What it says when hired, fired and
+rehired folds away under **Their lines**. Hover or hold the portrait to see it rage. The hard-hat button
 opens the Break Room: every bot grouped by where it is (on the clock, on the bench, idle, fired),
 and for the one you pick, what it's doing now, what it's good at, its ratings and its recent work.
 Projects stay on the standard crew unless you pick a bot team.
@@ -139,6 +140,25 @@ folder, so a chat can't touch your projects. The first message of each session t
 it is playing and where its notes file (`NOTES.md` in that folder) is; the bot reads the notes and
 adds to them, so it remembers you between chats. The personality changes how a bot talks, not the
 quality or safety of its work.
+
+**Strength** is how a bot works (`features/bots/strength.ts`). Picking one sets the bot's model and
+reasoning from the agent's own list, and puts one working-style line in its preamble:
+
+| Strength | Claude Code | Codex | Told to |
+| --- | --- | --- | --- |
+| Fast | Sonnet · low | Codex's default · low | do the simplest thing that works and say what it skipped |
+| Careful | Opus · high | Codex's default · high | run the relevant tests and checks before saying it's done |
+| Cheap | Haiku · lowest it takes | the first current model with "mini" in its id (else the default) · lowest it takes | keep replies and diffs short, read only what it needs |
+| Chaotic | a random current model · a random level it takes | the same | try the unusual approach, say why, never gamble with files, data or git |
+
+A level the model doesn't take moves to the nearest one it does; a family that isn't listed falls
+back to the default model. Chaotic rolls when a session starts: a new chat with the bot, a team
+put on a project (for its PM), and each team bot's new session on a project (kept in
+`teamPicks` while that session lasts). A later session in the same chat keeps the chat's model,
+since the boss may have picked it on the chip. Changing the model or reasoning by hand afterwards
+keeps the strength but marks it Customised (and stops Chaotic's rolls); picking the strength again
+puts its preset back. Bots saved before strengths did this keep their model and show as Customised.
+Saving a bot with a new model updates its open chat from the next order.
 
 **Fire** sends a bot to the Fired pile; it can't chat until you **Rehire** it, and **Fire for good**
 removes it (its old chats stay readable).

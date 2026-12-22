@@ -324,12 +324,10 @@
   color: var(--yellow);
   background: #f5c54224;
 }
-.bb-start .pg-btn {
-  margin-left: auto;
-}
+/* The face on the left, kept small so how they work fits beside it without scrolling. */
 .bb-cols {
   display: grid;
-  grid-template-columns: minmax(300px, 0.9fr) 1.1fr;
+  grid-template-columns: 300px minmax(0, 1fr);
   gap: 24px;
   align-items: start;
 }
@@ -337,7 +335,7 @@
   position: relative;
   display: grid;
   place-items: center;
-  padding: 18px 0 30px;
+  padding: 10px 0 30px;
   border-radius: 14px;
   background: radial-gradient(circle at 50% 45%, #3a2c1255, transparent 65%), var(--c-15120f, #15120f);
   cursor: pointer;
@@ -423,9 +421,23 @@
   color: var(--dim);
   background: var(--c-1e1a16, #1e1a16);
 }
+.bb-tag-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
 .bb-tag b {
   font-size: 13.5px;
   color: var(--ink);
+}
+.bb-custom {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 750;
+  color: var(--ink2);
+  background: var(--c-2a231d, #2a231d);
 }
 .bb-tag:hover {
   background: var(--c-26201a, #26201a);
@@ -436,6 +448,60 @@
 }
 .bb-tag.on b {
   color: var(--tag);
+}
+/* The message box's agent, model and reasoning chip; its picker opens in place under it. */
+.bb-model {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.bb-model-chip {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: var(--c-1e1a16, #1e1a16);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink2);
+  white-space: nowrap;
+}
+.bb-model-chip:hover,
+.bb-model-chip[aria-expanded="true"] {
+  background: var(--c-2a231d, #2a231d);
+}
+.bb-model .pop-menu.model-picker {
+  position: static;
+  width: 100%;
+  box-shadow: none;
+}
+.bb-look-btns .pg-btn {
+  justify-content: center;
+}
+/* "Change the look" and "Their lines": shut until asked for. */
+.bb-fold svg:last-child,
+.bb-fold-head svg {
+  transition: transform 0.15s;
+}
+.bb-fold.open svg:last-child {
+  transform: rotate(180deg);
+}
+.bb-fold-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  color: var(--dim);
+}
+.bb-fold-head:hover,
+.bb-fold-head:hover .bb-label {
+  color: var(--ink2);
+}
+.bb-fold-head.open svg {
+  transform: rotate(90deg);
 }
 .bb .field.bb-personality {
   height: auto;

@@ -4,6 +4,7 @@ import { freshProject } from "../projects/floor";
 import type { FloorApi } from "../projects/useFloor";
 import type { Sound } from "../../shared/sound";
 import { loadBots, saveBots } from "../../shared/storage";
+import { startPick } from "./botRun";
 import { afterReply, untouchedStarter, type Bot, type BotJob, type BotStatus } from "./bots";
 
 const FIRED_COLOR = "#FF1F3D";
@@ -53,9 +54,11 @@ export function useBots({ floor: { floorRef, dispatch, select, patch }, feat, sh
       if (open) select(open.id);
       else {
         const fresh = freshProject();
+        // The chat starts the bot's session, so a Chaotic bot rolls its model here.
+        const { model, effort } = startPick(bot);
         dispatch({
           type: "add",
-          project: { ...fresh, bot: bot.id, name: bot.name, provider: bot.provider, model: bot.model, effort: bot.effort, foreman: fresh.foreman ? { ...fresh.foreman, badge: bot.name } : fresh.foreman },
+          project: { ...fresh, bot: bot.id, name: bot.name, provider: bot.provider, model, effort, foreman: fresh.foreman ? { ...fresh.foreman, badge: bot.name } : fresh.foreman },
         });
       }
       onChatOpened();
@@ -65,10 +68,16 @@ export function useBots({ floor: { floorRef, dispatch, select, patch }, feat, sh
 
   const saveBot = useCallback(
     (bot: Bot) => {
-      if (!findBot(bot.id)) feat({ type: "bot", what: "built" });
+      const before = findBot(bot.id);
+      if (!before) feat({ type: "bot", what: "built" });
       setBots((all) => (all.some((b) => b.id === bot.id) ? all.map((b) => (b.id === bot.id ? bot : b)) : [...all, bot]));
-      // An open chat shows the bot's new name; the personality reaches the agent in its next session.
-      floorRef.current.projects.filter((p) => p.bot === bot.id).forEach((p) => patch(p.id, { name: bot.name }));
+      // An open chat shows the bot's new name, and a new strength or model from its next order; the
+      // personality reaches the agent in its next session. Another agent would need a new session, so
+      // that waits for a new chat.
+      const retuned = before && (before.model !== bot.model || before.effort !== bot.effort || before.random !== bot.random);
+      floorRef.current.projects
+        .filter((p) => p.bot === bot.id)
+        .forEach((p) => patch(p.id, { name: bot.name, ...(retuned && p.provider === bot.provider ? startPick(bot) : {}) }));
     },
     [feat, findBot, floorRef, patch],
   );
