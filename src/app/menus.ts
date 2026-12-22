@@ -46,7 +46,7 @@ export type BotMenuActions = {
 export function botMenu(b: Bot, chat: Project | undefined, act: BotMenuActions): MenuEntry[] {
   const items: MenuEntry[] = [];
   if (b.status !== "fired") items.push({ label: "Chat", onPick: () => act.chat(b.id) });
-  items.push({ label: "Edit look and personality", onPick: () => act.edit(b) });
+  items.push({ label: "Edit look and instructions", onPick: () => act.edit(b) });
   if (b.status === "fired") items.push({ label: "Rehire", onPick: () => act.setStatus(b.id, "hire") });
   else {
     const benched = b.status === "bench";

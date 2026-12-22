@@ -78,7 +78,7 @@
 :root[data-mode="light"] .where .mood.chill {
   color: #0b6f8f;
 }
-:root[data-mode="light"] :is(.mach-pill.online, .chip-good, .room-mark.ok, .trophy-when) {
+:root[data-mode="light"] :is(.mach-pill.online, .room-mark.ok, .trophy-when) {
   color: #0f6e45;
 }
 :root[data-mode="light"] :is(.mach-pill.online.warn, .ach-kicker, .btw-tag, .skill-opt svg, .set-trophies) {

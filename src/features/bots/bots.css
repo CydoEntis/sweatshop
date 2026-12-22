@@ -239,15 +239,14 @@
   box-shadow: 0 0 0 2px var(--c-0a0908, #0a0908) inset;
 }
 
-
-
-/* ——— Build a bot: one screen ——— */
-/* Only the middle scrolls: the name stays in reach of Hire. */
+/* ——— Build a bot ——— */
+/* Only the middle scrolls: Hire stays in reach. */
 .bb {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  max-height: calc(100vh - 88px);
+  height: calc(100vh - 88px);
+  max-height: 720px;
   min-height: 0;
 }
 .bb-body {
@@ -255,12 +254,8 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
   margin-right: -12px;
   padding-right: 12px;
-}
-.bb-body > * {
-  flex: none;
 }
 .bb-head {
   display: flex;
@@ -277,59 +272,50 @@
   text-transform: uppercase;
   color: var(--dim);
 }
+/* The face on the left, always open; the issue on the right, with its instructions filling the rest. */
+.bb-cols {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 24px;
+  min-height: 0;
+}
+.bb-issue {
+  min-height: 420px;
+}
 .bb-name-row {
   display: flex;
   align-items: center;
   gap: 10px;
 }
-.bb .field.bb-name {
+.bb-name,
+.bb-tagline {
+  min-width: 0;
+  background: transparent;
+  color: var(--ink);
+  caret-color: var(--orange);
+}
+.bb-name {
   flex: 1;
-  height: 56px;
-  font-size: 30px;
-  padding: 0 14px;
+  font-family: var(--display, inherit);
+  font-style: italic;
+  font-weight: 800;
+  font-size: 34px;
+  line-height: 1.1;
+  padding: 4px 0;
+}
+.bb-tagline {
+  font-size: 14.5px;
+  color: var(--ink2);
+  padding: 2px 0;
+}
+.bb-name::placeholder,
+.bb-tagline::placeholder {
+  color: var(--dim2);
 }
 .bb-dice {
-  width: 44px;
-  height: 44px;
-}
-.bb .field.bb-tagline {
+  width: 40px;
   height: 40px;
-  font-size: 14px;
-}
-.bb-start {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.bb-start .bb-label {
-  margin-right: 6px;
-}
-.bb-template {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 3px 10px 3px 3px;
-  border-radius: 9px;
-  font-size: 12.5px;
-  font-weight: 650;
-  color: var(--ink2);
-  background: var(--c-1a1612, #1a1612);
-}
-.bb-template:hover {
-  color: var(--ink);
-  background: var(--c-221d18, #221d18);
-}
-.bb-template.on {
-  color: var(--yellow);
-  background: #f5c54224;
-}
-/* The face on the left, kept small so how they work fits beside it without scrolling. */
-.bb-cols {
-  display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
-  gap: 24px;
-  align-items: start;
 }
 .bb-stage {
   position: relative;
@@ -359,6 +345,9 @@
 .bb-stage.raging .bb-stage-label {
   color: var(--red);
 }
+.bb-paints {
+  padding: 2px 2px 6px;
+}
 .bb-parts {
   display: flex;
   flex-direction: column;
@@ -373,10 +362,6 @@
   padding: 0 4px 0 10px;
   border-radius: 8px;
   background: var(--c-1e1a16, #1e1a16);
-}
-.bb-part:last-child {
-  grid-template-columns: 96px 1fr;
-  padding: 6px 10px;
 }
 .bb-part-label {
   font-size: 12.5px;
@@ -405,96 +390,16 @@
   color: var(--ink);
   background: var(--c-332c25, #332c25);
 }
-.bb-tags {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-}
-.bb-tag {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-  padding: 9px 11px;
-  border-radius: 10px;
-  text-align: left;
-  color: var(--dim);
-  background: var(--c-1e1a16, #1e1a16);
-}
-.bb-tag-name {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.bb-tag b {
-  font-size: 13.5px;
-  color: var(--ink);
-}
-.bb-custom {
-  padding: 1px 6px;
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 750;
-  color: var(--ink2);
-  background: var(--c-2a231d, #2a231d);
-}
-.bb-tag:hover {
-  background: var(--c-26201a, #26201a);
-}
-.bb-tag.on {
-  color: var(--ink2);
-  background: color-mix(in srgb, var(--tag) 16%, transparent);
-}
-.bb-tag.on b {
-  color: var(--tag);
-}
-/* The message box's agent, model and reasoning chip; its picker opens in place under it. */
-.bb-model {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-.bb-model-chip {
-  height: 32px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 11px;
-  border-radius: 8px;
-  background: var(--c-1e1a16, #1e1a16);
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ink2);
-  white-space: nowrap;
-}
-.bb-model-chip:hover,
-.bb-model-chip[aria-expanded="true"] {
-  background: var(--c-2a231d, #2a231d);
-}
-.bb-model .pop-menu.model-picker {
-  position: static;
-  width: 100%;
-  box-shadow: none;
-}
-.bb-look-btns .pg-btn {
-  justify-content: center;
-}
-/* "Change the look" and "Their lines": shut until asked for. */
-.bb-fold svg:last-child,
-.bb-fold-head svg {
-  transition: transform 0.15s;
-}
-.bb-fold.open svg:last-child {
-  transform: rotate(180deg);
-}
+/* "Lines": shut until asked for. */
 .bb-fold-head {
   display: flex;
   align-items: center;
   gap: 8px;
   align-self: flex-start;
   color: var(--dim);
+}
+.bb-fold-head svg {
+  transition: transform 0.15s;
 }
 .bb-fold-head:hover,
 .bb-fold-head:hover .bb-label {
@@ -503,25 +408,12 @@
 .bb-fold-head.open svg {
   transform: rotate(90deg);
 }
-.bb .field.bb-personality {
-  height: auto;
-  padding: 10px 12px;
-  resize: vertical;
-  line-height: 1.5;
-  font-size: 13.5px;
-}
 .bb-lines {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
 }
-.bb-line {
-  display: grid;
-  grid-template-columns: 110px 1fr;
-  align-items: center;
-  gap: 12px;
-}
-.bb-line .field {
+.bb-lines .field {
   height: 36px;
   font-size: 13px;
 }
@@ -530,11 +422,172 @@
   align-items: center;
   gap: 14px;
 }
+
+/* Property pills (Agent, Model, Reasoning, Start from) and the small list each opens. */
+.bp {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bp-slot,
+.bb-from {
+  position: relative;
+}
+.bp-pill {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 11px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink);
+  background: var(--c-1e1a16, #1e1a16);
+  white-space: nowrap;
+}
+.bp-pill:hover,
+.bp-pill.open,
+.bp-pill[aria-expanded="true"] {
+  background: var(--c-2a231d, #2a231d);
+}
+.bp-pill svg:last-child {
+  color: var(--dim);
+}
+.bp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.bp-list.pop-menu {
+  top: 38px;
+  left: 0;
+  width: 300px;
+  gap: 2px;
+}
+.bp-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  text-align: left;
+  color: var(--ink);
+}
+.bp-opt b {
+  font-size: 13px;
+}
+.bp-opt:hover {
+  background: var(--c-26201a, #26201a);
+}
+.bp-opt.on {
+  background: var(--c-2a231d, #2a231d);
+}
+.bb-gallery.bp-list.pop-menu {
+  width: 380px;
+  max-height: 340px;
+}
+.bb-blank {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--dim);
+  background: var(--c-221c17, #221c17);
+}
+
+/* Instructions: a document that fills what's left of the right side. */
+.ins {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 220px;
+}
+.ins-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.ins-doc {
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  border-radius: 12px;
+  background: var(--c-1a1612, #1a1612);
+}
+.ins-text,
+.ins-read {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 16px;
+  font-size: 14px;
+  line-height: 1.55;
+  border-radius: 12px;
+}
+.ins-text {
+  resize: none;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 13px;
+  caret-color: var(--orange);
+}
+.ins-read {
+  cursor: text;
+  overflow: auto;
+}
+.ins-read:focus-visible {
+  outline: 2px solid var(--yellow);
+  outline-offset: -2px;
+}
+.ins-menu {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 40;
+  width: 260px;
+  max-height: 320px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--c-1c1814, #1c1814);
+  box-shadow: 0 16px 40px #000c;
+}
+.ins-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  text-align: left;
+  color: var(--ink);
+}
+.ins-item b {
+  font-size: 13px;
+}
+.ins-item:hover,
+.ins-item.on {
+  background: var(--c-2a231d, #2a231d);
+}
+.ins-icon {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--ink2);
+  background: var(--c-0f0c0a, #0f0c0a);
+}
 @media (max-width: 1000px) {
   .bb-cols {
     grid-template-columns: 1fr;
-  }
-  .bb-tags {
-    grid-template-columns: repeat(2, 1fr);
   }
 }

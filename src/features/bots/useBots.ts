@@ -54,7 +54,6 @@ export function useBots({ floor: { floorRef, dispatch, select, patch }, feat, sh
       if (open) select(open.id);
       else {
         const fresh = freshProject();
-        // The chat starts the bot's session, so a Chaotic bot rolls its model here.
         const { model, effort } = startPick(bot);
         dispatch({
           type: "add",
@@ -71,10 +70,10 @@ export function useBots({ floor: { floorRef, dispatch, select, patch }, feat, sh
       const before = findBot(bot.id);
       if (!before) feat({ type: "bot", what: "built" });
       setBots((all) => (all.some((b) => b.id === bot.id) ? all.map((b) => (b.id === bot.id ? bot : b)) : [...all, bot]));
-      // An open chat shows the bot's new name, and a new strength or model from its next order; the
-      // personality reaches the agent in its next session. Another agent would need a new session, so
+      // An open chat shows the bot's new name, and a new model or reasoning from its next order; the
+      // instructions reach the agent in its next session. Another agent would need a new session, so
       // that waits for a new chat.
-      const retuned = before && (before.model !== bot.model || before.effort !== bot.effort || before.random !== bot.random);
+      const retuned = before && (before.model !== bot.model || before.effort !== bot.effort);
       floorRef.current.projects
         .filter((p) => p.bot === bot.id)
         .forEach((p) => patch(p.id, { name: bot.name, ...(retuned && p.provider === bot.provider ? startPick(bot) : {}) }));

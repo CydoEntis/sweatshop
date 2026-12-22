@@ -84,7 +84,7 @@ export function useSendOrder(deps: Deps) {
       const sent = buildPrompt(out.skill ? (out.args ?? "") : words, scored.added);
       const handing = handsOver(foreman);
       if (handing || !foreman.asks) setForeman(p.id, { ...foreman, handoverPending: handing ? false : foreman.handoverPending, asks: true });
-      // A new session doesn't know who it's playing: the bot's personality and notes go first.
+      // A new session doesn't know who it's playing: the bot's instructions and notes go first.
       const fresh = !foreman.sessionId;
       const preambles: string[] = [];
       if (bot && fresh) preambles.push(botPreamble(bot, notesFile(folder)));

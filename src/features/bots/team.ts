@@ -54,7 +54,7 @@ const squash = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /** What the PM is told in the first message of its session: who it plays, who's on the team, how to hand out work. */
 export function pmPreamble(pm: Bot, team: Bot[], notesPath?: string): string {
-  const roster = team.map((b) => `- ${b.name} (${b.tag}): ${b.line || b.personality.slice(0, 120)}`).join("\n");
+  const roster = team.map((b) => `- ${b.name}: ${b.line || b.instructions.slice(0, 120)}`).join("\n");
   return [
     botPreamble(pm, notesPath),
     "",

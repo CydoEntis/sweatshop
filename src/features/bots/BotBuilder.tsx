@@ -1,33 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Effort } from "../../shared/types";
-import { AgentLogo, ICON, PROVIDERS, Stroke } from "../../shared/ui/Icons";
-import { useClickAway } from "../../shared/ui/useClickAway";
-import { EFFORTS, type ModelChoice } from "../models/models";
-import { ModelPicker } from "../models/ModelPicker";
-import { allChoices } from "../models/picker";
-import { ASK, useAgentModels } from "../models/useAgentModels";
+import { useEffect, useState, type ReactNode } from "react";
+import { ICON, Stroke } from "../../shared/ui/Icons";
+import { useDismiss } from "../../shared/ui/useClickAway";
 import { BotPortrait } from "./BotPortrait";
-import {
-  BOT_TEMPLATES,
-  finishBot,
-  LINE_MAX,
-  LOOK_PARTS,
-  NAME_MAX,
-  PAINTS,
-  PERSONALITY_MAX,
-  randomName,
-  shortName,
-  shuffleLook,
-  stepPart,
-  TAG_COLOR,
-  TAG_LINE,
-  TAGS,
-  withTemplate,
-  type Bot,
-  type BotLook,
-  type BotTag,
-} from "./bots";
-import { customised, pickName, strengthLabel, withStrength } from "./strength";
+import { BotProps, useChoices } from "./BotProps";
+import { botModelName } from "./botModel";
+import { InstructionsEditor } from "./InstructionsEditor";
+import { BOT_TEMPLATES, finishBot, LINE_MAX, LOOK_PARTS, NAME_MAX, PAINTS, randomName, shortName, shuffleLook, stepPart, withBlank, withTemplate, type Bot, type BotLook } from "./bots";
 
 const LINE_FIELDS = [
   { key: "hired", label: "When hired" },
@@ -36,26 +14,12 @@ const LINE_FIELDS = [
 ] as const satisfies readonly { key: keyof Bot["lines"]; label: string }[];
 
 /**
- * Making a bot or changing one, all on one screen: who it is first (name, tagline, a template),
- * then its face beside how it works (strength, agent, model and reasoning, personality). The look's
- * parts and its lines fold away until asked for.
+ * Making a bot or changing one: the face on the left, always open, and on the right who they are
+ * like a Linear issue (name, tagline, agent, model and reasoning) above their instructions. A
+ * template copies in and links back to nothing.
  */
-export function BotBuilder({
-  initial,
-  isNew,
-  onCancel,
-  onSave,
-}: {
-  initial: Bot;
-  isNew: boolean;
-  onCancel: () => void;
-  onSave: (bot: Bot) => void;
-}) {
+export function BotBuilder({ initial, isNew, onCancel, onSave }: { initial: Bot; isNew: boolean; onCancel: () => void; onSave: (bot: Bot) => void }) {
   const [bot, setBot] = useState(initial);
-  const [lookOpen, setLookOpen] = useState(false);
-  const codex = useAgentModels(ASK.codex);
-  const claude = useAgentModels(ASK.claude);
-  const choices = useMemo(() => allChoices(codex.models, claude.models), [codex.models, claude.models]);
   const set = (patch: Partial<Bot>) => setBot((b) => ({ ...b, ...patch }));
   const setLook = (look: BotLook) => set({ look });
   const ready = finishBot(bot);
@@ -64,162 +28,58 @@ export function BotBuilder({
     <div className="bb">
       <header className="bb-head">
         <span className="col grow">
-          <span className="disp it bb-title">
-            {isNew ? "Build a bot" : `Edit ${initial.name}`}
-          </span>
-          <span className="small dim">
-            Who they are, how they work, what they look like.{" "}
-            {isNew ? "Hire when it feels right." : "Save when it's right."}
-          </span>
+          <span className="disp it bb-title">{isNew ? "Build a bot" : `Edit ${initial.name}`}</span>
+          <span className="small dim">{isNew ? "Start from a template or blank. Look on the left, instructions on the right." : "Their look, who they are and what they're told."}</span>
         </span>
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label="Back to the Break Room"
-          title="Back to the Break Room"
-          onClick={onCancel}
-        >
+        <button type="button" className="icon-btn" aria-label="Back to the Break Room" title="Back to the Break Room" onClick={onCancel}>
           <Stroke d={ICON.close} size={14} />
         </button>
       </header>
 
       <div className="bb-body scrolly">
-        <div className="bb-name-row">
-          <input
-            className="field disp it bb-name"
-            aria-label="Name"
-            data-autofocus
-            value={bot.name}
-            maxLength={NAME_MAX}
-            placeholder="Name your bot"
-            onChange={(e) => set({ name: e.target.value })}
-          />
-          <button
-            type="button"
-            className="icon-btn bb-dice"
-            aria-label="Random name"
-            title="Random name"
-            onClick={() => set({ name: randomName(name) })}
-          >
-            <Stroke d={ICON.shuffle} size={16} />
-          </button>
-        </div>
-        <input
-          className="field bb-tagline"
-          aria-label="Tagline"
-          value={bot.line}
-          maxLength={LINE_MAX}
-          placeholder="One line about them. Says 'per my last email' a lot."
-          onChange={(e) => set({ line: e.target.value })}
-        />
-
-        {isNew && (
-          <div className="bb-start">
-            <span className="bb-label">Start from</span>
-            {BOT_TEMPLATES.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                className={`bb-template${bot.from === t.id ? " on" : ""}`}
-                title={t.line}
-                aria-pressed={bot.from === t.id}
-                onClick={() => setBot(withStrength(withTemplate(bot, t), t.tag, choices))}
-              >
-                <BotPortrait look={t.look} size={28} />
-                {shortName(t.name)}
-              </button>
-            ))}
-          </div>
-        )}
-
         <div className="bb-cols">
           <div className="col gap8">
             <RageStage look={bot.look} />
-            <div className="row gap6 bb-look-btns">
-              <button type="button" className="pg-btn grow" onClick={() => setLook(shuffleLook())}>
+            <div className="row gap6">
+              <span className="bb-label grow">Look</span>
+              <button type="button" className="pg-btn" onClick={() => setLook(shuffleLook())}>
                 <Stroke d={ICON.shuffle} size={13} />
-                Shuffle look
-              </button>
-              <button
-                type="button"
-                className={`pg-btn grow bb-fold${lookOpen ? " open" : ""}`}
-                aria-expanded={lookOpen}
-                onClick={() => setLookOpen(!lookOpen)}
-              >
-                Change the look
-                <Stroke d={ICON.down} size={11} width={2.6} />
+                Shuffle
               </button>
             </div>
-            {lookOpen && (
-              <div className="bb-parts">
-                {LOOK_PARTS.map((part) => (
-                  <PartStepper
-                    key={part.key}
-                    label={part.label}
-                    value={bot.look[part.key]}
-                    options={part.options}
-                    onStep={(by) => setLook(stepPart(bot.look, part, by))}
-                  />
-                ))}
-                <div className="bb-part">
-                  <span className="bb-part-label">Paint</span>
-                  <div className="row gap6 wrap">
-                    {PAINTS.map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        className={`paint-dot${bot.look.paint === c ? " on" : ""}`}
-                        style={{ background: c }}
-                        aria-label={`Paint ${c}`}
-                        aria-pressed={bot.look.paint === c}
-                        onClick={() => setLook({ ...bot.look, paint: c })}
-                      />
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="col gap16 minw0">
-            <Block label="Strength" hint="Sets the model and reasoning, and how they work.">
-              <StrengthPick bot={bot} choices={choices} onPick={(tag) => setBot(withStrength(bot, tag, choices))} />
-            </Block>
-            <Block label="Agent · model · reasoning">
-              <AgentPick bot={bot} choices={choices} onChange={set} />
-            </Block>
-            <Block
-              label="Personality"
-              hint="The agent follows this. It changes how they talk, not how well they work."
-            >
-              <textarea
-                className="field bb-personality"
-                rows={4}
-                maxLength={PERSONALITY_MAX}
-                value={bot.personality}
-                placeholder="You're Gary. Passive-aggressive, extremely organised, ends every reply with a summary nobody asked for."
-                onChange={(e) => set({ personality: e.target.value })}
-              />
-            </Block>
-            <Fold label="Their lines" hint="What they say when hired, fired and rehired.">
+            <div className="row gap6 wrap bb-paints">
+              {PAINTS.map((c) => (
+                <button key={c} type="button" className={`paint-dot${bot.look.paint === c ? " on" : ""}`} style={{ background: c }} aria-label={`Paint ${c}`} aria-pressed={bot.look.paint === c} onClick={() => setLook({ ...bot.look, paint: c })} />
+              ))}
+            </div>
+            <div className="bb-parts">
+              {LOOK_PARTS.map((part) => (
+                <PartStepper key={part.key} label={part.label} value={bot.look[part.key]} options={part.options} onStep={(by) => setLook(stepPart(bot.look, part, by))} />
+              ))}
+            </div>
+            <Fold label="Lines" hint="In Sweatshop only">
               <div className="bb-lines">
                 {LINE_FIELDS.map((f) => (
-                  <label key={f.key} className="bb-line">
+                  <label key={f.key} className="col gap2">
                     <span className="small dim">{f.label}</span>
-                    <input
-                      className="field"
-                      value={bot.lines[f.key]}
-                      maxLength={LINE_MAX}
-                      onChange={(e) =>
-                        set({
-                          lines: { ...bot.lines, [f.key]: e.target.value },
-                        })
-                      }
-                    />
+                    <input className="field" value={bot.lines[f.key]} maxLength={LINE_MAX} onChange={(e) => set({ lines: { ...bot.lines, [f.key]: e.target.value } })} />
                   </label>
                 ))}
               </div>
             </Fold>
+          </div>
+
+          <div className="col gap12 minw0 bb-issue">
+            {isNew && <StartFrom bot={bot} onPick={(template) => setBot(template ? withTemplate(bot, template) : withBlank(bot))} />}
+            <div className="bb-name-row">
+              <input className="bb-name" aria-label="Name" data-autofocus value={bot.name} maxLength={NAME_MAX} placeholder="Name your bot" onChange={(e) => set({ name: e.target.value })} />
+              <button type="button" className="icon-btn bb-dice" aria-label="Random name" title="Random name" onClick={() => set({ name: randomName(name) })}>
+                <Stroke d={ICON.shuffle} size={16} />
+              </button>
+            </div>
+            <input className="bb-tagline" aria-label="Tagline" value={bot.line} maxLength={LINE_MAX} placeholder="One line about them. Says 'per my last email' a lot." onChange={(e) => set({ line: e.target.value })} />
+            <BotProps bot={bot} onChange={set} />
+            <InstructionsEditor value={bot.instructions} onChange={(instructions) => set({ instructions })} />
           </div>
         </div>
       </div>
@@ -229,17 +89,8 @@ export function BotBuilder({
           Cancel
         </button>
         <span className="grow" />
-        {!ready && (
-          <span className="small dim2">
-            Name your bot to {isNew ? "hire" : "save"} it
-          </span>
-        )}
-        <button
-          type="button"
-          className="btn-hot"
-          disabled={!ready}
-          onClick={() => ready && onSave(ready)}
-        >
+        {!ready && <span className="small dim2">Name your bot to {isNew ? "hire" : "save"} it</span>}
+        <button type="button" className="btn-hot" disabled={!ready} onClick={() => ready && onSave(ready)}>
           <Stroke d={isNew ? ICON.plus : ICON.tick} size={14} width={2.4} />
           {isNew ? `Hire ${name || "them"}` : "Save"}
         </button>
@@ -248,66 +99,45 @@ export function BotBuilder({
   );
 }
 
-/**
- * The four strengths, each saying what it sets. The picked one says when the model or reasoning
- * no longer match it; picking it again puts them back.
- */
-function StrengthPick({ bot, choices, onPick }: { bot: Bot; choices: readonly ModelChoice[]; onPick: (tag: BotTag) => void }) {
-  const changed = customised(bot, choices);
-  return (
-    <div className="bb-tags" role="radiogroup" aria-label="Strength">
-      {TAGS.map((t) => {
-        const on = bot.tag === t;
-        const sets = strengthLabel(t, bot.provider, choices);
-        return (
-          <button
-            key={t}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            className={`bb-tag${on ? " on" : ""}`}
-            style={{ "--tag": TAG_COLOR[t] } as React.CSSProperties}
-            title={on && changed ? `${TAG_LINE[t]} You've changed the model or reasoning; pick ${t} again to go back to ${sets}.` : TAG_LINE[t]}
-            onClick={() => onPick(t)}
-          >
-            <span className="bb-tag-name">
-              <b>{t}</b>
-              {on && changed && <span className="bb-custom">Customised</span>}
-            </span>
-            <span className="tiny">{sets}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-const effortName = (effort: Effort | undefined) => EFFORTS.find((e) => e.id === effort)?.name ?? "Default";
-
-/** The same agent, model and reasoning picker as the message box, opening under its chip. */
-function AgentPick({ bot, choices, onChange }: { bot: Bot; choices: readonly ModelChoice[]; onChange: (patch: Partial<Bot>) => void }) {
+/** The "Start from" pill: Blank and the starter bots, each with its face, one-liner and model. */
+function StartFrom({ bot, onPick }: { bot: Bot; onPick: (template?: Bot) => void }) {
   const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useClickAway(open, box, () => setOpen(false));
-  const label = bot.random ? "Random model · random reasoning" : `${pickName(bot, bot.provider, choices)} · ${effortName(bot.effort)} reasoning`;
+  const ref = useDismiss<HTMLDivElement>(open, () => setOpen(false));
+  const choices = useChoices();
+  const from = BOT_TEMPLATES.find((t) => t.id === bot.from);
+  const choose = (template?: Bot) => {
+    setOpen(false);
+    onPick(template);
+  };
   return (
-    <div ref={box} className="bb-model">
-      <button type="button" className="bb-model-chip" aria-expanded={open} title="Agent, model and reasoning" onClick={() => setOpen(!open)}>
-        <AgentLogo provider={bot.provider} size={14} />
-        <span className="strong">{PROVIDERS[bot.provider].label}</span>
-        <span className="dim2">·</span>
-        {label}
-        <Stroke d={open ? ICON.up : ICON.down} size={10} width={2.5} />
+    <div ref={ref} className="bb-from">
+      <button type="button" className="bp-pill" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {from && <BotPortrait look={from.look} size={20} />}
+        <span className="dim">Start from</span> <b>{from ? shortName(from.name) : "Blank"}</b>
+        <Stroke d={ICON.down} size={10} width={2.5} />
       </button>
       {open && (
-        <ModelPicker
-          project={bot}
-          busy={false}
-          // Picking by hand ends a Chaotic bot's rolls: it runs on what was picked.
-          onPick={(provider, model) => onChange({ provider, model, random: undefined })}
-          onEffort={(effort) => onChange({ effort, random: undefined })}
-          onClose={() => setOpen(false)}
-        />
+        <div className="bp-list pop-menu bb-gallery scrolly" role="listbox" aria-label="Start from">
+          <button type="button" role="option" aria-selected={!from} className={`bp-opt${from ? "" : " on"}`} onClick={() => choose()}>
+            <span className="bb-blank">
+              <Stroke d={ICON.plus} size={14} />
+            </span>
+            <span className="col grow minw0">
+              <b>Blank bot</b>
+              <span className="tiny dim">Your own look, words and instructions</span>
+            </span>
+          </button>
+          {BOT_TEMPLATES.map((t) => (
+            <button key={t.id} type="button" role="option" aria-selected={from?.id === t.id} className={`bp-opt${from?.id === t.id ? " on" : ""}`} onClick={() => choose(t)}>
+              <BotPortrait look={t.look} size={32} />
+              <span className="col grow minw0">
+                <b>{t.name}</b>
+                <span className="tiny dim ellipsis">{t.line}</span>
+              </span>
+              <span className="tiny dim2">{botModelName(t, choices)}</span>
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );
@@ -400,25 +230,5 @@ function PartStepper({
         <Stroke d={ICON.chevron} size={13} width={2.4} />
       </button>
     </div>
-  );
-}
-
-function Block({
-  label,
-  hint,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="col gap8" aria-label={label}>
-      <span className="row gap8">
-        <span className="bb-label">{label}</span>
-        {hint && <span className="tiny dim">{hint}</span>}
-      </span>
-      {children}
-    </section>
   );
 }
