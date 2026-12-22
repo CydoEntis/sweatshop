@@ -71,6 +71,9 @@ export const stopJob = (jobId: string) => invoke<boolean>("stop_job", { jobId })
 /** Fires one helper of a running order; false when the order is no longer running. */
 export const stopHelper = (jobId: string, helperId: string) => invoke<boolean>("stop_helper", { jobId, helperId });
 
+/** Says something to a running Claude foreman right away; false when it can't take it (the order is over, or the service is older). */
+export const sayToForeman = (jobId: string, text: string, images: string[]) => invoke<boolean>("say_to_foreman", { jobId, text, images });
+
 export type CodexModel = { id: string; name: string; desc: string; isDefault: boolean; older: boolean; efforts: string[] };
 export const codexModels = () => invoke<CodexModel[]>("codex_models");
 /** `older` models are the ones Claude Code itself tucks under "more" in its /model menu. */

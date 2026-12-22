@@ -134,6 +134,7 @@
   background: color-mix(in srgb, var(--orange) 18%, transparent);
   color: var(--orange);
 }
-.queue-btn {
+.queue-btn,
+.live-btn {
   margin-right: 6px;
 }

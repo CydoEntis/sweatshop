@@ -5,14 +5,15 @@ import { botPreamble, type Bot, type BotJob } from "../features/bots/bots";
 import { activeTeam, pmPreamble } from "../features/bots/team";
 import { pendingAsk } from "../features/chat/ask";
 import type { Outgoing } from "../features/composer/Composer";
+import { liveStatus, planBusySend } from "../features/composer/live";
 import type { Queue } from "../features/composer/useQueue";
 import type { CrewActions } from "../features/crew/useCrewActions";
-import { findReply, isBusy } from "../features/projects/floor";
+import { findReply, isBusy, runningReply } from "../features/projects/floor";
 import type { FloorApi } from "../features/projects/useFloor";
 import { scoreOrder, type OrderScore } from "../features/rage/orderScore";
 import { buildPrompt } from "../features/rage/rage";
 import type { Score } from "../features/rage/useScore";
-import { errorText, gitCheckpoint, remoteOf } from "../shared/api";
+import { errorText, gitCheckpoint, remoteOf, sayToForeman } from "../shared/api";
 import type { Project, Reply } from "../shared/types";
 import { composePrompt, handsOver, newOrder, newReply, orderFeat } from "./order";
 import { logLine } from "../shared/problems";
@@ -46,6 +47,26 @@ export function useSendOrder(deps: Deps) {
   const { busyFiring, shutUp } = crew;
   const { queue: waiting, add, jump, promote, drop, takeNext } = queue;
   const draining = useRef(new Set<string>());
+  /** Projects whose foreman couldn't be reached mid-order, so the boss was told why once. */
+  const toldWhy = useRef(new Set<string>());
+
+  /** Says it to the working foreman at once; false when it could not be, and it should wait in the queue. */
+  const sayLive = useCallback(
+    async (p: Project, out: Outgoing): Promise<boolean> => {
+      const running = runningReply(p);
+      if (!running || busyFiring[p.id] || planBusySend(out, liveStatus(p, running)) !== "live") return false;
+      const heard = await sayToForeman(running.id, out.words.trim(), out.images).catch((e: unknown) => {
+        logLine(`couldn't reach the working foreman: ${errorText(e)}`);
+        return false;
+      });
+      if (!heard && !toldWhy.current.has(p.id)) {
+        toldWhy.current.add(p.id);
+        showToast("The foreman can't take messages mid-order here (an older background service, or the order just ended), so this waits in the queue.");
+      }
+      return heard;
+    },
+    [busyFiring, showToast],
+  );
 
   /** A bot's chat reply goes on its record with the tokens it took. */
   const recordChat = useCallback(
@@ -144,6 +165,7 @@ export function useSendOrder(deps: Deps) {
         void shutUp(p.id, true);
         return true;
       }
+      if (busy && (await sayLive(p, out))) return true;
       // With a question open, what the boss sends is the answer: it goes ahead of the queue.
       if (busy || ((waiting[p.id]?.length ?? 0) > 0 && !openAsk(p))) {
         add(p.id, out);
@@ -151,7 +173,7 @@ export function useSendOrder(deps: Deps) {
       }
       return sendNow(out, p.id);
     },
-    [add, busyFiring, jump, openAsk, selectedNow, sendNow, shutUp, waiting],
+    [add, busyFiring, jump, openAsk, sayLive, selectedNow, sendNow, shutUp, waiting],
   );
 
   /** A queued order sent past the rest; a busy foreman is stopped so it goes at once. */

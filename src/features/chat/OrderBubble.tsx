@@ -33,9 +33,15 @@ export function OrderBubble({ m, onEdit, onToast }: { m: Order; onEdit: (text: s
         </div>
       </span>
       <div className="order-meta" title={detail || undefined}>
-        <span style={{ color: level.color }} className="strong order-level">
-          {level.name} · +{withCommas(m.points)}
-        </span>
+        {m.live ? (
+          <span className="order-live" title="Said to the foreman while it worked">
+            to the foreman, mid-order
+          </span>
+        ) : (
+          <span style={{ color: level.color }} className="strong order-level">
+            {level.name} · +{withCommas(m.points)}
+          </span>
+        )}
         {m.added.length > 0 && (
           <button type="button" className="link" title="What Sweatshop added to your order" onClick={() => setOpen(!open)}>
             {open ? "hide" : `+${plural(m.added.length, "line")}`}

@@ -5,6 +5,7 @@ import { Select } from "../../shared/ui/Select";
 import { PERMISSIONS } from "../settings/Permissions";
 import { modelLabel } from "../models/models";
 import { LEVELS } from "../rage/rage";
+import type { Live } from "./live";
 import type { ModId, ModToken } from "./mods";
 
 export function ImageButton({ onClick }: { onClick: () => void }) {
@@ -79,6 +80,7 @@ export function SendButtons({
   stopping,
   hasWords,
   canSend,
+  live = { live: false, why: "" },
   sendKey,
   shutUpKey,
   onSubmit,
@@ -89,6 +91,8 @@ export function SendButtons({
   stopping: boolean;
   hasWords: boolean;
   canSend: boolean;
+  /** Whether a message sent now reaches the busy foreman at once, and if not, why it waits. */
+  live?: Live;
   sendKey: string;
   shutUpKey: string;
   onSubmit: () => void;
@@ -105,7 +109,13 @@ export function SendButtons({
   return (
     <>
       {hasWords && (
-        <button type="button" className="send-btn ready queue-btn" aria-label={`Queue it (${sendKey})`} title={`Queue it: sent when the foreman is done (${sendKey})`} onClick={onSubmit}>
+        <button
+          type="button"
+          className={`send-btn ready${live.live ? " live-btn" : " queue-btn"}`}
+          aria-label={live.live ? `Message the foreman (${sendKey})` : `Queue it (${sendKey})`}
+          title={live.live ? `Message the foreman now: it answers while the helpers keep working (${sendKey}). Stop still stops everything.` : `Queue it: sent when the foreman is done. ${live.why} (${sendKey})`}
+          onClick={onSubmit}
+        >
           <SendArrow />
         </button>
       )}

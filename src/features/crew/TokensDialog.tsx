@@ -137,7 +137,7 @@ function ProjectsTable({ projects, rows }: { projects: Project[]; rows: Row[] })
             <span className="dim2 ellipsis">
               {p.bot || p.team ? (p.foreman?.badge ?? "–") : "Foreman"} <span className="dim">{PROVIDERS[p.provider].label}</span>
             </span>
-            <span className="mono">{p.messages.filter((m) => m.kind === "reply" && !m.handover).length}</span>
+            <span className="mono">{p.messages.filter((m) => m.kind === "reply" && !m.handover && !m.asideOf).length}</span>
             <span className="mono">{rows.filter((r) => r.project.id === p.id).length}</span>
             <span className="mono">{p.fired.length}</span>
             <span className="row gap8">
