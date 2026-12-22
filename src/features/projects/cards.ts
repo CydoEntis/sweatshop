@@ -1,7 +1,7 @@
 import { minSec, folderName, shortAgo } from "../../shared/format";
 import type { Helper, Project, Reply } from "../../shared/types";
 import type { Bot } from "../bots/bots";
-import { currentShift, elapsed, STATUS_COLOR, STATUS_WORD } from "../crew/crew";
+import { currentShift } from "../crew/crew";
 import { lastReply, runningReply, type SideBucket } from "./floor";
 
 export const ONLINE = "#6FD6A8";
@@ -9,23 +9,12 @@ const DRAFT_COLOR = "#857B6F";
 const NEEDS_COLOR = "#FF3D3D";
 const IDLE_COLOR = "#5A4F43";
 const JUST_NOW_MS = 60_000;
-/** An opened card lists this many helpers before "+N more". */
-export const ROWS_SHOWN = 5;
-
 export const liveCrew = (p: Project) => (currentShift(p)?.crew ?? []).filter((h) => h.status !== "slipped");
-export const crewColor = (h: Helper, rage: string) => (h.status === "working" ? rage : STATUS_COLOR[h.status]);
-export const crewWord = (h: Helper, now: number) => (h.status === "working" ? elapsed(h, now) : STATUS_WORD[h.status].toLowerCase());
 
 type CrewCount = { all: number; working: number; failed: number };
 
 export function crewCount(crew: readonly Helper[]): CrewCount {
   return { all: crew.length, working: crew.filter((h) => h.status === "working").length, failed: crew.filter((h) => h.status === "failed").length };
-}
-
-/** The words beside a card's helper dots. */
-export function crewSummary({ all, working, failed }: CrewCount): string {
-  if (working) return `${working} working`;
-  return failed ? `${failed} failed` : `${all} done`;
 }
 
 export function branchOf(p: Project): string | undefined {

@@ -1,21 +1,17 @@
 import { useRef, useState } from "react";
 import { folderName, minSec, shortAgo } from "../../shared/format";
-import type { Helper, Project } from "../../shared/types";
+import type { Project } from "../../shared/types";
 import type { MenuAt } from "../../shared/ui/ContextMenu";
 import { AngryFlame, Flame, FolderMark, ICON, Stroke } from "../../shared/ui/Icons";
-import { HelperAvatar, StatusIcon } from "../crew/Avatars";
+import { StatusIcon } from "../crew/Avatars";
 import type { AlertKind } from "../alerts/notify";
-import { STATUS_WORD } from "../crew/crew";
-import { helperTag } from "../crew/names";
 import { levelForHeat } from "../rage/heat";
 import { LEVELS } from "../rage/rage";
-import { branchOf, crewColor, crewCount, crewSummary, crewWord, inWorktree, liveCrew, projectFolder, ROWS_SHOWN } from "./cards";
+import { branchOf, inWorktree, projectFolder } from "./cards";
 import { lastReply, sessionTitle, type SideBucket } from "./floor";
 import { UnreadDot } from "./SideBits";
 
 const MAX_NAME = 60;
-/** A card shows this many helper dots; the words beside them count the rest. */
-const DOTS_SHOWN = 5;
 
 export function ProjectCard({
   project: p,
@@ -25,13 +21,8 @@ export function ProjectCard({
   heat,
   now,
   justIn,
-  open,
-  allRows,
   renaming,
   onSelect,
-  onToggle,
-  onAllRows,
-  onOpenHelper,
   onStartRename,
   onRename,
   onMenu,
@@ -49,13 +40,8 @@ export function ProjectCard({
   heat: number;
   now: number;
   justIn: boolean;
-  open: boolean;
-  allRows: boolean;
   renaming: boolean;
   onSelect: () => void;
-  onToggle: () => void;
-  onAllRows: () => void;
-  onOpenHelper: (helperId: string) => void;
   onStartRename: () => void;
   onRename: (name: string) => void;
   onMenu: (at: MenuAt) => void;
@@ -66,9 +52,6 @@ export function ProjectCard({
   onPulls?: () => void;
 }) {
   const rage = LEVELS[levelForHeat(heat)].color;
-  const crew = liveCrew(p);
-  const hasCrew = crew.length > 0;
-  const expanded = open && hasCrew;
 
   return (
     <div
@@ -95,15 +78,9 @@ export function ProjectCard({
           <CardStatus project={p} bucket={bucket} rage={rage} now={now} />
         </button>
       )}
-      <button
-        type="button"
-        className={`sc-meta${pulls?.open ? " has-prs" : ""}`}
-        aria-expanded={hasCrew ? expanded : undefined}
-        title={hasCrew ? (expanded ? "Hide the helpers" : "Show the helpers") : undefined}
-        onClick={hasCrew ? onToggle : onSelect}
-      >
+      {/* Helpers show above the chat, not here: a card is one thing to click, the session. */}
+      <button type="button" className={`sc-meta${pulls?.open ? " has-prs" : ""}`} onClick={onSelect}>
         <CardWhere project={p} showMachine={showMachine} />
-        {hasCrew && <CrewDots crew={crew} rage={rage} />}
       </button>
       {pulls && pulls.open > 0 && onPulls && (
         <button type="button" className={`sc-prs${pulls.failing ? " bad" : ""}`} title={`${pulls.open} open pull request${pulls.open === 1 ? "" : "s"}${pulls.failing ? ", some failing" : ""}`} onClick={onPulls}>
@@ -111,7 +88,6 @@ export function ProjectCard({
           {pulls.open}
         </button>
       )}
-      {expanded && <CrewRows crew={crew} all={allRows} rage={rage} now={now} onAll={onAllRows} onOpen={onOpenHelper} />}
     </div>
   );
 }
@@ -131,49 +107,6 @@ function CardWhere({ project: p, showMachine }: { project: Project; showMachine:
       )}
       {(p.machine || showMachine) && <span className="sc-machine">@{p.machine?.name ?? "This PC"}</span>}
     </span>
-  );
-}
-
-function CrewDots({ crew, rage }: { crew: Helper[]; rage: string }) {
-  const count = crewCount(crew);
-  return (
-    <span className="sc-crew">
-      <span className="sc-dots" aria-hidden>
-        {crew.slice(0, DOTS_SHOWN).map((h) => (
-          <span key={h.id} className={h.status === "working" ? "live" : ""} style={{ background: crewColor(h, rage), color: crewColor(h, rage) }} />
-        ))}
-      </span>
-      <span className={!count.working && count.failed ? "bad" : ""}>{crewSummary(count)}</span>
-    </span>
-  );
-}
-
-function CrewRows({ crew, all, rage, now, onAll, onOpen }: { crew: Helper[]; all: boolean; rage: string; now: number; onAll: () => void; onOpen: (helperId: string) => void }) {
-  const rows = all ? crew : crew.slice(0, ROWS_SHOWN);
-  return (
-    <div className="sc-rows msgin">
-      {rows.map((h) => (
-        <button
-          key={h.id}
-          type="button"
-          className="sc-row"
-          title={`${helperTag(h.badge)}: ${h.action ?? h.task}`}
-          aria-label={`Helper ${h.badge}: ${h.task}, ${STATUS_WORD[h.status]}. Open their session`}
-          onClick={() => onOpen(h.id)}
-        >
-          <HelperAvatar badge={h.badge} status={h.status} rage={rage} size={15} look={h.look} />
-          <span className="ellipsis grow">{h.task}</span>
-          <span className="mono" style={{ color: crewColor(h, rage) }}>
-            {crewWord(h, now)}
-          </span>
-        </button>
-      ))}
-      {crew.length > ROWS_SHOWN && (
-        <button type="button" className="sc-more" onClick={onAll}>
-          {all ? "Show less" : `+${crew.length - ROWS_SHOWN} more`}
-        </button>
-      )}
-    </div>
   );
 }
 

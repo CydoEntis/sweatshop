@@ -17,8 +17,8 @@ A desktop app for rage prompting. Open a project, yell at its foreman, watch the
   the right. Picking the other agent's model switches the foreman over; the chat stays and the
   new agent gets a recap of it with your next order. Pictures can be attached to an order.
 - **The sidebar** files each session under *Needs you*, *Working* or *Idle*, headed by what you
-  last asked for, with its folder (in the project's own colour), branch or worktree, machine
-  and helpers. Rest the pointer on one for everything about it; Ctrl+K opens the command palette. Machines sit
+  last asked for, with its folder (in the project's own colour), branch or worktree and machine.
+  Helpers only show above the chat, so each card is one thing to click. Rest the pointer on one for everything about it; Ctrl+K opens the command palette. Machines sit
   at the bottom: click one to show only its projects.
 
 ## Rage

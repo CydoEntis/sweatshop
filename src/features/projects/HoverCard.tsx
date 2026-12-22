@@ -6,7 +6,7 @@ import { projectTokens } from "../crew/crew";
 import { EFFORTS, modelName } from "../models/models";
 import { levelForHeat } from "../rage/heat";
 import { LEVELS } from "../rage/rage";
-import { branchOf, crewColor, crewCount, crewWord, hoverStatus, hoverWhen, inWorktree, liveCrew, projectFolder, ROWS_SHOWN } from "./cards";
+import { branchOf, crewCount, hoverStatus, hoverWhen, inWorktree, liveCrew, projectFolder } from "./cards";
 import { lastOrder, lastReply, sessionTitle, sideBucket } from "./floor";
 
 /** The hover card waits this long, and much less when it's already up and the pointer moves to the next card. */
@@ -101,21 +101,6 @@ export function HoverCard({ project: p, heat, now, access, top, left }: { projec
           </div>
         ))}
       </div>
-      {crew.length > 0 && (
-        <div className="hc-crew">
-          <span className="hc-crew-head">Helpers · {crew.length}</span>
-          {crew.slice(0, ROWS_SHOWN).map((h) => (
-            <div key={h.id} className="hc-helper">
-              <span className="hc-dot small" style={{ background: crewColor(h, rage) }} />
-              <span className="ellipsis grow">{h.task}</span>
-              <span className="mono" style={{ color: crewColor(h, rage) }}>
-                {crewWord(h, now)}
-              </span>
-            </div>
-          ))}
-          {crew.length > ROWS_SHOWN && <span className="hc-when">+{crew.length - ROWS_SHOWN} more</span>}
-        </div>
-      )}
     </div>
   );
 }

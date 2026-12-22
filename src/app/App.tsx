@@ -461,7 +461,6 @@ export default function App() {
           onSelect={select}
           onNew={newProject}
           newKey={settings.keys.newProject}
-          onOpenHelper={openHelper}
           renaming={projects.renaming}
           onStartRename={projects.setRenaming}
           onRename={projects.rename}

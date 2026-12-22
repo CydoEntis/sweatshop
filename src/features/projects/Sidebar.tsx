@@ -17,9 +17,6 @@ import { sideGroups, type SideView } from "./sideView";
 import { ViewMenu } from "./ViewMenu";
 
 export type { Section };
-type Flags = Record<string, boolean>;
-
-const flip = (id: string) => (flags: Flags) => ({ ...flags, [id]: !flags[id] });
 
 export function Sidebar({
   projects,
@@ -30,7 +27,6 @@ export function Sidebar({
   onSelect,
   onNew,
   newKey,
-  onOpenHelper,
   renaming,
   onStartRename,
   onRename,
@@ -59,7 +55,6 @@ export function Sidebar({
   onNew: () => void;
   /** The new-project shortcut, for the button's tooltip. */
   newKey: string;
-  onOpenHelper: (projectId: string, helperId: string) => void;
   /** The project whose name is being edited in place. */
   renaming?: string;
   onStartRename: (projectId: string) => void;
@@ -96,8 +91,6 @@ export function Sidebar({
   const tab = section;
   const [viewing, setViewing] = useState(false);
   const [filter, setFilter] = useState<MachineFilter>("all");
-  const [open, setOpen] = useState<Flags>({});
-  const [allRows, setAllRows] = useState<Flags>({});
   const hover = useHoverCard();
   const shownFilter = liveFilter(filter, machines);
 
@@ -154,13 +147,8 @@ export function Sidebar({
                     now={now}
                     justIn={p.id === justIn}
                     unread={unread[p.id]}
-                    open={Boolean(open[p.id])}
-                    allRows={Boolean(allRows[p.id])}
                     renaming={renaming === p.id}
                     onSelect={() => onSelect(p.id)}
-                    onToggle={() => setOpen(flip(p.id))}
-                    onAllRows={() => setAllRows(flip(p.id))}
-                    onOpenHelper={(helperId) => onOpenHelper(p.id, helperId)}
                     onStartRename={() => onStartRename(p.id)}
                     onRename={(name) => onRename(p.id, name)}
                     onMenu={(at) => {
