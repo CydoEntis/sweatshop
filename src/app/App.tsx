@@ -576,7 +576,10 @@ export default function App() {
                 agent={settings.agent}
                 shake={fx.quakeAll}
                 pulls={{ open: factoryPulls.length, failing: factoryPulls.some((r) => checkState(r.pull.checks) === "fail"), onOpen: () => openPulls({ kind: "factory" }, { label: "Floor", go: () => openFactory() }) }}
-                onTickets={() => openPage("tickets")}
+                onTickets={(repo) => {
+                  tickets.showFor(repo);
+                  openPage("tickets");
+                }}
               />
             </CrashGuard>
           ) : selected ? (

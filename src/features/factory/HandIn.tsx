@@ -10,10 +10,10 @@ const PARSE_AFTER_MS = 250;
 
 const SOURCE_NAME: Record<string, string> = { github: "GitHub", linear: "Linear", plane: "Plane", files: "File" };
 
-/** Ticket ids or links in, worked in the order they're pasted. Or one ticket's whole text. */
-export function HandIn({ repos, repo, onRepo, onHandIn, onClose }: { repos: RepoView[]; repo: string; onRepo: (path: string) => void; onHandIn: (text: string, pasted: boolean) => Promise<HandedIn | undefined>; onClose: () => void }) {
+/** Ticket ids or links in, worked in the order they're pasted. Or one ticket's whole text, when `start` is "text". */
+export function HandIn({ repos, repo, start = "ids", onRepo, onHandIn, onClose }: { repos: RepoView[]; repo: string; start?: "ids" | "text"; onRepo: (path: string) => void; onHandIn: (text: string, pasted: boolean) => Promise<HandedIn | undefined>; onClose: () => void }) {
   const [text, setText] = useState("");
-  const [pasted, setPasted] = useState(false);
+  const [pasted, setPasted] = useState(start === "text");
   const [parsed, setParsed] = useState<ParsedTicket[]>([]);
   const [problem, setProblem] = useState<string>();
   const [taken, setTaken] = useState<string[]>();
@@ -44,16 +44,16 @@ export function HandIn({ repos, repo, onRepo, onHandIn, onClose }: { repos: Repo
   };
   const tracker = repos.find((r) => r.settings.path === repo)?.config?.tracker;
   return (
-    <Modal label="Hand in tickets" width={620} onClose={onClose}>
+    <Modal label={pasted ? "Write a ticket" : "Add tickets"} width={620} onClose={onClose}>
       <div className="row-between">
-        <h2 className="modal-title disp it">Hand in tickets</h2>
+        <h2 className="modal-title disp it">{pasted ? "Write a ticket" : "Add tickets"}</h2>
         <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
           <Stroke d={ICON.close} size={16} width={2.2} />
         </button>
       </div>
       <p className="modal-text">
         {pasted
-          ? "Paste one ticket's whole text: its title on the first line, then the details."
+          ? "Type or paste one ticket's whole text: its title on the first line, then the details. Intake reads it like any other ticket."
           : `Paste ticket ids or links, one or many. They're worked in the order you paste them. ${tracker === "linear" || tracker === "plane" ? "The agent reads each ticket itself." : ""}`}
       </p>
       <textarea
@@ -90,11 +90,11 @@ export function HandIn({ repos, repo, onRepo, onHandIn, onClose }: { repos: Repo
         <span className="grow" />
         <button type="button" className="btn-cream" disabled={!ready || sending} onClick={() => void go()}>
           <Stroke d={ICON.send} size={13} width={2.4} />
-          {pasted ? "Hand it in" : `Hand in ${good.length || ""}`.trim()}
+          {pasted ? "Add it to the line" : `Add ${good.length || ""} to the line`.replace("  ", " ")}
         </button>
       </div>
       <button type="button" className="fx-link" onClick={() => setPasted(!pasted)}>
-        {pasted ? "Hand in ticket ids instead" : "The agent can't read a ticket? Paste its full text instead"}
+        {pasted ? "Paste ticket ids or links instead" : "The agent can't read a ticket? Paste its full text instead"}
       </button>
     </Modal>
   );

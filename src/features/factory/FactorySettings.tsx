@@ -5,7 +5,7 @@ import { ICON, Stroke } from "../../shared/ui/Icons";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import { AgentSection, CheckTimeRow, LimitsSection, PullsSection } from "./EditorSections";
 import { LineEditor } from "./LineEditor";
-import { lineProblem, sameLine } from "./lineEdit";
+import { lineProblem, sameLine, type TileKey } from "./lineEdit";
 import { formOf, toSetup, type Form } from "./setupForm";
 import { CommandsStep, TicketsStep } from "./SetupSteps";
 import { useTicketReach } from "./ticketReach";
@@ -26,9 +26,10 @@ type Saving = { state: "idle" | "saving" | "saved" } | { state: "failed"; proble
 
 /**
  * One factory's settings, one section at a time. Every change saves itself shortly after it's
- * made, so there's no Save button to forget.
+ * made, so there's no Save button to forget. `station` opens The line on that station, for the
+ * floor's Edit buttons.
  */
-export function FactorySettings({ repo, budget, onBudget, onBack }: { repo: RepoView; budget: number | null; onBudget: (tokens: number | null) => void; onBack: () => void }) {
+export function FactorySettings({ repo, station, budget, onBudget, onBack }: { repo: RepoView; station?: TileKey; budget: number | null; onBudget: (tokens: number | null) => void; onBack: () => void }) {
   const [form, setForm] = useState<Form>(() => formOf(repo));
   const [section, setSection] = useState<Section>("line");
   const [view, setView] = useState<LineView>();
@@ -114,7 +115,7 @@ export function FactorySettings({ repo, budget, onBudget, onBack }: { repo: Repo
             <h2 className="disp it fxs-h">{here.label}</h2>
             <p className="small dim fxs-sub">{here.sub}</p>
             {saving.state === "failed" && <ErrorNote className="small" lead="Not saved" text={saving.problem} />}
-            {section === "line" && (view && line ? <LineEditor view={view} line={line} onChange={editLine} /> : <Skeleton rows={4} icon label="Reading who works each station" widths={["40%", "55%", "35%", "50%"]} />)}
+            {section === "line" && (view && line ? <LineEditor view={view} line={line} start={station} onChange={editLine} /> : <Skeleton rows={4} icon label="Reading who works each station" widths={["40%", "55%", "35%", "50%"]} />)}
             {section === "agent" && <AgentSection form={form} set={set} />}
             {section === "limits" && <LimitsSection form={form} set={set} daily={budget ?? 0} onDaily={(n) => onBudget(n || null)} />}
             {section === "checks" && (

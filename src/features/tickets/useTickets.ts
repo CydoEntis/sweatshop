@@ -195,6 +195,8 @@ export function useTickets({
     place,
     repo: repoView,
     pick,
+    /** Opens the page on where this repo's factory reads its tickets. */
+    showFor: pick,
     sources,
     source,
     pickSource,

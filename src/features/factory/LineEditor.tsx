@@ -130,9 +130,9 @@ function AddReviewer({ line, onAdd }: { line: Line; onAdd: (r: LineReviewer) => 
   );
 }
 
-/** The five stations as tiles in line order; clicking one opens who works it underneath. */
-export function LineEditor({ view, line, onChange }: { view: LineView; line: Line; onChange: (line: Line) => void }) {
-  const [on, setOn] = useState<TileKey>("intake");
+/** The five stations as tiles in line order; clicking one opens who works it underneath. `start` is the one open first. */
+export function LineEditor({ view, line, start = "intake", onChange }: { view: LineView; line: Line; start?: TileKey; onChange: (line: Line) => void }) {
+  const [on, setOn] = useState<TileKey>(start);
   const [openRev, setOpenRev] = useState<number>();
   const station = STATIONS.find((s) => s.key === on);
   const tile = LINE.find((t) => t.key === on) ?? LINE[0];

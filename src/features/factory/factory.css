@@ -542,21 +542,171 @@ button.fx-title:hover {
   text-decoration: underline;
 }
 
-/* ——— Empty floor ——— */
+/* ——— Empty floor: a short note under the line, with the one way to add tickets ——— */
 .fx-empty {
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  gap: 10px;
   text-align: center;
-  max-width: 560px;
+  max-width: 480px;
   margin: 0 auto;
 }
 .fx-empty h2 {
   margin: 0;
-  font-size: 34px;
+  font-size: 24px;
+}
+
+/* ——— The floor's header buttons: each says what it does ——— */
+.fx-head-btn {
+  height: 30px;
+  padding: 0 10px;
+}
+.fx-head-btn.fenced svg {
+  color: var(--fx-green, #6fd6a8);
+}
+.fx-add {
+  position: relative;
+  display: inline-flex;
+}
+.fx-add-chev {
+  display: inline-grid;
+  transform: rotate(90deg);
+  opacity: 0.7;
+}
+.fx-add-menu {
+  right: 0;
+  top: calc(100% + 6px);
+  width: 300px;
+  text-align: left;
+}
+.fx-add-item {
+  align-items: flex-start;
+  white-space: normal;
+}
+.fx-add-item > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--orange);
+}
+
+/* ——— The line strip: the stations in order, always on the floor ——— */
+.fx-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fx-strip-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.fx-strip-head .strong {
+  letter-spacing: 0.06em;
+}
+.fx-strip-head .fx-link {
+  align-self: baseline;
+}
+.fx-strip-row {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fx-st {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 118px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  border-radius: 10px;
+  background: var(--c-110f0d, #110f0d);
+}
+.fx-st.bin {
+  padding: 8px 10px;
+  background: transparent;
+  border: 1px dashed var(--c-2a231d, #2a231d);
+}
+.fx-st.needs-human.full {
+  border-color: color-mix(in srgb, var(--copper) 45%, transparent);
+}
+.fx-st.needs-human.full b {
+  color: var(--copper);
+}
+.fx-st.done.full b {
+  color: var(--fx-green);
+}
+.fx-st-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  text-align: left;
+  color: var(--ink);
+}
+.fx-st-btn:hover {
+  background: var(--c-1e1a16, #1e1a16);
+}
+.fx-st-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12.5px;
+}
+.fx-st-top .mono {
+  font-size: 10.5px;
+}
+.fx-st-top .fx-lane-count {
+  font-size: 11px;
+  font-weight: 700;
+}
+.fx-st-who {
+  color: var(--dim);
+}
+.fx-st-edit {
+  align-self: flex-start;
+  font-weight: 700;
+  color: var(--dim2);
+  text-decoration: underline;
+  text-decoration-color: var(--c-463d33, #463d33);
+}
+.fx-st-btn:hover .fx-st-edit {
+  color: var(--orange);
+}
+
+/* ——— What happens next: the line in plain words, until the boss closes it ——— */
+.fx-next {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--c-171411, #171411);
+}
+.fx-next header svg {
+  color: var(--orange);
+}
+.fx-next-steps li {
+  break-inside: avoid;
+  margin-bottom: 4px;
+}
+.fx-next-steps {
+  margin: 0;
+  padding-left: 22px;
+  /* Columns fill top to bottom, so the steps still read in order. */
+  columns: 2 320px;
+  column-gap: 32px;
+  font-size: 12.5px;
+  line-height: 1.5;
 }
 .fx-empty p {
   margin: 0;
